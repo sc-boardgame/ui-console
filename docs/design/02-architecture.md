@@ -1,0 +1,105 @@
+# 2. Architecture & module map
+
+## The one hard constraint: an isomorphic core
+
+```
+┌────────────────────────────────────────────────────────────┐
+│  src/tui/           Node-only terminal frontend            │
+│  readline REPL, @inquirer prompts, ANSI, argv/env/config,  │
+│  one-shot CLI, play loop, admin flows                      │
+└──────────────▲─────────────────────────────────────────────┘
+               │ plain TS interfaces (GameSession, screens → string[])
+┌──────────────┴─────────────────────────────────────────────┐
+│  src/core/          ISOMORPHIC (browser + Node)            │
+│  model/  transport/  sse/  session/  format/  commands/    │
+│  catalogIndex — WHATWG fetch/streams only, no ANSI         │
+└────────────────────────────────────────────────────────────┘
+```
+
+Nothing under `src/core/` imports `node:*`, references `process`, or emits ANSI escapes; it
+uses only `fetch`, `ReadableStream`, `AbortController`, `TextDecoder`, `setTimeout` — all
+available in Node ≥ 22 *and* browsers. **Enforced**, not aspirational:
+`src/core/isomorphic.test.ts` scans every core source for node builtins/`process` usage.
+Formatters and screens return plain strings/`string[]`; the frontend decides color. This is
+what makes hookup Phase 2 ("the browser console is a visualization of this app") a frontend
+swap.
+
+Dependency direction: `tui → core`, never the reverse. Inside core:
+`session → transport, sse, model, catalogIndex`; `format`/`commands` → `model, catalogIndex`;
+`transport`/`sse`/`model` depend on nothing above them.
+
+## Module map (every file, one line each)
+
+```
+src/
+  main.ts                     entry: argv → one-shot dispatch, or REPL startup
+  core/
+    model/
+      enums.ts                every wire enum (Phase, SetupStep, BattleStep, Faction, …)
+      ids.ts                  id wire shapes + idKey/asMap/mapGet ({key,value}[] map decoding)
+      commands.ts             the 40-variant Command union, field-for-field, wire form
+      rejections.ts           Rejection (open type) + REJECTION_KINDS roster (80)
+      events.ts               RedactedEvent (open type) + EVENT_KINDS roster (70)
+      view.ts                 PlayerView/GameState/frames/entities + topFrame/findFrame
+      catalog.ts              /api/catalog JSON types (plain "kind" tags, id-merged maps)
+      wire.ts                 response envelopes, SSE envelope, bootstrap shapes, API_VERSION
+      wireManifest.test.ts    the cross-repo drift alarm (ch. 8)
+    transport/
+      errors.ts               TransportError + typed subclasses (Auth/Forbidden/Rejection/…)
+      http.ts                 ServerClient — one method per endpoint + openEventStream
+    sse/
+      parser.ts               pure incremental SSE frame parser (chunk-boundary safe)
+      stream.ts               EventStream — connect/reconnect/backoff/resume state machine
+    session/
+      eventLog.ts             per-seat ring buffer, seq-watermark dedup
+      session.ts              GameSession — seats, active stream, view cache, hotseat
+    catalogIndex.ts           indexed catalog lookups + names + fuzzy search (never throws)
+    format/
+      idLabels.ts             ids → prose (labelUnit/labelOrder/labelRoute/labelResourceCard…)
+      event.ts                EVENT_FORMATTERS (all 70 kinds) + formatEvent fallback
+      rejection.ts            REJECTION_MESSAGES (all 80 kinds) + 3-line formatRejection
+      viewIndex.ts            derived indexes over a PlayerView (units by area, routes, …)
+      status/board/planet/player/hand/battle/setup.ts   screens → string[]
+      table.ts                column aligner
+      fixtures.ts             hand-written sample views (mid-game + battle) for tests
+    commands/
+      catalogOfCommands.ts    COMMAND_SPECS: per-command fields/kinds/groupBy/editable meta
+      labels.ts               labelCommand / labelFieldValue (menu row text)
+      grouping.ts             buildMenuTree — the lazy drill-down tree
+      serialize.ts            toWireJson (strict exact-field emission) + commandFromWire
+      paymentEditor.ts        pure payment-map editing state (+ buildPaymentOptions)
+      setEditors.ts           card-set / retreat-unit / starting-forces editors (pure)
+      composer.ts             suggestionsFor/parseScalar/subFieldsOf (manual builder support)
+    isomorphic.test.ts        the no-Node-in-core guard
+  tui/
+    args.ts                   argv parsing (flags, one-shot subcommands)
+    config.ts                 sc-console.json / ~/.config/sc-console (0600)
+    ansi.ts                   the ONLY ANSI producer; stable per-player palette
+    printer.ts                async print discipline (queue during prompts, line redraw)
+    prompts.ts                @inquirer wrappers with CANCEL sentinel + printer suspension
+    repl.ts                   the interactive loop + dispatch table + error matrix
+    doMenu.ts                 legal-commands drill-down + context banner
+    composeFlow.ts            confirm/submit path, manual composer, raw send
+    editors.ts                interactive drivers over commands/{paymentEditor,setEditors}
+    playLoop.ts               guided mode (FR-5.7)
+    adminCli.ts               bootstrap/snapshot flows + hot-replace warning
+    oneShot.ts                non-interactive subcommands, exit codes 0/1/2/3
+    screens.ts                session → core screen glue, --raw everywhere
+    help.ts  context.ts  logger.ts  match.ts   help texts, shared ctx, JSONL log, prefix match
+```
+
+## State ownership
+
+The server is authoritative for all game state. `GameSession` (ch. 4) holds the only client
+state: the seat/token registry, a cached `{seq, view}` with a staleness flag, per-seat event
+ring buffers, and the live stream handle. `tui` holds nothing but prompt-local state. There is
+deliberately **no client-side event folding** — see ch. 4 for the rationale.
+
+## Deviations from the plan
+
+- `seatRegistry.ts` was folded into `session.ts` (token→seat resolution is four lines).
+- The plan's `src/tui/screens` naming differs slightly (`editors.ts` hosts the interactive
+  editor drivers; `context.ts`/`logger.ts`/`match.ts` were extracted for focus).
+- REPL `events --follow` shows the recent tail instead of opening a second SSE stream — live
+  events already narrate inline, and a second stream per seat would double-deliver. One-shot
+  `events --follow` opens a real stream as planned.

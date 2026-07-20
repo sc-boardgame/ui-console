@@ -1,0 +1,238 @@
+// The submit path shared by the do-menu and the manual composer (plan §7.5–7.6):
+// `confirmAndSend` shows the exact wire JSON, optionally runs an editor, then POSTs and
+// renders the result. `runManualCompose` walks a command's fields field-by-field.
+// `runSend` posts arbitrary JSON verbatim.
+
+import type { Command } from '../core/model/commands.js'
+import type { CommandType } from '../core/model/commands.js'
+import type { NavigationRoute } from '../core/model/view.js'
+import { COMMAND_SPECS } from '../core/commands/catalogOfCommands.js'
+import type { FieldSpec } from '../core/commands/catalogOfCommands.js'
+import { labelCommand } from '../core/commands/labels.js'
+import { toWireJson } from '../core/commands/serialize.js'
+import { parseScalar, subFieldsOf, suggestionsFor } from '../core/commands/composer.js'
+import type { ComposerCtx, SubField } from '../core/commands/composer.js'
+import { formatRejection } from '../core/format/rejection.js'
+import { CANCEL, confirm, input, select } from './prompts.js'
+import type { Cancelable } from './prompts.js'
+import { green, red } from './ansi.js'
+import { fmtCtx, labelCtx } from './context.js'
+import type { ReplContext } from './context.js'
+import { runAreaListEditor, runCardSetEditor, runPaymentEditor, runUnitListEditor } from './editors.js'
+import { logSent } from './logger.js'
+
+type SendOutcome = 'sent' | 'back'
+
+/** Confirmation screen + submit + result rendering (FR-5.5/5.6). Returns whether it sent. */
+export async function confirmAndSend(ctx: ReplContext, command: Command): Promise<SendOutcome> {
+  let current = command
+  const spec = COMMAND_SPECS[current['@type']]
+  const editable = spec?.editable ?? []
+
+  for (;;) {
+    const routes = await currentRoutes(ctx)
+    ctx.printer.println(labelCommand(current, labelCtx(ctx, routes)))
+    let wire: Record<string, unknown>
+    try {
+      wire = toWireJson(current)
+    } catch (err) {
+      ctx.printer.println(red(`✗ cannot serialize command: ${(err as Error).message}`))
+      return 'back'
+    }
+    ctx.printer.println(JSON.stringify(wire, null, 2))
+
+    let send = ctx.yes
+    if (!ctx.yes) {
+      const choices = [
+        { name: 'Send', value: 'send' as const },
+        ...(editable.length > 0 ? [{ name: 'Edit', value: 'edit' as const }] : []),
+        { name: 'Back', value: 'back' as const },
+      ]
+      const sel = await select('confirm command', choices)
+      if (sel === CANCEL || sel === 'back') return 'back'
+      if (sel === 'edit') {
+        const edited = await runEditor(ctx, current, editable)
+        if (edited !== CANCEL) current = edited
+        continue
+      }
+      send = true
+    }
+
+    if (send) {
+      logSent(ctx, wire)
+      const result = await ctx.session.submit(current)
+      if (result.ok) {
+        ctx.printer.println(green('✓ command accepted'))
+        return 'sent'
+      }
+      ctx.printer.printLines(formatRejection(result.rejection, fmtCtx(ctx)))
+      if (ctx.yes) return 'back'
+      // else loop back to the confirmation so the user can edit or back out
+    }
+  }
+}
+
+async function runEditor(ctx: ReplContext, cmd: Command, editable: readonly string[]): Promise<Cancelable<Command>> {
+  let aspect = editable[0]!
+  if (editable.length > 1) {
+    const sel = await select(
+      'which aspect to edit',
+      editable.map((a) => ({ name: a, value: a })),
+    )
+    if (sel === CANCEL) return CANCEL
+    aspect = sel
+  }
+  switch (aspect) {
+    case 'payment':
+      return runPaymentEditor(ctx, cmd as Parameters<typeof runPaymentEditor>[1])
+    case 'cardSet':
+      return runCardSetEditor(ctx, cmd as Parameters<typeof runCardSetEditor>[1])
+    case 'unitList':
+      return runUnitListEditor(ctx, cmd as Parameters<typeof runUnitListEditor>[1])
+    case 'areaList':
+      return runAreaListEditor(ctx, cmd as Parameters<typeof runAreaListEditor>[1])
+    default:
+      return CANCEL
+  }
+}
+
+// ── manual composer (§7.5) ───────────────────────────────────────────────────
+
+/** Resolve a (possibly abbreviated) command type name against the roster. */
+export function resolveCommandType(name: string): CommandType | undefined {
+  const keys = Object.keys(COMMAND_SPECS) as CommandType[]
+  const exact = keys.find((k) => k.toLowerCase() === name.toLowerCase())
+  if (exact) return exact
+  const prefix = keys.filter((k) => k.toLowerCase().startsWith(name.toLowerCase()))
+  return prefix.length === 1 ? prefix[0] : undefined
+}
+
+export async function runManualCompose(ctx: ReplContext, typeName: string | undefined): Promise<SendOutcome> {
+  if (!typeName) {
+    ctx.printer.println('usage: compose <CommandType>')
+    return 'back'
+  }
+  const type = resolveCommandType(typeName)
+  if (!type) {
+    ctx.printer.println(`unknown command type '${typeName}'`)
+    return 'back'
+  }
+  const spec = COMMAND_SPECS[type]
+
+  const seat = ctx.session.activeSeat
+  const playerRaw = await input('player (the seat this acts as)', seat ?? '')
+  if (playerRaw === CANCEL) return 'back'
+
+  const composerCtx: ComposerCtx = {
+    view: (await ctx.session.view().catch(() => undefined))?.view,
+    catalog: ctx.session.catalog,
+    seat: seat ?? undefined,
+  }
+
+  const cmd: Record<string, unknown> = { '@type': type, player: playerRaw }
+  for (const field of spec.fields) {
+    const value = await promptFieldValue(ctx, field, composerCtx)
+    if (value === CANCEL) return 'back'
+    cmd[field.name] = value
+  }
+  return confirmAndSend(ctx, cmd as unknown as Command)
+}
+
+async function promptFieldValue(
+  ctx: ReplContext,
+  field: FieldSpec,
+  composerCtx: ComposerCtx,
+): Promise<Cancelable<unknown>> {
+  // Editor-driven / collection kinds get a sensible default here; the confirmation screen
+  // exposes the matching editor for the ones that have one.
+  switch (field.kind) {
+    case 'payment':
+      return []
+    case 'cardIdSet':
+    case 'unitIdList':
+      return []
+    case 'intList': {
+      const raw = await input(field.prompt, '')
+      return raw === CANCEL ? CANCEL : parseScalar('intList', raw)
+    }
+    default:
+      break
+  }
+
+  if (field.optional) {
+    const setIt = await confirm(`set optional field '${field.name}'?`, false)
+    if (setIt === CANCEL) return CANCEL
+    if (!setIt) return null
+  }
+
+  const suggestions = suggestionsFor(field, composerCtx)
+  if (suggestions.length > 0) {
+    type Pick = { pick: unknown } | { manual: true }
+    const sel = await select<Pick>(field.prompt, [
+      ...suggestions.map((s) => ({ name: s.label, value: { pick: s.value } as Pick })),
+      { name: '[enter manually]', value: { manual: true } as Pick },
+    ])
+    if (sel === CANCEL) return CANCEL
+    if ('pick' in sel) return sel.pick
+  }
+
+  const subs = subFieldsOf(field.kind)
+  if (subs) {
+    return buildFromSubFields(ctx, subs)
+  }
+
+  const raw = await input(field.prompt, '')
+  if (raw === CANCEL) return CANCEL
+  return parseScalar(field.kind, raw)
+}
+
+async function buildFromSubFields(ctx: ReplContext, subs: SubField[]): Promise<Cancelable<Record<string, unknown>>> {
+  const out: Record<string, unknown> = {}
+  for (const sub of subs) {
+    if (sub.enumValues) {
+      const sel = await select(sub.name, sub.enumValues.map((v) => ({ name: v, value: v })))
+      if (sel === CANCEL) return CANCEL
+      out[sub.name] = sel
+      continue
+    }
+    const raw = await input(sub.name, '')
+    if (raw === CANCEL) return CANCEL
+    out[sub.name] = sub.kind === 'int' ? Number(raw) : sub.kind === 'bool' ? raw === 'true' : raw
+  }
+  void ctx
+  return out
+}
+
+// ── raw sender (§7.6) ─────────────────────────────────────────────────────────
+
+/** Post arbitrary JSON verbatim through the active seat (FR-5.4). `jsonText` already collected. */
+export async function runSend(ctx: ReplContext, jsonText: string): Promise<void> {
+  const trimmed = jsonText.trim()
+  if (!trimmed) {
+    ctx.printer.println('usage: send <json>  |  send -')
+    return
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmed)
+  } catch (err) {
+    ctx.printer.println(red(`✗ not valid JSON: ${(err as Error).message}`))
+    return
+  }
+  logSent(ctx, parsed)
+  const result = await ctx.session.submit(parsed as Command)
+  if (result.ok) {
+    ctx.printer.println(green('✓ command accepted'))
+  } else {
+    ctx.printer.printLines(formatRejection(result.rejection, fmtCtx(ctx)))
+  }
+}
+
+async function currentRoutes(ctx: ReplContext): Promise<NavigationRoute[] | undefined> {
+  try {
+    const { view } = await ctx.session.view()
+    return view.state.routes.map((r) => r.value)
+  } catch {
+    return undefined
+  }
+}

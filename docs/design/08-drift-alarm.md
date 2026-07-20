@@ -1,0 +1,66 @@
+# 8. The wire-contract drift alarm
+
+## The problem, and the decision
+
+This repo hand-writes TypeScript mirrors of engine-owned shapes: the 40-command union,
+the event and rejection kind rosters, the `PlayerView` model. The engine (Java) declares the
+same things as sealed record hierarchies. Is that duplication?
+
+**Decision: the Java ↔ TS mirror is accepted — it is the client's typed declaration of the
+wire contract, not duplicated logic** (no rule, legality check, or state fold exists on both
+sides; that boundary is absolute). Full type codegen / an IDL was considered and deferred: the
+wire format is owned by the server's reflection codec (no schema artifact exists),
+discriminated-union codegen is clunky, the contract still grows milestone by milestone, and
+this client's *tolerant* typing (unknown-kind fallbacks) is a feature codegen'd strict types
+would remove. **Within TypeScript, duplication is refused**: ui-browser (hookup Phase 2/3)
+must consume this repo's `src/core/` rather than growing a second mirror — that is what the
+isomorphic-core constraint exists for.
+
+What makes the accepted mirror safe is a **drift alarm** modeled on the server's own
+codec-registry pattern (a build test that fails when the engine grows a command the codec
+misses): adding, removing, or renaming a wire variant now breaks exactly two builds — the
+engine's until its manifest is regenerated, then this repo's until the rosters catch up —
+instead of silently drifting.
+
+## Engine side (`rulesEngine`)
+
+- **`engine.WireManifest`** (main sources) reflects over the sealed `Command`,
+  `RedactedEvent`, and `Rejection` hierarchies (`getPermittedSubclasses` +
+  `getRecordComponents`) and renders a deterministic JSON manifest: every variant's name and
+  its record component names in declaration order — exactly the JSON keys the server codec
+  reads/writes. Name-level only, deliberately: rich enough to catch every add/remove/rename,
+  cheap enough to never need per-variant maintenance. A non-record variant throws — it would
+  need a manifest-shape rethink, not silent tolerance.
+- **`docs/data/wire-manifest.json`** — the committed copy
+  (`manifestVersion: 1`; currently 40 commands, 70 redacted events, 80 rejections).
+- **`engine.WireManifestTest`** — fails the build when the committed file no longer matches
+  the hierarchies, always writing the fresh copy to
+  `build/reports/wire-manifest/wire-manifest.json` (regeneration = copy it over the committed
+  file). It also pins the two structural invariants clients rely on: every command's first
+  component is `player`; every rejection's last component is `rule`.
+
+## Client side (this repo)
+
+**`src/core/model/wireManifest.test.ts`** reads the *sibling checkout's* committed manifest
+(`../rulesEngine/docs/data/wire-manifest.json`) and diffs, with exact
+`{missingHere, staleHere}` failure output:
+
+1. `COMMAND_SPECS` / `ALL_COMMAND_TYPES` ⟷ manifest command names, both directions;
+2. every command spec's field list (`['player', ...fields]`) against the manifest's, **in
+   order** — this is what pins `toWireJson`'s strict emission to reality;
+3. `EVENT_KINDS` ⟷ redacted-event names (every kind also has a formatter, via the
+   `event.test.ts` exhaustiveness check — so a new engine event forces a new formatter);
+4. `REJECTION_KINDS` ⟷ rejection names (likewise chained to `REJECTION_MESSAGES`);
+5. the `rule`-last invariant our rejection formatter relies on.
+
+When the sibling repo isn't checked out (standalone clone/CI), the suite **skips with a loud
+warning** rather than failing — the alarm is a workspace guarantee, not a portability
+constraint.
+
+## The loop in practice
+
+Engine M9 adds a command → `WireManifestTest` fails → developer copies the regenerated
+manifest → `wireManifest.test.ts` here fails naming the exact variant → adding the
+`COMMAND_SPECS` entry (and, for events/rejections, the formatter — their own exhaustiveness
+tests insist) restores green. First full run of the alarm against the real engine passed with
+zero diffs — the hand-written rosters were already field-for-field exact.

@@ -1,0 +1,78 @@
+// Human labels for wire ids — the one place an id becomes prose. All functions accept
+// an optional CatalogIndex and degrade to raw ids without it (or on a catalog miss).
+
+import type {
+  BaseId,
+  OrderId,
+  ResourceCardId,
+  RouteEndpoint,
+  RouteId,
+  TransportId,
+  UnitId,
+} from '../model/ids.js'
+import type { NavigationRoute } from '../model/view.js'
+import type { Cost } from '../model/catalog.js'
+import type { CatalogIndex } from '../catalogIndex.js'
+
+export function labelUnit(id: UnitId, catalog?: CatalogIndex): string {
+  const name = catalog ? catalog.unitName(id.type) : id.type
+  return `${name} #${id.index}`
+}
+
+export function labelOrder(id: OrderId): string {
+  const special = id.special ? 'special ' : ''
+  return `${special}${id.type} order[${id.index}] of ${id.owner}`
+}
+
+export function labelBase(id: BaseId): string {
+  return `base #${id.index} of ${id.owner}`
+}
+
+export function labelTransport(id: TransportId): string {
+  return `transport #${id.index} of ${id.owner}`
+}
+
+export function labelEndpoint(e: RouteEndpoint, catalog?: CatalogIndex): string {
+  const planet = catalog ? catalog.planetName(e.planet) : e.planet
+  return `${planet}/${e.side}`
+}
+
+/** `r4 (char ↔ tarsonis)` when the route is found among `routes`, else `r4`. */
+export function labelRoute(
+  id: RouteId,
+  routes?: readonly NavigationRoute[],
+  catalog?: CatalogIndex,
+): string {
+  const route = routes?.find((r) => r.id === id)
+  if (!route) return `r${id}`
+  const [a, b] =
+    route['@kind'] === 'NormalRoute' ? [route.a, route.b] : [route.majorEnd, route.minorEnd]
+  const pn = (p: string) => (catalog ? catalog.planetName(p) : p)
+  const z = route['@kind'] === 'ZAxisRoute' ? 'z-axis ' : ''
+  return `${z}r${id} (${pn(a.planet)} ↔ ${pn(b.planet)})`
+}
+
+export function labelResourceCard(id: ResourceCardId, catalog?: CatalogIndex): string {
+  if (id['@kind'] === 'PermanentResourceId') {
+    const type = catalog?.permanentResource(id.index)?.type
+    return `permanent #${id.index} of ${id.owner}${type ? ` (${type})` : ''}`
+  }
+  const def = catalog?.resourceDef(id.planet, id.areaIndex)
+  const planet = catalog ? catalog.planetName(id.planet) : id.planet
+  return `${planet}/a${id.areaIndex}${def ? ` (${def.type})` : ''}`
+}
+
+export function labelCard(id: number, catalog?: CatalogIndex): string {
+  return catalog ? catalog.cardName(id) : `#${id}`
+}
+
+export function labelEventCard(id: number, catalog?: CatalogIndex): string {
+  return catalog ? catalog.eventCardName(id) : `event card #${id}`
+}
+
+export function labelCost(cost: Cost): string {
+  const parts: string[] = []
+  if (cost.mineral) parts.push(`${cost.mineral} mineral`)
+  if (cost.gas) parts.push(`${cost.gas} gas`)
+  return parts.length ? parts.join(' + ') : 'free'
+}

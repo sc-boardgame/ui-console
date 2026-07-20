@@ -1,0 +1,140 @@
+// Indexed, lookup-friendly wrapper around the raw catalog JSON. Every lookup degrades
+// gracefully (undefined / raw-id fallback) — never throw on a missing id: the running
+// server may serve stub or partial catalog content.
+
+import type {
+  BuildingDefJson,
+  CardDefJson,
+  CatalogJson,
+  EventCardDefJson,
+  ModuleDefJson,
+  PermanentResourceDefJson,
+  PlanetDefJson,
+  RaceDefJson,
+  ResourceCardDefJson,
+  UnitDefJson,
+} from './model/catalog.js'
+import type { Faction, ModuleType, Race } from './model/enums.js'
+
+export interface SearchHit {
+  kind: 'unit' | 'card' | 'planet' | 'building' | 'eventCard' | 'module'
+  id: string
+  name: string
+}
+
+export class CatalogIndex {
+  readonly raw: CatalogJson
+  private readonly unitsById = new Map<string, UnitDefJson>()
+  private readonly cardsById = new Map<number, CardDefJson>()
+  private readonly planetsById = new Map<string, PlanetDefJson>()
+  private readonly buildingsById = new Map<string, BuildingDefJson>()
+  private readonly eventCardsById = new Map<number, EventCardDefJson>()
+  private readonly modulesByKey = new Map<string, ModuleDefJson>()
+  private readonly resourceDefsByKey = new Map<string, ResourceCardDefJson>()
+  private readonly scalarByFaction = new Map<string, Map<Faction, unknown>>()
+  private readonly raceDefs = new Map<string, Map<Race, RaceDefJson>>()
+
+  constructor(raw: CatalogJson) {
+    this.raw = raw
+    for (const u of raw.units ?? []) this.unitsById.set(u.id, u)
+    for (const c of raw.cards ?? []) this.cardsById.set(c.id, c)
+    for (const p of raw.planets ?? []) this.planetsById.set(p.id, p)
+    for (const b of raw.buildings ?? []) this.buildingsById.set(b.id, b)
+    for (const e of raw.eventCards ?? []) this.eventCardsById.set(e.id, e)
+    for (const m of raw.modules ?? []) this.modulesByKey.set(`${m.id.race}|${m.id.type}`, m)
+    for (const r of raw.resourceCards ?? [])
+      this.resourceDefsByKey.set(`${r.id.planet}|${r.id.areaIndex}`, r)
+    for (const table of ['startingUnits', 'startingWorkers', 'startingTransports', 'factionCardPool'] as const) {
+      const m = new Map<Faction, unknown>()
+      for (const e of raw[table] ?? []) m.set(e.id, e.value)
+      this.scalarByFaction.set(table, m)
+    }
+    for (const table of ['workers', 'transports', 'bases'] as const) {
+      const m = new Map<Race, RaceDefJson>()
+      for (const e of raw[table] ?? []) m.set(e.id, e)
+      this.raceDefs.set(table, m)
+    }
+  }
+
+  unit(id: string): UnitDefJson | undefined {
+    return this.unitsById.get(id)
+  }
+  card(id: number): CardDefJson | undefined {
+    return this.cardsById.get(id)
+  }
+  planet(id: string): PlanetDefJson | undefined {
+    return this.planetsById.get(id)
+  }
+  building(id: string): BuildingDefJson | undefined {
+    return this.buildingsById.get(id)
+  }
+  eventCard(id: number): EventCardDefJson | undefined {
+    return this.eventCardsById.get(id)
+  }
+  module(race: Race, type: ModuleType): ModuleDefJson | undefined {
+    return this.modulesByKey.get(`${race}|${type}`)
+  }
+  resourceDef(planet: string, areaIndex: number): ResourceCardDefJson | undefined {
+    return this.resourceDefsByKey.get(`${planet}|${areaIndex}`)
+  }
+  permanentResource(index: number): PermanentResourceDefJson | undefined {
+    return (this.raw.permanentResources ?? [])[index]
+  }
+  handLimit(race: Race): number | undefined {
+    return (this.raw.combatCardHandLimit ?? []).find((e) => e.id === race)?.value
+  }
+  startingUnits(faction: Faction): string[] {
+    return (this.scalarByFaction.get('startingUnits')?.get(faction) as string[] | undefined) ?? []
+  }
+  startingWorkers(faction: Faction): number | undefined {
+    return this.scalarByFaction.get('startingWorkers')?.get(faction) as number | undefined
+  }
+  workerDef(race: Race): RaceDefJson | undefined {
+    return this.raceDefs.get('workers')?.get(race)
+  }
+  transportDef(race: Race): RaceDefJson | undefined {
+    return this.raceDefs.get('transports')?.get(race)
+  }
+  baseDef(race: Race): RaceDefJson | undefined {
+    return this.raceDefs.get('bases')?.get(race)
+  }
+
+  /** Printed name, falling back to the raw id when the catalog misses it. */
+  unitName(id: string): string {
+    return this.unitsById.get(id)?.printedName ?? id
+  }
+  planetName(id: string): string {
+    return this.planetsById.get(id)?.printedName ?? id
+  }
+  /** `#47 Assault` — or bare `#47` when unknown. */
+  cardName(id: number): string {
+    const def = this.cardsById.get(id)
+    return def ? `#${id} ${def.printedName}` : `#${id}`
+  }
+  eventCardName(id: number): string {
+    const def = this.eventCardsById.get(id)
+    return def ? `#${id} ${def.printedName}` : `event card #${id}`
+  }
+
+  /** Case-insensitive substring search over printed names and ids. */
+  search(text: string): SearchHit[] {
+    const q = text.toLowerCase()
+    const hits: SearchHit[] = []
+    const match = (id: string, name: string) =>
+      id.toLowerCase().includes(q) || name.toLowerCase().includes(q)
+    for (const u of this.unitsById.values())
+      if (match(u.id, u.printedName)) hits.push({ kind: 'unit', id: u.id, name: u.printedName })
+    for (const p of this.planetsById.values())
+      if (match(p.id, p.printedName)) hits.push({ kind: 'planet', id: p.id, name: p.printedName })
+    for (const b of this.buildingsById.values())
+      if (match(b.id, b.printedName))
+        hits.push({ kind: 'building', id: b.id, name: b.printedName })
+    for (const c of this.cardsById.values())
+      if (match(String(c.id), c.printedName))
+        hits.push({ kind: 'card', id: String(c.id), name: c.printedName })
+    for (const e of this.eventCardsById.values())
+      if (match(String(e.id), e.printedName))
+        hits.push({ kind: 'eventCard', id: String(e.id), name: e.printedName })
+    return hits
+  }
+}

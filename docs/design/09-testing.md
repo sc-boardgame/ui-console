@@ -1,0 +1,54 @@
+# 9. Testing
+
+`npm test` → vitest, **232 tests across 15 files**, all colocated `*.test.ts`, no network, no
+running server required (fakes injected everywhere). `npm run build` (tsc strict) and
+`npm run lint` (oxlint) complete the green-bar definition, mirroring ui-browser's.
+
+## Suite inventory
+
+| File | Tests | Proves |
+|---|---|---|
+| `core/sse/parser.test.ts` | 15 | frame splits across chunk boundaries (mid-line, mid-UTF-8), multi-`data:`, CRLF/CR, comments, `bootstrap-required` frames, garbage resilience |
+| `core/sse/stream.test.ts` | 6 | in-order delivery, seq dedup, reconnect resends `Last-Event-ID`, injected-sleep backoff sequence, bootstrap-required stops (no auto-reconnect), stop() aborts, auth ⇒ terminal |
+| `core/transport/http.test.ts` | 23 | per-endpoint headers (Bearer / X-Admin-Token / Last-Event-ID / Accept), apiVersion enforcement, every status → its typed error, 422 → `RejectionError` carrying the parsed rejection, network failure → `ServerUnreachableError` |
+| `core/session/session.test.ts` | 7 | token→seat resolution, auto-bootstrap, view-cache staleness, POST/SSE dedup by seq, seat-switch stream reset + log isolation, hotseat auto-switch, rejection-as-value |
+| `core/commands/catalogOfCommands.test.ts` | 11 | exactly the 40-command roster; groupBy ⊆ fields; structural spot-checks |
+| `core/commands/serialize.test.ts` | 50 | golden equality with the server api-reference example payloads; property: every spec emits exactly `['@type','player',...fields]`; required-field throw |
+| `core/commands/grouping.test.ts` | 5 | drill-down shape, single-value level skipping, single-type root skip, empty input |
+| `core/commands/paymentEditor.test.ts` | 11 | option building (incl. permanents), canonical seeding, clamping, zero-dropping `toWire`, tally math |
+| `core/format/event.test.ts` | 18 | formatter exists for all 70 kinds, unknown-kind fallback, own-vs-other redaction branches, exact strings |
+| `core/format/rejection.test.ts` | 9 | message table ⟷ `REJECTION_KINDS` both directions, 3-line shape, wording spot-checks |
+| `core/format/screens.test.ts` | 21 | every screen against the two hand-written fixture views (mid-game, battle) |
+| `core/format/table.test.ts` | 5 | column alignment |
+| `core/model/wireManifest.test.ts` | 6 | the cross-repo drift alarm (ch. 8); skips loudly without the sibling checkout |
+| `core/isomorphic.test.ts` | 36 | no `node:*`/builtin/`process` usage anywhere in core |
+| `tui/match.test.ts` | 9 | REPL prefix/nearest-match resolution |
+
+The TUI proper is deliberately thin glue over tested core modules and is exercised by the live
+verification below rather than by TTY-simulation tests.
+
+## Live verification (performed against a running server)
+
+Beyond the unit suite, the shipped binary was verified against the real server on
+`localhost:7070`:
+
+- read endpoints, human + `--json`, exit codes `0/1/2/3`;
+- a scripted `legal --json | pick first | send -` loop drove the **entire Setup phase** —
+  faction choices, both planet-placement rounds with attachments, base decisions, a z-axis
+  route (including the opponent's forced bounce), starting forces, deck split, starting
+  hands — into Round 1 Planning with an order placed;
+- per-seat redaction visible in the narration (`you drew your starting hand: #85 …` vs
+  `player2 drew their starting hand`);
+- a provoked `WrongSetupStep` rejection rendering the 3-line block with `rule: SET_BG_020`
+  (exit 2) and a provoked `403` impersonation guard;
+- SSE backfill replay from seq 0 via `events --follow --from 0`;
+- the board/status screens rendering the real four-planet galaxy (areas, unit groups, bases,
+  claimed resource cards, normal + z-axis routes, transports, face-down order stacks).
+
+## Gaps / future work
+
+- No automated full-game integration test yet (the plan's optional `test:live`); the engine's
+  own `legalCommands` property tests make a scripted self-play loop feasible — worth adding
+  once combat-phase editors get real-game exercise.
+- TUI interaction flows (menus/editors) rely on the thin-glue argument + live use; a
+  scripted-PTY smoke test would harden them if they grow logic.

@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest'
+import { sampleMidGameView } from '../format/fixtures.js'
+import { idKey } from '../model/ids.js'
+import type { CatalogIndex } from '../catalogIndex.js'
+import { buildPaymentOptions, clearAll, createPaymentState, dec, inc, reset, tallyLine, toWire } from './paymentEditor.js'
+
+const areaCardId = { '@kind': 'AreaResourceCardId' as const, planet: 'char', areaIndex: 0 }
+const areaCardKey = idKey(areaCardId)
+
+// Minimal fake CatalogIndex: only the members buildPaymentOptions/labelResourceCard/tallyLine touch.
+function fakeCatalog(): CatalogIndex {
+  const resourceDefs = new Map([[areaCardKey, { type: 'MINERAL' as const, capacity: 3 }]])
+  const permanentDefs = [{ type: 'GAS' as const, capacity: 2 }, { type: 'MINERAL' as const, capacity: 2 }]
+  return {
+    resourceDef: (planet: string, areaIndex: number) => resourceDefs.get(idKey({ '@kind': 'AreaResourceCardId', planet, areaIndex })),
+    permanentResource: (index: number) => permanentDefs[index],
+    planetName: (id: string) => id,
+  } as unknown as CatalogIndex
+}
+
+describe('buildPaymentOptions', () => {
+  it('includes the player\'s own area resource cards plus both permanent resources', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+
+    // Fixture: raynor owns char/a0 only (char/a1 and tarsonis/a0 are owner: null).
+    const areaOptions = options.filter((o) => o.id['@kind'] === 'AreaResourceCardId')
+    expect(areaOptions).toHaveLength(1)
+    expect(areaOptions[0]?.key).toBe(areaCardKey)
+    expect(areaOptions[0]?.type).toBe('MINERAL')
+    expect(areaOptions[0]?.capacity).toBe(3)
+    // WorkerPool.working has 2 workers on char/a0 in the fixture.
+    expect(areaOptions[0]?.workersAlreadyOn).toBe(2)
+    expect(areaOptions[0]?.depleted).toBe(false)
+
+    const permanentOptions = options.filter((o) => o.id['@kind'] === 'PermanentResourceId')
+    expect(permanentOptions).toHaveLength(2)
+    expect(permanentOptions.map((o) => o.type)).toEqual(['GAS', 'MINERAL'])
+    expect(permanentOptions.every((o) => o.workersAlreadyOn === 0)).toBe(true)
+  })
+
+  it('excludes resource cards owned by other players or unowned', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'kerrigan', fakeCatalog())
+    const areaOptions = options.filter((o) => o.id['@kind'] === 'AreaResourceCardId')
+    expect(areaOptions).toHaveLength(0)
+  })
+})
+
+describe('createPaymentState', () => {
+  it('seeds amounts from the canonical suggestion, zero elsewhere', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const canonical = [{ key: areaCardId, value: 2 }]
+    const state = createPaymentState(canonical, options)
+
+    expect(state.amounts.get(areaCardKey)).toBe(2)
+    expect(state.initial.get(areaCardKey)).toBe(2)
+    for (const o of options) {
+      if (o.key !== areaCardKey) expect(state.amounts.get(o.key)).toBe(0)
+    }
+  })
+})
+
+describe('inc/dec', () => {
+  it('increments freely and clamps decrements at 0', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([], options)
+
+    inc(state, areaCardKey)
+    inc(state, areaCardKey)
+    expect(state.amounts.get(areaCardKey)).toBe(2)
+
+    dec(state, areaCardKey)
+    expect(state.amounts.get(areaCardKey)).toBe(1)
+    dec(state, areaCardKey)
+    dec(state, areaCardKey)
+    dec(state, areaCardKey)
+    expect(state.amounts.get(areaCardKey)).toBe(0)
+  })
+
+  it('inc has no upper clamp', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([], options)
+    for (let i = 0; i < 50; i++) inc(state, areaCardKey)
+    expect(state.amounts.get(areaCardKey)).toBe(50)
+  })
+})
+
+describe('reset / clearAll', () => {
+  it('reset reverts to the seeded canonical amounts', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([{ key: areaCardId, value: 1 }], options)
+    inc(state, areaCardKey)
+    inc(state, areaCardKey)
+    expect(state.amounts.get(areaCardKey)).toBe(3)
+    reset(state)
+    expect(state.amounts.get(areaCardKey)).toBe(1)
+  })
+
+  it('clearAll zeroes every option', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([{ key: areaCardId, value: 2 }], options)
+    clearAll(state)
+    for (const o of options) expect(state.amounts.get(o.key)).toBe(0)
+  })
+})
+
+describe('toWire', () => {
+  it('drops zero-amount entries and encodes the rest as {key,value}', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([{ key: areaCardId, value: 2 }], options)
+    const wire = toWire(state)
+    expect(wire).toEqual([{ key: areaCardId, value: 2 }])
+  })
+
+  it('is empty when everything is cleared', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([{ key: areaCardId, value: 2 }], options)
+    clearAll(state)
+    expect(toWire(state)).toEqual([])
+  })
+})
+
+describe('tallyLine', () => {
+  it('sums mineral/gas by option type and totals assigned workers', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([], options)
+    inc(state, areaCardKey) // MINERAL, capacity 3
+    inc(state, areaCardKey)
+    const permanentGasKey = options.find((o) => o.type === 'GAS')!.key
+    inc(state, permanentGasKey)
+
+    const line = tallyLine(state, { mineral: 2, gas: 1 })
+    expect(line).toBe('paying 2 mineral (need 2) · 1 gas (need 1) · workers assigned 3')
+  })
+
+  it('defaults needed amounts to 0 without a cost', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([], options)
+    expect(tallyLine(state)).toBe('paying 0 mineral (need 0) · 0 gas (need 0) · workers assigned 0')
+  })
+})

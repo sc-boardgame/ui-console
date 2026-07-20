@@ -1,0 +1,134 @@
+// The legal-commands drill-down menu (plan §7.2–7.4): fetch legal commands, print a
+// frame-aware context banner (§7.3), navigate the pure `buildMenuTree`, and hand a chosen
+// leaf to the shared confirm/submit path. Returns a result the play loop can act on.
+
+import { buildMenuTree } from '../core/commands/grouping.js'
+import type { MenuNode } from '../core/commands/grouping.js'
+import type { PlayerView } from '../core/model/view.js'
+import { topFrame } from '../core/model/view.js'
+import type { CatalogIndex } from '../core/catalogIndex.js'
+import { labelOrder } from '../core/format/idLabels.js'
+import { bold } from './ansi.js'
+import { CANCEL, input, select } from './prompts.js'
+import { labelCtx } from './context.js'
+import type { ReplContext } from './context.js'
+import { confirmAndSend, runManualCompose } from './composeFlow.js'
+
+export type DoMenuResult = 'sent' | 'empty' | 'cancelled'
+
+function planetName(catalog: CatalogIndex | undefined, id: string): string {
+  return catalog ? catalog.planetName(id) : id
+}
+
+/** One-line "why these commands are on offer" banner from the view's top frame (§7.3). */
+export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string {
+  const frame = topFrame(view)
+  if (!frame) return 'your move'
+  switch (frame['@kind']) {
+    case 'SetupFrame': {
+      if (frame.pendingBaseDecision)
+        return `Setup — base decision owed for ${planetName(catalog, frame.pendingBaseDecision.planet)}`
+      if (frame.pendingZAxisRoutePlacement.length > 0)
+        return `Setup — z-axis route placement (${frame.pendingZAxisRoutePlacement.join(', ')} to act)`
+      return `Setup — step ${frame.step}`
+    }
+    case 'PlanningFrame':
+      return 'Planning — place an order'
+    case 'ExecutionFrame':
+      return frame.revealed
+        ? `Order revealed: ${labelOrder(frame.revealed)} — execute it or take an event card`
+        : 'Your execution turn — reveal an order first'
+    case 'BuildFrame':
+      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
+    case 'MobilizeFrame':
+      return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units, or pass to close`
+    case 'BattleFrame':
+      return `Battle on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — step ${frame.step}${frame.awaiting ? ` (${frame.awaiting} to act)` : ''}`
+    case 'RegroupingFrame':
+      return 'Regrouping — play event cards / discard to hand limit'
+    case 'GameOverFrame':
+      return `Game over — ${frame.kind} victory: ${frame.winners.join(', ')}`
+    default:
+      return 'your move'
+  }
+}
+
+function nodeLabel(node: MenuNode): string {
+  return node.kind === 'group' ? node.label : node.label
+}
+
+export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
+  if (!ctx.session.activeSeat) {
+    ctx.printer.println('no active seat — add a seat token first (seat add <token>)')
+    return 'cancelled'
+  }
+
+  const status = await ctx.session.status()
+  let legal = await ctx.session.legalCommands()
+  if (legal.length === 0) {
+    ctx.printer.println(
+      `Nothing to do — waiting for ${status.currentPlayer ?? 'the game'} (round ${status.round}, ${status.phase})`,
+    )
+    return 'empty'
+  }
+
+  const { view } = await ctx.session.view()
+  ctx.printer.println(bold(contextBanner(view, ctx.session.catalog)))
+
+  const routesOf = (v: PlayerView) => v.state.routes.map((r) => r.value)
+  let tree = buildMenuTree(legal, labelCtx(ctx, routesOf(view)))
+  const stack: MenuNode[][] = [tree]
+
+  for (;;) {
+    const level = stack[stack.length - 1]!
+    const isRoot = stack.length === 1
+
+    type Choice =
+      | { node: MenuNode }
+      | { back: true }
+      | { refresh: true }
+      | { compose: true }
+    const choices: { name: string; value: Choice }[] = level.map((n) => ({ name: nodeLabel(n), value: { node: n } }))
+    if (isRoot) {
+      choices.push({ name: '[refresh]', value: { refresh: true } })
+      choices.push({ name: '[manual compose]', value: { compose: true } })
+    }
+    choices.push({ name: isRoot ? '[cancel]' : '.. back', value: { back: true } })
+
+    const sel = await select(isRoot ? 'what would you like to do?' : 'choose', choices)
+    if (sel === CANCEL || 'back' in sel) {
+      if (isRoot) return 'cancelled'
+      stack.pop()
+      continue
+    }
+    if ('refresh' in sel) {
+      legal = await ctx.session.legalCommands()
+      if (legal.length === 0) {
+        ctx.printer.println('Nothing to do — the legal-command list is now empty')
+        return 'empty'
+      }
+      const fresh = await ctx.session.view()
+      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view)))
+      stack.length = 0
+      stack.push(tree)
+      continue
+    }
+    if ('compose' in sel) {
+      const typeName = await input('command type to compose', '')
+      if (typeName !== CANCEL && typeName.trim()) {
+        const out = await runManualCompose(ctx, typeName.trim())
+        if (out === 'sent') return 'sent'
+      }
+      continue
+    }
+
+    const node = sel.node
+    if (node.kind === 'group') {
+      stack.push(node.children())
+      continue
+    }
+    const out = await confirmAndSend(ctx, node.command)
+    if (out === 'sent') return 'sent'
+    // 'back' → stay on the current level
+  }
+}

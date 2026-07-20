@@ -1,0 +1,178 @@
+// Manual field-by-field builder support (docs/agents/tasks/implementation.md §7.5). Best-effort
+// suggestions per FieldSpec.kind, sourced from the current view/catalog — free entry is always
+// allowed on top, since the composer's whole point includes crafting deliberately-illegal
+// commands to see rejections. Object-shaped kinds are walked sub-field-wise by the TUI via
+// `subFieldsOf` rather than offered a flat value list here.
+
+import type { PlayerView } from '../model/view.js'
+import type { CatalogIndex } from '../catalogIndex.js'
+import type { FieldSpec } from './catalogOfCommands.js'
+import { labelBase, labelCard, labelEventCard, labelResourceCard, labelRoute, labelTransport, labelUnit } from '../format/idLabels.js'
+
+export interface Suggestion {
+  value: unknown
+  label: string
+}
+
+export interface ComposerCtx {
+  view?: PlayerView
+  catalog?: CatalogIndex
+  seat?: string
+}
+
+const SIDES = ['NORTH', 'EAST', 'SOUTH', 'WEST']
+
+/** Best-effort candidate values for a field, given whatever context is available. */
+export function suggestionsFor(field: FieldSpec, ctx: ComposerCtx): Suggestion[] {
+  const { view, catalog, seat } = ctx
+
+  switch (field.kind) {
+    case 'planetId': {
+      if (!view) return []
+      const out: Suggestion[] = []
+      for (const p of view.state.planets) {
+        if (p.value.inPlayerHand === null) {
+          out.push({ value: p.key, label: catalog ? catalog.planetName(p.key) : p.key })
+        }
+      }
+      if (seat) {
+        for (const p of view.state.planets) {
+          if (p.value.inPlayerHand === seat) {
+            out.push({ value: p.key, label: `${catalog ? catalog.planetName(p.key) : p.key} (in hand)` })
+          }
+        }
+      }
+      return out
+    }
+
+    case 'unitId': {
+      if (!view || !seat) return []
+      return view.state.units
+        .filter((u) => u.value.controller === seat)
+        .map((u) => ({ value: u.key, label: labelUnit(u.key, catalog) }))
+    }
+
+    case 'baseId': {
+      if (!view || !seat) return []
+      return view.state.bases
+        .filter((b) => b.key.owner === seat)
+        .map((b) => ({ value: b.key, label: labelBase(b.key) }))
+    }
+
+    case 'transportId': {
+      if (!view || !seat) return []
+      return view.state.transports
+        .filter((t) => t.key.owner === seat)
+        .map((t) => ({ value: t.key, label: labelTransport(t.key) }))
+    }
+
+    case 'routeId': {
+      if (!view) return []
+      const routes = view.state.routes.map((r) => r.value)
+      return routes.map((r) => ({ value: r.id, label: labelRoute(r.id, routes, catalog) }))
+    }
+
+    case 'cardId': {
+      if (!view || !seat) return []
+      const hand = view.state.players.find((p) => p.key === seat)?.value.hand ?? []
+      return hand.map((id) => ({ value: id, label: labelCard(id, catalog) }))
+    }
+
+    case 'eventCardId': {
+      if (!view || !seat) return []
+      return view.state.eventCards
+        .filter((e) => e.value.location['@kind'] === 'Revealed' && e.value.location.player === seat)
+        .map((e) => ({ value: e.key, label: labelEventCard(e.key, catalog) }))
+    }
+
+    case 'resourceCardId': {
+      if (!view || !seat) return []
+      const out: Suggestion[] = []
+      for (const entry of view.state.resourceCards) {
+        if (entry.value.owner !== seat) continue
+        out.push({ value: entry.key, label: labelResourceCard(entry.key, catalog) })
+      }
+      for (const index of [0, 1] as const) {
+        const id = { '@kind': 'PermanentResourceId' as const, owner: seat, index }
+        out.push({ value: id, label: labelResourceCard(id, catalog) })
+      }
+      return out
+    }
+
+    case 'enum':
+      return (field.enumValues ?? []).map((v) => ({ value: v, label: v }))
+
+    default:
+      return []
+  }
+}
+
+/** Parse free-text entry for scalar kinds (int/bool; everything else passes through as-is). */
+export function parseScalar(kind: FieldSpec['kind'], raw: string): unknown {
+  switch (kind) {
+    case 'int':
+    case 'routeId':
+    case 'cardId':
+    case 'eventCardId':
+      return Number(raw)
+    case 'bool':
+      return raw === 'true' || raw === '1' || raw === 'yes'
+    case 'intList':
+      return raw
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => !Number.isNaN(n))
+    default:
+      return raw
+  }
+}
+
+export interface SubField {
+  name: string
+  kind: string
+  enumValues?: string[]
+}
+
+/** Sub-field description for object-shaped kinds the TUI must prompt field-by-field. */
+export function subFieldsOf(kind: FieldSpec['kind']): SubField[] | null {
+  switch (kind) {
+    case 'attachment':
+      return [
+        { name: 'existingPlanet', kind: 'planetId' },
+        { name: 'existingSide', kind: 'enum', enumValues: SIDES },
+        { name: 'newPlanetPrintedSide', kind: 'enum', enumValues: SIDES },
+      ]
+    case 'routeEndpoint':
+      return [
+        { name: 'planet', kind: 'planetId' },
+        { name: 'side', kind: 'enum', enumValues: SIDES },
+      ]
+    case 'orderId':
+      return [
+        { name: 'owner', kind: 'playerId' },
+        { name: 'type', kind: 'enum', enumValues: ['BUILD', 'MOBILIZE', 'RESEARCH'] },
+        { name: 'special', kind: 'bool' },
+        { name: 'index', kind: 'int' },
+      ]
+    case 'unitId':
+      return [
+        { name: 'type', kind: 'string' },
+        { name: 'index', kind: 'int' },
+      ]
+    case 'upgrade':
+      return [
+        { name: '@kind', kind: 'enum', enumValues: ['Building', 'Module'] },
+        { name: 'id', kind: 'string' },
+      ]
+    case 'resourceCardId':
+      return [
+        { name: '@kind', kind: 'enum', enumValues: ['AreaResourceCardId', 'PermanentResourceId'] },
+        { name: 'planet', kind: 'planetId' },
+        { name: 'areaIndex', kind: 'int' },
+        { name: 'owner', kind: 'playerId' },
+        { name: 'index', kind: 'int' },
+      ]
+    default:
+      return null
+  }
+}

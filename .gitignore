@@ -1,0 +1,4 @@
+node_modules/
+dist/
+sc-console.json
+*.log

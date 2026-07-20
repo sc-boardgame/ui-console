@@ -1,0 +1,78 @@
+# 7. The terminal frontend
+
+Everything under `src/tui/` plus `src/main.ts`. Node-only by design; thin — the logic lives in
+core, and the one genuinely logical helper (prefix/nearest-match command resolution,
+`match.ts`) is pure and unit-tested.
+
+## Startup (`main.ts`)
+
+`parseArgs` → any one-shot subcommand dispatches to `oneShot.ts`; otherwise the REPL starts.
+Connection resolution: flags > env (`SC_BASE`, `SC_SEAT_TOKENS` comma-separated,
+`SC_ADMIN_TOKEN`) > config file (`./sc-console.json`, then
+`~/.config/sc-console/config.json`; saved `0600` — tokens are secrets). Startup sequence:
+`getHealth` (unreachable → friendly hint, degraded REPL where `connect <url>` recovers) →
+meta/status/catalog → banner → `addSeat` per token (`seat resolved: player1`) → hotseat
+defaults ON with ≥ 2 seats on a TTY.
+
+## The REPL (`repl.ts`)
+
+`node:readline/promises` for the top-level prompt (`sc player1 ▸`, seat-colored); `@inquirer`
+(via the `prompts.ts` wrappers) for menus inside flows. Dispatch per the plan §12 table with
+unambiguous-prefix matching and nearest-match suggestions. Empty line = context-sensitive: on
+your turn it opens the do-menu, otherwise prints the status line. Ctrl-C: first press hints,
+second within 2 s (or Ctrl-D) exits cleanly. Every dispatch is wrapped in the §14 error
+matrix — typed transport errors print their matrix message and the REPL continues;
+`ApiVersionError` alone is fatal.
+
+**Print discipline** (`printer.ts` + `prompts.ts`): live SSE narration lines
+(`  36  player2 placed a face-down order on Braken`, seq dimmed) arrive asynchronously. While
+any inquirer prompt is open the Printer queues them, flushing under a
+`── while you decided ──` separator when the prompt closes; at the bare readline prompt they
+print immediately, clearing and re-drawing the partially-typed input line. Prompts suspend the
+printer via a module-level hook (`setPromptPrinter`), so no flow can forget.
+
+## The do-menu (`doMenu.ts` + `composeFlow.ts` + `editors.ts`)
+
+`session.legalCommands()` → empty ⇒ `Nothing to do — waiting for <player> (round R, PHASE)`.
+Otherwise a frame-aware context banner derived from the view's top frame
+(`Build order on Braken — step UNITS (built 1/3) · pass advances to BASE`, battle step +
+awaited side, …) — presentation only; legality remains the server's — then navigation over
+`buildMenuTree` with `.. back` at every level and `[refresh]`/`[manual compose]` at the root.
+A leaf reaches the confirmation screen: `labelCommand` line + the exact `toWireJson` JSON +
+Send / Edit / Back (Edit only when the spec declares editable aspects; `--yes` skips
+confirmation). Send → `session.submit`: accepted ⇒ a ✓ line (events already narrate via the
+session's single print path — never printed twice); rejected ⇒ the three-line formatted
+rejection, back to the confirmation to edit or back out.
+
+Editors drive the pure core state machines interactively: payment (per-card rows with +/-,
+live tally, reset/clear), card-set and unit-list checkboxes (preseeded from the chosen legal
+command), starting-forces per-roster-row area picks.
+
+## Guided mode (`playLoop.ts`)
+
+`play` loops: fetch status → if it's the active seat's turn (or `currentPlayer` is null but
+legal commands exist — real during Setup's queued decisions) run one do-menu pass; otherwise
+print one waiting line and await a turn-change/event signal (15 s re-poll fallback). Exits on
+menu-cancel or `GAME_OVER`, announcing the winners. With hotseat on, `play` alone drives an
+entire two-seat game.
+
+## One-shot mode (`oneShot.ts`)
+
+`status|meta|health|catalog|view|legal|send|events|bootstrap|snapshot` — no REPL, no session;
+a bare `ServerClient` (plus a real `EventStream` for `events --follow [--from N]`). `--json`
+emits machine JSON only. Exit codes: `0` ok · `1` transport/HTTP error (stderr) · `2` rule
+rejection (rejection to stdout — scriptable) · `3` usage error. `send` takes inline JSON or
+`-` (stdin), enabling the acceptance loop:
+`legal --json | pick one | send -` — which drove the whole Setup phase during verification.
+
+## Admin (`adminCli.ts`)
+
+Interactive fresh / fresh-durable / resume bootstrap and snapshot, gated on a configured admin
+token (graceful hint otherwise). Returned seat tokens are auto-registered and offered for
+config-save. Always prints the server's known hot-replace limitation verbatim (view/SSE stay
+on the old game until the server process restarts — restart, then `sync`).
+
+## Audit log (`logger.ts`)
+
+`log file <path>` appends JSONL — `{ts, seq, event}` per received event, `{ts, sent}` per
+submitted command — an audit trail and the seed of a future replay tool. `log off` stops.

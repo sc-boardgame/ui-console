@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest'
+import type { Command } from '../model/commands.js'
+import { COMMAND_SPECS } from './catalogOfCommands.js'
+import type { FieldSpec } from './catalogOfCommands.js'
+import { commandFromWire, toWireJson } from './serialize.js'
+
+// Server-provided golden examples, server/docs/api-reference.md §4 "Examples".
+
+describe('toWireJson — golden examples from server/docs/api-reference.md §4', () => {
+  it('PlaceOrder', () => {
+    const cmd: Command = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' }
+    expect(toWireJson(cmd)).toEqual({ '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' })
+  })
+
+  it('DeclineEventCards (single-field)', () => {
+    const cmd: Command = { '@type': 'DeclineEventCards', player: 'player1' }
+    expect(toWireJson(cmd)).toEqual({ '@type': 'DeclineEventCards', player: 'player1' })
+  })
+
+  it('PurchaseBuildingOrModule with @kind upgrade + payment entries', () => {
+    const cmd: Command = {
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      upgrade: { '@kind': 'Building', id: 'terran_barracks' },
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PurchaseBuildingOrModule',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      upgrade: { '@kind': 'Building', id: 'terran_barracks' },
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+    })
+  })
+})
+
+function syntheticValue(kind: FieldSpec['kind']): unknown {
+  switch (kind) {
+    case 'playerId':
+      return 'player2'
+    case 'planetId':
+      return 'char'
+    case 'unitId':
+      return { type: 'terran_marine', index: 0 }
+    case 'orderId':
+      return { owner: 'player1', type: 'BUILD', special: false, index: 0 }
+    case 'baseId':
+      return { owner: 'player1', index: 0 }
+    case 'transportId':
+      return { owner: 'player1', index: 0 }
+    case 'routeId':
+      return 4
+    case 'cardId':
+      return 47
+    case 'eventCardId':
+      return 5
+    case 'resourceCardId':
+      return { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }
+    case 'routeEndpoint':
+      return { planet: 'char', side: 'EAST' }
+    case 'attachment':
+      return { existingPlanet: 'char', existingSide: 'EAST', newPlanetPrintedSide: 'WEST' }
+    case 'upgrade':
+      return { '@kind': 'Building', id: 'terran_barracks' }
+    case 'payment':
+      return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+    case 'enum':
+      return 'BUILD'
+    case 'int':
+      return 1
+    case 'intList':
+      return [0, 1, 2]
+    case 'unitIdList':
+      return [{ type: 'terran_marine', index: 0 }]
+    case 'cardIdSet':
+      return [47]
+    case 'bool':
+      return true
+  }
+}
+
+describe('toWireJson — property: exact key set for every command spec', () => {
+  for (const [type, spec] of Object.entries(COMMAND_SPECS)) {
+    it(`${type} serializes to exactly ['@type','player',...fields]`, () => {
+      const record: Record<string, unknown> = { '@type': type, player: 'player1' }
+      for (const f of spec.fields) record[f.name] = syntheticValue(f.kind)
+      const wire = toWireJson(record as unknown as Command)
+      expect(Object.keys(wire)).toEqual(['@type', 'player', ...spec.fields.map((f) => f.name)])
+    })
+  }
+})
+
+describe('toWireJson — missing fields', () => {
+  it('throws naming the command type and field when a required field is missing', () => {
+    const cmd = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD' } as unknown as Command
+    expect(() => toWireJson(cmd)).toThrow(/PlaceOrder/)
+    expect(() => toWireJson(cmd)).toThrow(/planet/)
+  })
+
+  it('throws when player is missing', () => {
+    const cmd = { '@type': 'DeclineEventCards' } as unknown as Command
+    expect(() => toWireJson(cmd)).toThrow(/player/)
+  })
+
+  it('emits null for a missing optional field (Retreat.route)', () => {
+    const cmd = {
+      '@type': 'Retreat',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      units: [{ type: 'terran_marine', index: 0 }],
+      destAreaIndex: 1,
+    } as unknown as Command
+    const wire = toWireJson(cmd)
+    expect(wire['route']).toBeNull()
+  })
+})
+
+describe('commandFromWire', () => {
+  it('accepts a well-formed command object', () => {
+    const obj = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' }
+    expect(commandFromWire(obj)).toEqual(obj)
+  })
+
+  it('rejects unknown @type', () => {
+    expect(commandFromWire({ '@type': 'NoSuchCommand', player: 'player1' })).toBeNull()
+  })
+
+  it('rejects a non-string player', () => {
+    expect(commandFromWire({ '@type': 'PlaceOrder', player: 42 })).toBeNull()
+  })
+
+  it('rejects non-objects', () => {
+    expect(commandFromWire(null)).toBeNull()
+    expect(commandFromWire('nope')).toBeNull()
+    expect(commandFromWire(42)).toBeNull()
+  })
+})
