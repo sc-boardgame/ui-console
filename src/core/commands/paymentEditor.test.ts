@@ -142,11 +142,11 @@ describe('tallyLine', () => {
     expect(line).toBe('paying 2 mineral (need 2) · 1 gas (need 1) · workers assigned 3')
   })
 
-  it('defaults needed amounts to 0 without a cost', () => {
+  it('omits the need hints entirely without a cost — never a false "need 0"', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
     const state = createPaymentState([], options)
-    expect(tallyLine(state)).toBe('paying 0 mineral (need 0) · 0 gas (need 0) · workers assigned 0')
+    expect(tallyLine(state)).toBe('paying 0 mineral · 0 gas · workers assigned 0')
   })
 })
 

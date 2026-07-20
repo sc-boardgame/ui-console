@@ -145,9 +145,11 @@ export function tallyLine(state: PaymentState, cost?: Cost): string {
     if (o.type === 'MINERAL') mineral += amount
     else if (o.type === 'GAS') gas += amount
   }
+  // No cost context → no "(need N)" hints: a false "need 0" reads as "this is free".
+  if (!cost) return `paying ${mineral} mineral · ${gas} gas · workers assigned ${workers}`
   return [
-    `paying ${mineral} mineral (need ${cost?.mineral ?? 0})`,
-    `${gas} gas (need ${cost?.gas ?? 0})`,
+    `paying ${mineral} mineral (need ${cost.mineral})`,
+    `${gas} gas (need ${cost.gas})`,
     `workers assigned ${workers}`,
   ].join(' · ')
 }

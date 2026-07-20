@@ -6,6 +6,9 @@
 import type { Command, DiscardCombatCards, PlaceStartingForces, Retreat } from '../core/model/commands.js'
 import type { PaymentWire } from '../core/model/commands.js'
 import type { CardId, UnitId } from '../core/model/ids.js'
+import type { PlayerView } from '../core/model/view.js'
+import { FACTION_RACE } from '../core/model/enums.js'
+import type { ModuleType, Race } from '../core/model/enums.js'
 import {
   buildPaymentOptions,
   clearAll,
@@ -41,7 +44,8 @@ export async function runPaymentEditor(ctx: ReplContext, cmd: Editable): Promise
   const state = createPaymentState(cmd.payment, options)
 
   // Optional cost context from the catalog (best-effort — used only for the tally hint).
-  const cost = costFor(ctx, cmd)
+  // Recomputed inside the loop: BuildWorkers' cost scales with its editable count.
+  let cost = costFor(ctx, cmd, view)
 
   type PayAction =
     | { kind: 'card'; key: string }
@@ -82,7 +86,10 @@ export async function runPaymentEditor(ctx: ReplContext, cmd: Editable): Promise
       const raw = await input('worker count', String((cmd as { count?: number }).count ?? 0))
       if (raw !== CANCEL) {
         const n = Number(raw)
-        if (!Number.isNaN(n)) cmd = { ...cmd, count: n } as Editable
+        if (!Number.isNaN(n)) {
+          cmd = { ...cmd, count: n } as Editable
+          cost = costFor(ctx, cmd, view)
+        }
       }
       continue
     }
@@ -116,18 +123,44 @@ async function adjustCard(
   void ctx
 }
 
-function costFor(ctx: ReplContext, cmd: Editable): { mineral: number; gas: number } | undefined {
+function costFor(
+  ctx: ReplContext,
+  cmd: Editable,
+  view: PlayerView,
+): { mineral: number; gas: number } | undefined {
   const cat = ctx.session.catalog
   if (!cat) return undefined
-  if (cmd['@type'] === 'PurchaseBuildingOrModule') {
-    const u = (cmd as { upgrade?: { '@kind': string; id: unknown } }).upgrade
-    if (u?.['@kind'] === 'Building' && typeof u.id === 'string') return cat.building(u.id)?.cost
+  const race = (() => {
+    const faction = view.state.players.find((p) => p.key === cmd.player)?.value.faction
+    return faction ? FACTION_RACE[faction] : undefined
+  })()
+  switch (cmd['@type']) {
+    case 'PurchaseBuildingOrModule': {
+      const u = (cmd as { upgrade?: { '@kind': string; id: unknown } }).upgrade
+      if (u?.['@kind'] === 'Building' && typeof u.id === 'string') return cat.building(u.id)?.cost
+      if (u?.['@kind'] === 'Module' && u.id && typeof u.id === 'object') {
+        const id = u.id as { race: Race; type: ModuleType }
+        return cat.module(id.race, id.type)?.cost
+      }
+      return undefined
+    }
+    case 'BuildUnit': {
+      const unit = (cmd as { unit?: string }).unit
+      return unit ? cat.unit(unit)?.cost : undefined
+    }
+    case 'BuildWorkers': {
+      if (!race) return undefined
+      const per = cat.workerDef(race)?.cost
+      const count = (cmd as { count?: number }).count ?? 1
+      return per ? { mineral: per.mineral * count, gas: per.gas * count } : undefined
+    }
+    case 'BuildTransport':
+      return race ? cat.transportDef(race)?.cost : undefined
+    case 'BuildBase':
+      return race ? cat.baseDef(race)?.cost : undefined
+    default:
+      return undefined
   }
-  if (cmd['@type'] === 'BuildUnit') {
-    const unit = (cmd as { unit?: string }).unit
-    if (unit) return cat.unit(unit)?.cost
-  }
-  return undefined
 }
 
 /** Combat-card discard set editor (§7.4.2). */
