@@ -15,7 +15,7 @@ What the shipped console actually is, decomposed by concern. Complements:
 | # | Chapter | Covers |
 |---|---------|--------|
 | 1 | [Overview & principles](01-overview.md) | What the console is, the three load-bearing product ideas, phase context. |
-| 2 | [Architecture & module map](02-architecture.md) | The isomorphic-core/tui split, every module, dependency rules. |
+| 2 | [Architecture & module map](02-architecture.md) | The isomorphic-core/tui split, every module, dependency rules. `core` is now consumable as `./core` (Phase 2). |
 | 3 | [Transport & SSE](03-transport-and-sse.md) | `ServerClient`, typed errors, the SSE parser, `EventStream` reconnect states. |
 | 4 | [Session & state](04-session-and-state.md) | `GameSession`, seats, event logs, view caching, hotseat. |
 | 5 | [The command layer](05-command-layer.md) | `COMMAND_SPECS`, menu grouping, strict serialization, editors, composer. |
