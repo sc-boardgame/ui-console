@@ -163,7 +163,9 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
       stack.push(node.children())
       continue
     }
-    const out = await confirmAndSend(ctx, node.command)
+    const out = await confirmAndSend(ctx, node.command, {
+      autoEdit: node.collapsedCount !== undefined,
+    })
     if (out === 'sent') return 'sent'
     // 'back' → stay on the current level
   }

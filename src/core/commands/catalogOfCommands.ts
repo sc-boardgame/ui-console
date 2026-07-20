@@ -122,7 +122,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'transportRoute', kind: 'routeId', prompt: 'Which route for the starting transport?', suggestFrom: 'view' }),
     ],
     editable: ['areaList'],
-    groupBy: [],
+    groupBy: ['transportRoute'],
   },
 
   // ── Planning ───────────────────────────────────────────────────────────────

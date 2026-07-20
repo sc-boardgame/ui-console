@@ -24,10 +24,22 @@ import { logSent } from './logger.js'
 type SendOutcome = 'sent' | 'back'
 
 /** Confirmation screen + submit + result rendering (FR-5.5/5.6). Returns whether it sent. */
-export async function confirmAndSend(ctx: ReplContext, command: Command): Promise<SendOutcome> {
+export async function confirmAndSend(
+  ctx: ReplContext,
+  command: Command,
+  opts?: { autoEdit?: boolean },
+): Promise<SendOutcome> {
   let current = command
   const spec = COMMAND_SPECS[current['@type']]
   const editable = spec?.editable ?? []
+
+  // A collapsed menu leaf stands in for many list-field variants — the editor IS the
+  // selection step, so open it before showing any confirmation (backing out backs out).
+  if (opts?.autoEdit && editable.length > 0) {
+    const edited = await runEditor(ctx, current, editable)
+    if (edited === CANCEL) return 'back'
+    current = edited
+  }
 
   let stickyLines: string[] = [] // e.g. a rejection — must survive the play-frame redraw
   for (;;) {

@@ -25,6 +25,17 @@ exhausted groupBy) yields leaves labeled by `labelCommand`. `children()` is a th
 over hundreds of legal commands (late-game move/build spaces) never materialize unvisited
 branches.
 
+**Combinatorial collapse.** For commands whose legal space the engine enumerates as a list
+field's combinations — `PlaceStartingForces` (440 unit-area assignments for a 5-unit roster,
+live-measured), `Retreat` unit subsets, `DiscardCombatCards` card subsets — listing leaves
+would flood the menu. When more than one command survives the drill-down and the spec's
+`editable` includes a list aspect (`areaList`/`unitList`/`cardSet`), grouping emits **one**
+representative leaf (`place starting forces — 220 legal arrangements (opens editor)`,
+`collapsedCount` set); selecting it opens the matching editor *first* (the editor is the
+selection step), then the normal confirmation. Backing out of the editor backs out of the
+leaf. `PlaceStartingForces.groupBy = ['transportRoute']` keeps the route a drill level, so
+the live 440 became two route groups × one editor leaf.
+
 ## Strict serialization (`core/commands/serialize.ts`)
 
 The server's inbound decoder rejects a missing field, an *extra* field, or an unknown `@type`

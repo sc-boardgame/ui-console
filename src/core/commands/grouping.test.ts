@@ -87,4 +87,40 @@ describe('buildMenuTree', () => {
     expect(tree).toHaveLength(2)
     expect(tree.every((n) => n.kind === 'group')).toBe(true)
   })
+
+  it('collapses combinatorial list-field variants into one editor-backed leaf', () => {
+    // The engine enumerates every legal starting-forces area assignment — hundreds of
+    // commands identical except for unitAreaIndexes. Per transport route: ONE leaf.
+    const forces = (route: number, areas: number[]): Command => ({
+      '@type': 'PlaceStartingForces',
+      player: 'player1',
+      unitAreaIndexes: areas,
+      transportRoute: route,
+    })
+    const variants: Command[] = []
+    for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) variants.push(forces(0, [a, b]))
+    variants.push(forces(1, [0, 0]), forces(1, [0, 1]))
+
+    const tree = buildMenuTree(variants, ctx)
+    // Single @type → type level skipped; groupBy ['transportRoute'] → two route groups.
+    expect(tree).toHaveLength(2)
+    const [r0, r1] = tree
+    if (r0?.kind !== 'group' || r1?.kind !== 'group') throw new Error('expected route groups')
+    const leaf0 = r0.children()
+    expect(leaf0).toHaveLength(1)
+    expect(leaf0[0]?.kind).toBe('leaf')
+    if (leaf0[0]?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(leaf0[0].collapsedCount).toBe(9)
+    expect(leaf0[0].label).toContain('9 legal arrangements')
+    const leaf1 = r1.children()
+    expect(leaf1).toHaveLength(1)
+    if (leaf1[0]?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(leaf1[0].collapsedCount).toBe(2)
+  })
+
+  it('does not collapse when variants differ only in non-list fields', () => {
+    const commands = [order('BUILD', 'char'), order('BUILD', 'char')]
+    const tree = buildMenuTree(commands, ctx)
+    expect(tree.filter((n) => n.kind === 'leaf')).toHaveLength(2)
+  })
 })

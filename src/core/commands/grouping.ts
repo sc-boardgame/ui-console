@@ -11,8 +11,22 @@ import { labelCommand, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
 export type MenuNode =
-  | { kind: 'leaf'; command: Command; label: string }
+  | {
+      kind: 'leaf'
+      command: Command
+      label: string
+      /**
+       * Set when this leaf stands in for N same-shaped variants that differ only in an
+       * editor-covered list field (unit-area assignments, card sets, retreat unit lists) —
+       * the engine enumerates the combinatorial space, the UI edits it instead of listing
+       * it. The frontend should open the matching editor immediately on selection.
+       */
+      collapsedCount?: number
+    }
   | { kind: 'group'; label: string; count: number; children: () => MenuNode[] }
+
+/** Editable aspects whose legal variants are combinatorial lists/sets — collapsible. */
+const LIST_ASPECTS = new Set(['areaList', 'unitList', 'cardSet'])
 
 interface Bucket<T> {
   key: string
@@ -46,6 +60,19 @@ function buildWithinType(items: Command[], type: CommandType, ctx: LabelCtx, lev
   const groupBy = spec.groupBy
 
   if (items.length <= 1 || level >= groupBy.length) {
+    // Past the drill-down, many commands can remain that differ only in a list field the
+    // editors own (e.g. every legal starting-forces area assignment). Listing them would
+    // flood the menu — collapse to one representative leaf that opens the editor.
+    if (items.length > 1 && (spec.editable ?? []).some((a) => LIST_ASPECTS.has(a))) {
+      return [
+        {
+          kind: 'leaf',
+          command: items[0]!,
+          label: `${spec.summary} — ${items.length} legal arrangements (opens editor)`,
+          collapsedCount: items.length,
+        },
+      ]
+    }
     return items.map((command) => ({ kind: 'leaf', command, label: labelCommand(command, ctx) }))
   }
 
