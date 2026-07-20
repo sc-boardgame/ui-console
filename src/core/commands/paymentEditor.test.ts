@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sampleMidGameView } from '../format/fixtures.js'
 import { idKey } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
-import { buildPaymentOptions, clearAll, createPaymentState, dec, inc, reset, tallyLine, toWire } from './paymentEditor.js'
+import { buildPaymentOptions, clearAll, createPaymentState, dec, inc, optionLine, reset, tallyLine, toWire } from './paymentEditor.js'
 
 const areaCardId = { '@kind': 'AreaResourceCardId' as const, planet: 'char', areaIndex: 0 }
 const areaCardKey = idKey(areaCardId)
@@ -147,5 +147,31 @@ describe('tallyLine', () => {
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
     const state = createPaymentState([], options)
     expect(tallyLine(state)).toBe('paying 0 mineral (need 0) · 0 gas (need 0) · workers assigned 0')
+  })
+})
+
+describe('optionLine', () => {
+  const base = {
+    id: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 } as const,
+    key: 'k',
+    label: 'Char/a0 (MINERAL)',
+    type: 'MINERAL' as const,
+    workersAlreadyOn: 0,
+  }
+
+  it('shows remaining capacity accounting for workers already on the card and this payment', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 1 }, 1)
+    expect(line).toBe('Char/a0 (MINERAL) · 1/3 free · 1 already worked · paying 1')
+  })
+
+  it('clamps free at zero and flags depletion', () => {
+    const line = optionLine({ ...base, capacity: 2, workersAlreadyOn: 2, depleted: true }, 1)
+    expect(line).toContain('0/2 free')
+    expect(line).toContain('DEPLETED')
+  })
+
+  it('omits capacity when the catalog does not know the card', () => {
+    const line = optionLine({ ...base, capacity: undefined }, 0)
+    expect(line).toBe('Char/a0 (MINERAL) · paying 0')
   })
 })

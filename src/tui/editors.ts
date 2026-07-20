@@ -12,6 +12,7 @@ import {
   createPaymentState,
   dec,
   inc,
+  optionLine,
   reset,
   tallyLine,
   toWire,
@@ -55,7 +56,7 @@ export async function runPaymentEditor(ctx: ReplContext, cmd: Editable): Promise
     ctx.printer.println(tallyLine(state, cost))
     const choices: { name: string; value: PayAction }[] = [
       ...options.map((o) => ({
-        name: `${o.label}  ×${state.amounts.get(o.key) ?? 0}${o.type ? ` [${o.type}]` : ''}`,
+        name: optionLine(o, state.amounts.get(o.key) ?? 0),
         value: { kind: 'card', key: o.key } as PayAction,
       })),
       ...(cmd['@type'] === 'BuildWorkers'

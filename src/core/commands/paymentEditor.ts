@@ -28,6 +28,23 @@ export interface PaymentState {
   initial: Map<string, number>
 }
 
+/**
+ * One selectable editor row: the card, how much it can still yield (capacity minus workers
+ * already on it minus what this payment is assigning), and the current assignment.
+ * e.g. `Halcyon/a2 (MINERAL) · 1/3 free · 1 already worked · paying 1`
+ */
+export function optionLine(option: PaymentOption, paying: number): string {
+  const parts = [option.label]
+  if (option.capacity !== undefined) {
+    const free = Math.max(0, option.capacity - option.workersAlreadyOn - paying)
+    parts.push(`${free}/${option.capacity} free`)
+  }
+  if (option.workersAlreadyOn > 0) parts.push(`${option.workersAlreadyOn} already worked`)
+  if (option.depleted) parts.push('DEPLETED')
+  parts.push(`paying ${paying}`)
+  return parts.join(' · ')
+}
+
 /** The player's own area resource cards plus their two permanent resources, as spendable options. */
 export function buildPaymentOptions(view: PlayerView, player: string, catalog?: CatalogIndex): PaymentOption[] {
   const options: PaymentOption[] = []
