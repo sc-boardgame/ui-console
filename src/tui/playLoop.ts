@@ -18,10 +18,17 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
     ctx.printer.println('no active seat — add a seat token first (seat add <token>)')
     return
   }
-  ctx.printer.println(bold("▶ play mode — I'll surface your turn automatically. Cancel the menu to leave."))
+  ctx.printer.println(
+    bold("▶ play mode — I'll surface your turn automatically. Cancel the menu or press Ctrl-C to leave."),
+  )
+  ctx.signal.consumeInterrupt() // clear any stale latch from a previous flow
 
   for (;;) {
     if (!ctx.running) return
+    if (ctx.signal.consumeInterrupt()) {
+      ctx.printer.println('◀ left play mode')
+      return
+    }
     let status
     try {
       status = await ctx.session.status()
@@ -50,13 +57,44 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
         return
       }
       if (res === 'empty') await ctx.signal.wait(POLL_MS)
-    } else {
-      ctx.printer.println(
-        `… waiting for ${status.currentPlayer ?? 'the game'} (round ${status.round}, ${status.phase})`,
-      )
-      await ctx.signal.wait(POLL_MS)
+      continue
     }
+
+    // Not our turn (or nobody is named and we can't act). With hotseat on, probe the other
+    // held seats — during Setup `currentPlayer` is often null while exactly one seat has
+    // legal commands (e.g. the randomly-determined first faction chooser).
+    if (ctx.session.hotseatEnabled) {
+      const actor = await findActorAmongHeldSeats(ctx, status.currentPlayer)
+      if (actor !== null) {
+        ctx.printer.println(`⇄ hotseat: switching to ${actor} (they can act)`)
+        await ctx.session.setActiveSeat(actor)
+        continue
+      }
+    }
+
+    ctx.printer.println(
+      `… waiting for ${status.currentPlayer ?? 'the game'} (round ${status.round}, ${status.phase}) — Ctrl-C to leave play mode`,
+    )
+    await ctx.signal.wait(POLL_MS)
   }
+}
+
+/**
+ * Which held, non-active seat can act right now? Prefers the named current player; with a
+ * null current player it probes each held seat's own legal-commands (per-seat token).
+ */
+async function findActorAmongHeldSeats(
+  ctx: ReplContext,
+  currentPlayer: string | null,
+): Promise<string | null> {
+  const active = ctx.session.activeSeat
+  for (const player of ctx.session.seatPlayers) {
+    if (player === active) continue
+    if (currentPlayer !== null && currentPlayer !== player) continue
+    const n = (await ctx.session.legalCommandsFor(player).catch(() => [])).length
+    if (n > 0) return player
+  }
+  return null
 }
 
 async function announceGameOver(ctx: ReplContext): Promise<void> {

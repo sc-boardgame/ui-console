@@ -86,6 +86,7 @@ export async function runRepl(ctx: ReplContext): Promise<void> {
     ctx.printer.setPromptRedraw(null)
     stopLog(ctx)
     ctx.session.close()
+    process.off('SIGINT', handleSigint)
     rl.close()
   }
 
@@ -93,8 +94,13 @@ export async function runRepl(ctx: ReplContext): Promise<void> {
     if (!flowActive) rl.prompt(true)
   }
 
-  rl.on('SIGINT', () => {
-    if (flowActive) return
+  const handleSigint = () => {
+    if (flowActive) {
+      // A flow (e.g. play mode's wait) is running: latch an interrupt so it can bail out.
+      // Prompts inside flows handle their own Ctrl-C via the CANCEL sentinel.
+      ctx.signal.interrupt()
+      return
+    }
     const now = Date.now()
     if (now - sigintAt < 2000) {
       ctx.printer.println('')
@@ -104,7 +110,13 @@ export async function runRepl(ctx: ReplContext): Promise<void> {
     sigintAt = now
     ctx.printer.println('(press Ctrl-C again within 2s, or type quit, to exit)')
     rl.prompt(true)
-  })
+  }
+
+  // Ctrl-C reaches us two different ways: as a readline keypress while the prompt is
+  // reading (terminal/raw mode), and as a real process SIGINT while readline is paused
+  // during a flow (cooked mode). Route both through the same handler.
+  rl.on('SIGINT', handleSigint)
+  process.on('SIGINT', handleSigint)
 
   ctx.printer.setPromptRedraw(redraw)
   rl.setPrompt(promptText(ctx))

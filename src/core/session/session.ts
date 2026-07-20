@@ -216,6 +216,13 @@ export class GameSession {
     return this.requireActiveSeat().client.getLegalCommands()
   }
 
+  /** Legal commands for any held seat (used to find who can act when `currentPlayer` is null). */
+  legalCommandsFor(player: string): Promise<Command[]> {
+    const seat = this.seats.get(player)
+    if (!seat) throw new Error(`no seat token registered for "${player}"`)
+    return seat.client.getLegalCommands()
+  }
+
   /**
    * Submit one command as the active seat. Accepted → events render immediately via the
    * log (SSE copies dedup by seq); rejected (422) → returned as a value, other transport

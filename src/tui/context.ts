@@ -15,11 +15,25 @@ import type { ConsoleConfig } from './config.js'
 /** A one-shot wakeable used by the play loop to sleep until the next event/turn change. */
 export class ActivitySignal {
   private waiters: (() => void)[] = []
+  private interrupted = false
 
   wake(): void {
     const pending = this.waiters
     this.waiters = []
     for (const resolve of pending) resolve()
+  }
+
+  /** User-requested abort (Ctrl-C during a wait): wakes waiters and latches a flag. */
+  interrupt(): void {
+    this.interrupted = true
+    this.wake()
+  }
+
+  /** Read-and-clear the interrupt latch; the consumer decides to bail out. */
+  consumeInterrupt(): boolean {
+    const was = this.interrupted
+    this.interrupted = false
+    return was
   }
 
   /** Resolve on the next `wake()` or after `ms`, whichever comes first. */

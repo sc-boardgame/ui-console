@@ -53,8 +53,22 @@ command), starting-forces per-roster-row area picks.
 `play` loops: fetch status → if it's the active seat's turn (or `currentPlayer` is null but
 legal commands exist — real during Setup's queued decisions) run one do-menu pass; otherwise
 print one waiting line and await a turn-change/event signal (15 s re-poll fallback). Exits on
-menu-cancel or `GAME_OVER`, announcing the winners. With hotseat on, `play` alone drives an
-entire two-seat game.
+menu-cancel, **Ctrl-C**, or `GAME_OVER`, announcing the winners. With hotseat on, `play`
+alone drives an entire two-seat game.
+
+Two subtleties learned the hard way:
+
+- **The null-current-player trap.** During Setup, `/api/status` often reports
+  `currentPlayer: null` while exactly one seat has legal commands (e.g. the
+  randomly-determined first faction chooser) — and the session's own hotseat switch keys off
+  `currentPlayer`, so it can't help. Before waiting, the loop therefore probes each *other
+  held seat's* own `legal-commands` (per-seat token, `session.legalCommandsFor`) and
+  hotseat-switches to whichever can act.
+- **Interruptible waits.** Ctrl-C reaches the process two ways: as a readline keypress at the
+  bare prompt (double-press quits) and as a real `SIGINT` while readline is paused inside a
+  flow. Both route to one handler; during a flow it latches `ActivitySignal.interrupt()`,
+  which wakes the play loop's wait and is consumed as "leave play mode". Prompts themselves
+  map Ctrl-C to the `CANCEL` sentinel, so every waiting state of play mode has an exit.
 
 ## One-shot mode (`oneShot.ts`)
 
