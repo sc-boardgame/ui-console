@@ -1,4 +1,12 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Emit .d.ts (+ maps) so the built `dist/` is a consumable library: ui-browser's
+    // Phase-2 console panel imports `sc-console/core` against these declarations (with
+    // `skipLibCheck`), never recompiling this package's NodeNext source under its own
+    // bundler-mode tsconfig. See docs/.../hookup1-phase2/01-core-consumption-and-transport.md.
+    "declaration": true,
+    "declarationMap": true
+  },
   "exclude": ["src/**/*.test.ts"]
 }

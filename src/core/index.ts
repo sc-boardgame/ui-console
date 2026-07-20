@@ -1,0 +1,135 @@
+// Public entry point for `src/core` — the isomorphic (browser + Node) surface that the
+// hookup Phase 2 `ui-browser` console panel consumes as `sc-console/core` (see
+// ui-console/package.json `exports` and ui-browser's Stream A). This barrel is the ONE
+// documented contract between the two sibling packages: everything Phase 2/3 depends on is
+// re-exported here, and nothing under `src/tui/**` (Node-only terminal frontend) or any
+// `*.test.ts` is. Keep it curated and additive — Stream B imports wire/model types straight
+// from here.
+//
+// `verbatimModuleSyntax` is on, so value re-exports use `export { … }` and type-only
+// re-exports use `export type { … }` / `export type *`. Relative specifiers keep the
+// NodeNext `.js` extension so the built `dist/core/index.js` resolves its siblings.
+
+// -- Transport --------------------------------------------------------------------------------
+export { ServerClient } from './transport/http.js'
+export type { ServerClientOptions, EventStreamHandle } from './transport/http.js'
+export {
+  TransportError,
+  ServerUnreachableError,
+  AuthError,
+  ForbiddenError,
+  BadRequestError,
+  ApiVersionError,
+  RejectionError,
+  HttpStatusError,
+} from './transport/errors.js'
+
+// -- SSE --------------------------------------------------------------------------------------
+export { EventStream } from './sse/stream.js'
+export type { StreamState, EventStreamOptions } from './sse/stream.js'
+export { SseParser } from './sse/parser.js'
+export type { SseFrame } from './sse/parser.js'
+
+// -- Session ----------------------------------------------------------------------------------
+export { GameSession } from './session/session.js'
+export type {
+  SubmitResult,
+  ServerClientLike,
+  EventStreamLike,
+  StreamFactoryOptions,
+  GameSessionOptions,
+  SessionCallbacks,
+} from './session/session.js'
+export { EventLog } from './session/eventLog.js'
+export type { LoggedEvent } from './session/eventLog.js'
+
+// -- Catalog ----------------------------------------------------------------------------------
+export { CatalogIndex } from './catalogIndex.js'
+export type { SearchHit } from './catalogIndex.js'
+
+// -- Commands: catalog-of-commands, menu tree, serialization, labels, composer ----------------
+export { COMMAND_SPECS, ALL_COMMAND_TYPES } from './commands/catalogOfCommands.js'
+export type { EditableAspect, FieldSpec, CommandSpec } from './commands/catalogOfCommands.js'
+export { buildMenuTree } from './commands/grouping.js'
+export type { MenuNode } from './commands/grouping.js'
+export { toWireJson, wireForDisplay, commandFromWire } from './commands/serialize.js'
+export { labelCommand, labelFieldValue } from './commands/labels.js'
+export type { LabelCtx } from './commands/labels.js'
+export { suggestionsFor, parseScalar, subFieldsOf } from './commands/composer.js'
+export type { Suggestion, ComposerCtx, SubField } from './commands/composer.js'
+
+// -- Editors: payment / card-set / retreat / starting-forces (all pure) -----------------------
+export {
+  optionLine,
+  buildPaymentOptions,
+  createPaymentState,
+  inc,
+  dec,
+  reset,
+  clearAll,
+  toWire,
+  tallyLine,
+} from './commands/paymentEditor.js'
+export type { PaymentOption, PaymentState } from './commands/paymentEditor.js'
+export {
+  cardSetChoices,
+  retreatUnitChoices,
+  withRetreatUnits,
+  startingForcesRows,
+  withAreaAssignment,
+  withPayment,
+  withCards,
+} from './commands/setEditors.js'
+export type { CardChoice, UnitChoice, StartingForcesRow } from './commands/setEditors.js'
+
+// -- Screens (each returns string[]) ----------------------------------------------------------
+export { planetName, buildPlanetBlock, buildBoard } from './format/board.js'
+export { buildHand } from './format/hand.js'
+export { buildPlayer } from './format/player.js'
+export { buildPlanetDetail } from './format/planet.js'
+export { buildBattle } from './format/battle.js'
+export { buildSetup } from './format/setup.js'
+
+// -- Formatters (status line, events, rejections) ---------------------------------------------
+export { formatStatusLine } from './format/status.js'
+export type { StatusExtra } from './format/status.js'
+export { EVENT_FORMATTERS, missingEventFormatters, formatEvent } from './format/event.js'
+// FmtCtx is DECLARED in format/event.ts (rejection.ts only re-exports it) — export it from the
+// one declaring module to avoid a duplicate-symbol conflict.
+export type { FmtCtx } from './format/event.js'
+export { REJECTION_MESSAGES, rejectionMessageKeyDiff, formatRejection } from './format/rejection.js'
+
+// -- Id/label + view-index + table helpers ----------------------------------------------------
+export {
+  labelUnit,
+  labelOrder,
+  labelBase,
+  labelTransport,
+  labelEndpoint,
+  labelRoute,
+  labelResourceCard,
+  labelCard,
+  labelEventCard,
+  labelCost,
+} from './format/idLabels.js'
+export { indexView } from './format/viewIndex.js'
+export type { ViewIndex } from './format/viewIndex.js'
+export { alignColumns } from './format/table.js'
+
+// -- Model: view / commands / events / rejections / wire / ids / enums / catalog --------------
+// Pure-type modules re-export all their types via `export type *`; the few value exports
+// (functions/consts) are named explicitly.
+export { topFrame, findFrame } from './model/view.js'
+export type * from './model/view.js'
+export type * from './model/commands.js'
+export { EVENT_KINDS } from './model/events.js'
+export type * from './model/events.js'
+export { REJECTION_KINDS } from './model/rejections.js'
+export type * from './model/rejections.js'
+export { API_VERSION } from './model/wire.js'
+export type * from './model/wire.js'
+export { idKey, asMap, entryPairs, mapGet } from './model/ids.js'
+export type * from './model/ids.js'
+export { FACTION_RACE } from './model/enums.js'
+export type * from './model/enums.js'
+export type * from './model/catalog.js'
