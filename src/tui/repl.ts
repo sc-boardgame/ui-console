@@ -81,22 +81,15 @@ export function wireSession(ctx: ReplContext): void {
 }
 
 export async function runRepl(ctx: ReplContext): Promise<void> {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+  // ONE stdin reader at a time. The top-level readline interface exists ONLY while we are
+  // actually reading a command line, and is fully closed (listeners detached) before a flow
+  // runs — inquirer prompts inside flows must be stdin's sole consumer. A persistent-but-
+  // "paused" interface still receives the stream data inquirer reads, so every Enter pressed
+  // in a menu would also fire a 'line' here, spawning a second concurrent prompt ("two
+  // cursors") and stacking keypress listeners (MaxListenersExceededWarning).
   let flowActive = false
   let sigintAt = 0
-
-  const doQuit = () => {
-    ctx.running = false
-    ctx.printer.setPromptRedraw(null)
-    stopLog(ctx)
-    ctx.session.close()
-    process.off('SIGINT', handleSigint)
-    rl.close()
-  }
-
-  const redraw = () => {
-    if (!flowActive) rl.prompt(true)
-  }
+  let activeRl: readline.Interface | null = null
 
   const handleSigint = () => {
     if (flowActive) {
@@ -108,46 +101,85 @@ export async function runRepl(ctx: ReplContext): Promise<void> {
     const now = Date.now()
     if (now - sigintAt < 2000) {
       ctx.printer.println('')
-      doQuit()
+      ctx.running = false
+      activeRl?.close()
       return
     }
     sigintAt = now
     ctx.printer.println('(press Ctrl-C again within 2s, or type quit, to exit)')
-    rl.prompt(true)
+    activeRl?.prompt(true)
   }
-
-  // Ctrl-C reaches us two different ways: as a readline keypress while the prompt is
-  // reading (terminal/raw mode), and as a real process SIGINT while readline is paused
-  // during a flow (cooked mode). Route both through the same handler.
-  rl.on('SIGINT', handleSigint)
+  // Process-level SIGINT covers flows (readline is closed then, so ^C arrives as a signal).
   process.on('SIGINT', handleSigint)
 
-  ctx.printer.setPromptRedraw(redraw)
-  rl.setPrompt(promptText(ctx))
-  rl.prompt()
+  // Piped/non-TTY input: interactive prompts can't run anyway, and per-line interfaces
+  // would drop lines buffered inside a closed interface — read sequentially instead.
+  if (!process.stdin.isTTY) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+    try {
+      for await (const line of rl) {
+        if (!ctx.running) break
+        flowActive = true
+        try {
+          await dispatch(ctx, line, () => readMultiline(ctx))
+        } catch (err) {
+          printDispatchError(ctx, err)
+        }
+        flowActive = false
+      }
+    } finally {
+      ctx.running = false
+      stopLog(ctx)
+      ctx.session.close()
+      process.off('SIGINT', handleSigint)
+      rl.close()
+    }
+    return
+  }
 
-  await new Promise<void>((resolve) => {
-    rl.on('line', async (line) => {
-      rl.pause()
+  /** Read one command line; the interface lives only for the duration of this call. */
+  const readCommand = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
+      activeRl = rl
+      let answered = false
+      const finish = (value: string | null) => {
+        if (answered) return
+        answered = true
+        activeRl = null
+        ctx.printer.setPromptRedraw(null)
+        rl.close()
+        resolve(value)
+      }
+      rl.on('SIGINT', handleSigint)
+      rl.on('line', (line) => finish(line))
+      rl.on('close', () => finish(null)) // EOF / quit via handleSigint
+      ctx.printer.setPromptRedraw(() => rl.prompt(true))
+      rl.setPrompt(promptText(ctx))
+      rl.prompt()
+    })
+
+  try {
+    while (ctx.running) {
+      const line = await readCommand()
+      if (line === null || !ctx.running) break
       flowActive = true
-      ctx.printer.setPromptRedraw(null)
       try {
         await dispatch(ctx, line, () => readMultiline(ctx))
       } catch (err) {
         printDispatchError(ctx, err)
       }
       flowActive = false
-      if (!ctx.running) {
-        doQuit()
-        return
-      }
-      ctx.printer.setPromptRedraw(redraw)
-      rl.setPrompt(promptText(ctx))
-      rl.resume()
-      rl.prompt()
-    })
-    rl.on('close', () => resolve())
-  })
+    }
+  } finally {
+    ctx.running = false
+    ctx.printer.setPromptRedraw(null)
+    stopLog(ctx)
+    ctx.session.close()
+    process.off('SIGINT', handleSigint)
+    // TS narrows activeRl to null here (it can't see the readCommand closure's writes).
+    ;(activeRl as readline.Interface | null)?.close()
+  }
 }
 
 /** Read lines from stdin until a lone `.` (used by `send -`). Main readline is paused. */
