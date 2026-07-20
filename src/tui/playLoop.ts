@@ -83,7 +83,16 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
 
       if (myTurn || (status.currentPlayer === null && legal > 0)) {
         if (fullScreen) await renderFrame(ctx, status, null)
-        const res = await openDoMenu(ctx)
+        let res: Awaited<ReturnType<typeof openDoMenu>>
+        try {
+          res = await openDoMenu(ctx)
+        } catch (err) {
+          // A transport hiccup (e.g. a server 500) mid-menu must not crash play mode into
+          // an un-reenterable state — report, breathe, re-poll.
+          ctx.printer.println(red(`✗ ${(err as Error).message} — retrying shortly`))
+          await ctx.signal.wait(5000)
+          continue
+        }
         if (res === 'cancelled') {
           exitMessage = '◀ left play mode'
           return
