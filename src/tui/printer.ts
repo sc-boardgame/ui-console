@@ -68,4 +68,9 @@ export class Printer {
   get isTTY(): boolean {
     return Boolean(this.out.isTTY)
   }
+
+  /** Terminal height in rows (undefined when not a TTY). */
+  get rows(): number | undefined {
+    return this.out.rows
+  }
 }

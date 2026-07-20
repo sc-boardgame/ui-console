@@ -42,8 +42,14 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
 
   let exitMessage: string | null = null
   let gameOver = false
+  let lastStatus: GameStatus | null = null
   if (fullScreen) {
     ctx.playScreenActive = true // live events feed the frame, not the scrollback
+    // Interactive flows (menu levels, confirmation, editors) redraw the frame before each
+    // prompt, so an interaction never stacks up and scrolls the header away.
+    ctx.frameRedraw = async () => {
+      if (lastStatus) await renderFrame(ctx, lastStatus, null)
+    }
     ctx.printer.enterAltScreen()
   }
   try {
@@ -56,6 +62,7 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
       let status: GameStatus
       try {
         status = await ctx.session.status()
+        lastStatus = status
       } catch (err) {
         if (err instanceof ServerUnreachableError) exitMessage = red(`✗ ${err.message}`)
         else exitMessage = red(`✗ ${(err as Error).message}`)
@@ -104,6 +111,7 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
     }
   } finally {
     if (fullScreen) {
+      ctx.frameRedraw = null
       ctx.printer.leaveAltScreen()
       ctx.playScreenActive = false
     }
@@ -112,9 +120,33 @@ export async function runPlayLoop(ctx: ReplContext): Promise<void> {
   }
 }
 
-/** One full-screen frame: status header, board/battle, recent events, optional footer. */
+/**
+ * One full-screen frame: status header, board/battle, recent events, optional footer —
+ * height-budgeted so the whole frame plus the menu below it fits the terminal (the events
+ * pane shrinks first, then the board truncates with an honest note).
+ */
 async function renderFrame(ctx: ReplContext, status: GameStatus, footer: string | null): Promise<void> {
   const p = ctx.printer
+  // Rows left for body content: everything minus header/rules/footer (~5) and the prompt
+  // area an inquirer list needs below the frame (~12).
+  const budget = Math.max(8, (p.rows ?? 40) - 17)
+
+  let body: string[]
+  try {
+    const { view } = await ctx.session.view()
+    const battle = findFrame(view, 'BattleFrame')
+    body = battle ? buildBattle(view, catalog(ctx)) : buildBoard(view, catalog(ctx))
+  } catch {
+    body = [dim('(view unavailable)')]
+  }
+  let tail = ctx.session.eventLog().slice(-EVENT_TAIL)
+  if (body.length + tail.length + 1 > budget) tail = tail.slice(-2)
+  if (body.length + tail.length + 1 > budget) {
+    const keep = Math.max(4, budget - tail.length - 2)
+    const dropped = body.length - keep
+    body = [...body.slice(0, keep), dim(`… (${dropped} more board lines — resize, or use 'board' outside play)`)]
+  }
+
   p.clearScreen()
   p.println(
     bold(
@@ -127,14 +159,7 @@ async function renderFrame(ctx: ReplContext, status: GameStatus, footer: string 
     ),
   )
   p.println(RULE)
-  try {
-    const { view } = await ctx.session.view()
-    const battle = findFrame(view, 'BattleFrame')
-    p.printLines(battle ? buildBattle(view, catalog(ctx)) : buildBoard(view, catalog(ctx)))
-  } catch {
-    p.println(dim('(view unavailable)'))
-  }
-  const tail = ctx.session.eventLog().slice(-EVENT_TAIL)
+  p.printLines(body)
   if (tail.length > 0) {
     p.println(RULE)
     for (const logged of tail) {

@@ -33,6 +33,24 @@ printer via a module-level hook (`setPromptPrinter`), so no flow can forget.
 
 ## The do-menu (`doMenu.ts` + `composeFlow.ts` + `editors.ts`)
 
+Three hard-won behaviors (all born from live two-console play):
+
+- **Redraw-per-prompt.** While the play frame is up (`ctx.frameRedraw`), every menu level,
+  confirmation round, and editor iteration first redraws the frame and re-prints the
+  banner — an interaction never *stacks* prompt remnants, so the header can't scroll away.
+  The frame itself is height-budgeted (`renderFrame`): the events pane shrinks first, then
+  the board truncates with an honest note.
+- **Menus auto-refresh on events.** A menu built from `legal-commands` goes stale the moment
+  another seat acts (its own console, or the hotseat's other seat). The menu tracks the
+  session's `lastSeq` at build time and rebuilds legal list + banner + tree whenever events
+  arrived — stale options (e.g. a faction someone already claimed) disappear instead of
+  harvesting rejections.
+- **Rejections don't re-confirm dead commands.** On a `422`, a command with editable aspects
+  loops back to its confirmation (the point of the editors); a non-editable one returns to
+  the menu with the rejection as a one-shot `ctx.stickyNotice` above the next render. Menu
+  navigation itself is explicitly local — the root says `[close menu]`, and a standing hint
+  states nothing reaches the game until Send is confirmed.
+
 `session.legalCommands()` → empty ⇒ `Nothing to do — waiting for <player> (round R, PHASE)`.
 Otherwise a frame-aware context banner derived from the view's top frame
 (`Build order on Braken — step UNITS (built 1/3) · pass advances to BASE`, battle step +

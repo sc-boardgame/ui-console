@@ -69,6 +69,8 @@ async function startRepl(opts: StartOptions): Promise<void> {
     log: {},
     running: true,
     playScreenActive: false,
+    frameRedraw: null,
+    stickyNotice: [],
   }
   wireSession(ctx)
 

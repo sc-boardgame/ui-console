@@ -8,7 +8,7 @@ import type { PlayerView } from '../core/model/view.js'
 import { topFrame } from '../core/model/view.js'
 import type { CatalogIndex } from '../core/catalogIndex.js'
 import { labelOrder } from '../core/format/idLabels.js'
-import { bold } from './ansi.js'
+import { bold, dim } from './ansi.js'
 import { CANCEL, input, select } from './prompts.js'
 import { labelCtx } from './context.js'
 import type { ReplContext } from './context.js'
@@ -73,13 +73,49 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
   }
 
   const { view } = await ctx.session.view()
-  ctx.printer.println(bold(contextBanner(view, ctx.session.catalog)))
+  const navHint = dim('(menu navigation is local — nothing reaches the game until you confirm Send)')
+  let banner = bold(contextBanner(view, ctx.session.catalog))
+  // Outside play mode the banner prints once; inside it, every level starts from a fresh
+  // frame redraw (ctx.frameRedraw) and re-prints the banner, so the menu never stacks.
+  if (!ctx.frameRedraw) {
+    ctx.printer.println(banner)
+    ctx.printer.println(navHint)
+  }
 
   const routesOf = (v: PlayerView) => v.state.routes.map((r) => r.value)
   let tree = buildMenuTree(legal, labelCtx(ctx, routesOf(view)))
   const stack: MenuNode[][] = [tree]
+  let builtAtSeq = ctx.session.lastSeq
 
   for (;;) {
+    // The game may have moved while a prompt was open (another console/seat acted). Offering
+    // the stale list would only harvest rejections — rebuild it whenever events arrived.
+    if (ctx.session.lastSeq !== builtAtSeq) {
+      builtAtSeq = ctx.session.lastSeq
+      legal = await ctx.session.legalCommands()
+      if (legal.length === 0) {
+        const now = await ctx.session.status()
+        ctx.printer.println(
+          `Nothing to do — waiting for ${now.currentPlayer ?? 'the game'} (round ${now.round}, ${now.phase})`,
+        )
+        return 'empty'
+      }
+      const fresh = await ctx.session.view()
+      banner = bold(contextBanner(fresh.view, ctx.session.catalog))
+      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view)))
+      stack.length = 0
+      stack.push(tree)
+      if (!ctx.frameRedraw) ctx.printer.println(banner)
+    }
+    if (ctx.frameRedraw) {
+      await ctx.frameRedraw()
+      ctx.printer.println(banner)
+      ctx.printer.println(navHint)
+    }
+    if (ctx.stickyNotice.length > 0) {
+      ctx.printer.printLines(ctx.stickyNotice)
+      ctx.stickyNotice = []
+    }
     const level = stack[stack.length - 1]!
     const isRoot = stack.length === 1
 
@@ -93,7 +129,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
       choices.push({ name: '[refresh]', value: { refresh: true } })
       choices.push({ name: '[manual compose]', value: { compose: true } })
     }
-    choices.push({ name: isRoot ? '[cancel]' : '.. back', value: { back: true } })
+    choices.push({ name: isRoot ? '[close menu]' : '.. back', value: { back: true } })
 
     const sel = await select(isRoot ? 'what would you like to do?' : 'choose', choices)
     if (sel === CANCEL || 'back' in sel) {

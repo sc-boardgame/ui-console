@@ -73,6 +73,17 @@ export interface ReplContext {
   running: boolean
   /** True while play mode owns the alternate screen: live events feed the frame, not the scrollback. */
   playScreenActive: boolean
+  /**
+   * Set by play mode while its full-screen frame is up: interactive flows call this before
+   * each prompt/screen so every step starts from a freshly drawn frame instead of appending
+   * below the previous one (which would scroll the header away). Null outside play mode.
+   */
+  frameRedraw: (() => Promise<void>) | null
+  /**
+   * One-shot notice lines (e.g. a rejection) surfaced above the next menu render — set by a
+   * flow that bails back to the menu, printed and cleared by the menu's next iteration.
+   */
+  stickyNotice: string[]
 }
 
 export function catalog(ctx: ReplContext): CatalogIndex | undefined {

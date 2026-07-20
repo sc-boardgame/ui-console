@@ -51,6 +51,7 @@ export async function runPaymentEditor(ctx: ReplContext, cmd: Editable): Promise
     | { kind: 'cancel' }
 
   for (;;) {
+    if (ctx.frameRedraw) await ctx.frameRedraw()
     ctx.printer.println(tallyLine(state, cost))
     const choices: { name: string; value: PayAction }[] = [
       ...options.map((o) => ({

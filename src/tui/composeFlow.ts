@@ -29,7 +29,10 @@ export async function confirmAndSend(ctx: ReplContext, command: Command): Promis
   const spec = COMMAND_SPECS[current['@type']]
   const editable = spec?.editable ?? []
 
+  let stickyLines: string[] = [] // e.g. a rejection — must survive the play-frame redraw
   for (;;) {
+    if (ctx.frameRedraw) await ctx.frameRedraw()
+    ctx.printer.printLines(stickyLines)
     const routes = await currentRoutes(ctx)
     ctx.printer.println(labelCommand(current, labelCtx(ctx, routes)))
     let wire: Record<string, unknown>
@@ -65,9 +68,21 @@ export async function confirmAndSend(ctx: ReplContext, command: Command): Promis
         ctx.printer.println(green('✓ command accepted'))
         return 'sent'
       }
-      ctx.printer.printLines(formatRejection(result.rejection, fmtCtx(ctx)))
-      if (ctx.yes) return 'back'
-      // else loop back to the confirmation so the user can edit or back out
+      const rejection = formatRejection(result.rejection, fmtCtx(ctx))
+      if (ctx.yes) {
+        ctx.printer.printLines(rejection)
+        return 'back'
+      }
+      if (editable.length === 0) {
+        // Nothing on this command the user could fix here — bail back to the menu (which
+        // auto-refreshes its legal list), surfacing the rejection above its next render.
+        // Re-confirming a dead command would only loop rejections (the stale-menu trap).
+        ctx.stickyNotice = rejection
+        return 'back'
+      }
+      // Editable (e.g. payment): loop back to the confirmation so the user can edit; the
+      // rejection is re-printed at the top of the next round, surviving any frame redraw.
+      stickyLines = rejection
     }
   }
 }
