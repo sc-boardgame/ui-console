@@ -313,3 +313,36 @@ describe('ServerClient — network failure', () => {
     expect((err as ServerUnreachableError).message).toContain(BASE)
   })
 })
+
+describe('ServerClient — default fetchImpl binding (browser Illegal-invocation regression)', () => {
+  // In a real browser, calling the global `fetch` with a non-`Window` `this` throws
+  // "Illegal invocation" synchronously. Node's fetch does not enforce that binding, so we
+  // cannot reproduce the throw here; instead we assert the *mechanism*: the default
+  // fetchImpl must NOT invoke the global `fetch` with the ServerClient as its `this`.
+  it('does not call the global fetch with the ServerClient as its `this`', async () => {
+    const originalFetch = globalThis.fetch
+    let capturedThis: unknown = Symbol('unset')
+    let wasCalled = false
+    try {
+      // Non-arrow function so it observes the call-site `this`.
+      globalThis.fetch = function (this: unknown, _input: unknown, _init?: unknown): Promise<Response> {
+        capturedThis = this
+        wasCalled = true
+        return Promise.resolve(new Response(JSON.stringify({ apiVersion: 1, status: 'ok' }), { status: 200 }))
+      } as typeof fetch
+
+      // No fetchImpl -> exercises the default.
+      const client = new ServerClient({ baseUrl: '' })
+      await client.getHealth()
+
+      expect(wasCalled).toBe(true)
+      // On the OLD `?? fetch` code, `this` would be the ServerClient -> this fails.
+      expect(capturedThis).not.toBe(client)
+      // On the arrow-wrapper fix, the inner bare call is Window/global-bound (or undefined
+      // under strict module scope in Node).
+      expect(capturedThis === globalThis || capturedThis === undefined).toBe(true)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+})
