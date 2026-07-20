@@ -143,7 +143,9 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     phase: 'execution',
     summary: 'reveal an order',
     fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
-    groupBy: ['order'],
+    // NOT ['order']: a drill level would label candidates via labelOrder, exposing the
+    // face-down type/special the wire OrderId carries (see labels.ts RevealOrder note).
+    groupBy: [],
   },
   ExecuteOrder: {
     type: 'ExecuteOrder',

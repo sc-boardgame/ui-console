@@ -37,6 +37,24 @@ export function toWireJson(cmd: Command): Record<string, unknown> {
 }
 
 /**
+ * The preview form of a wire object: masks values the viewer is not supposed to SEE even
+ * though the wire must carry them. Today that is exactly one case: `RevealOrder`'s
+ * `order` id bakes the face-down token's `type`/`special` into the composite OrderId
+ * (engine identity design), but the order is still face-down when the command is being
+ * confirmed (PLAN-BG-060 hides it even from its owner). The real wire is sent unmasked.
+ */
+export function wireForDisplay(wire: Record<string, unknown>): {
+  display: Record<string, unknown>
+  masked: boolean
+} {
+  if (wire['@type'] !== 'RevealOrder') return { display: wire, masked: false }
+  const order = wire['order']
+  if (typeof order !== 'object' || order === null) return { display: wire, masked: false }
+  const displayOrder = { ...(order as Record<string, unknown>), type: '▮▮', special: '▮▮' }
+  return { display: { ...wire, order: displayOrder }, masked: true }
+}
+
+/**
  * Light validation only: accepts anything with a known `@type` and a string `player`. Used to
  * accept legal-commands entries / raw `send` payloads without re-implementing the server's
  * strict codec (the server is the authority on well-formedness).

@@ -56,7 +56,10 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'PlaceOrder':
       return `place a ${cmd.type} order on ${planetName(cmd.planet, ctx)}`
     case 'RevealOrder':
-      return `reveal ${labelOrder(cmd.order)}`
+      // The wire OrderId unavoidably carries type/special (identity, per the engine
+      // contract) — but the order is still FACE-DOWN at this point (PLAN-BG-060: hidden
+      // even from its owner), so the label must not echo them. Index only.
+      return `reveal your face-down order (#${cmd.order.index})`
     case 'ExecuteOrder':
       return `execute ${labelOrder(cmd.order)}`
     case 'TakeEventCardOption':

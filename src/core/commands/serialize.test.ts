@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Command } from '../model/commands.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { FieldSpec } from './catalogOfCommands.js'
-import { commandFromWire, toWireJson } from './serialize.js'
+import { commandFromWire, toWireJson, wireForDisplay } from './serialize.js'
 
 // Server-provided golden examples, server/docs/api-reference.md §4 "Examples".
 
@@ -134,5 +134,29 @@ describe('commandFromWire', () => {
     expect(commandFromWire(null)).toBeNull()
     expect(commandFromWire('nope')).toBeNull()
     expect(commandFromWire(42)).toBeNull()
+  })
+})
+
+describe('wireForDisplay', () => {
+  it('masks the face-down type/special of a RevealOrder preview, leaving the wire alone', () => {
+    const wire = {
+      '@type': 'RevealOrder',
+      player: 'player1',
+      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
+    }
+    const { display, masked } = wireForDisplay(wire)
+    expect(masked).toBe(true)
+    expect((display['order'] as Record<string, unknown>)['type']).toBe('▮▮')
+    expect((display['order'] as Record<string, unknown>)['special']).toBe('▮▮')
+    expect((display['order'] as Record<string, unknown>)['index']).toBe(0)
+    // the original wire object is untouched — the real send stays exact
+    expect((wire.order as Record<string, unknown>)['type']).toBe('BUILD')
+  })
+
+  it('passes every other command through unmasked', () => {
+    const wire = { '@type': 'ExecuteOrder', player: 'p', order: { owner: 'p', type: 'BUILD', special: false, index: 0 } }
+    const { display, masked } = wireForDisplay(wire)
+    expect(masked).toBe(false)
+    expect(display).toBe(wire)
   })
 })
