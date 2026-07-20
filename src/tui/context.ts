@@ -71,6 +71,8 @@ export interface ReplContext {
   signal: ActivitySignal
   log: LogState
   running: boolean
+  /** True while play mode owns the alternate screen: live events feed the frame, not the scrollback. */
+  playScreenActive: boolean
 }
 
 export function catalog(ctx: ReplContext): CatalogIndex | undefined {

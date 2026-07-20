@@ -52,9 +52,22 @@ command), starting-forces per-roster-row area picks.
 
 `play` loops: fetch status → if it's the active seat's turn (or `currentPlayer` is null but
 legal commands exist — real during Setup's queued decisions) run one do-menu pass; otherwise
-print one waiting line and await a turn-change/event signal (15 s re-poll fallback). Exits on
-menu-cancel, **Ctrl-C**, or `GAME_OVER`, announcing the winners. With hotseat on, `play`
-alone drives an entire two-seat game.
+await a turn-change/event signal (15 s re-poll fallback). Exits on menu-cancel, **Ctrl-C**,
+or `GAME_OVER`, announcing the winners. With hotseat on, `play` alone drives an entire
+two-seat game.
+
+**On a TTY, play mode is full-screen.** It enters the terminal's *alternate screen buffer*
+(`\x1b[?1049h`, the less/vim mechanism — the user's scrollback is preserved underneath) and
+redraws one composed frame on every loop iteration: the bold status line, a rule, the board —
+or the battle view whenever a `BattleFrame` is open — a recent-events pane (last 6, from the
+seat's event log), and the waiting line or the menu beneath. While the play screen is active,
+`ctx.playScreenActive` suppresses the REPL's inline event narration (events reach the frame's
+pane instead — same log, single source, nothing prints twice), and any event/turn change
+wakes the wait and triggers a redraw, so the opponent's moves update the board live. Leaving
+play mode restores the normal buffer and prints the exit/game-over line into ordinary
+scrollback. Piped/non-TTY runs keep the plain line-based behavior. This is a deliberate
+frame-redraw design, not a widget TUI (blessed/ink): zero new dependencies, and hookup
+Phase 2 re-renders `core/` in the browser anyway.
 
 Two subtleties learned the hard way:
 

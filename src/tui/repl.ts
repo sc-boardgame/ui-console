@@ -59,7 +59,11 @@ export function wireSession(ctx: ReplContext): void {
   let lastConn: StreamState = 'idle'
   ctx.session.on({
     onEvent: (seq, event, seat) => {
-      ctx.printer.println(`  ${dim(String(seq))}  ${formatEvent(event, { viewer: seat, catalog: ctx.session.catalog })}`)
+      // While play mode owns the alternate screen, events surface via its frame's
+      // recent-events pane (redrawn on wake) instead of scrolling narration lines.
+      if (!ctx.playScreenActive) {
+        ctx.printer.println(`  ${dim(String(seq))}  ${formatEvent(event, { viewer: seat, catalog: ctx.session.catalog })}`)
+      }
       logEvent(ctx, seq, event)
       ctx.signal.wake()
     },

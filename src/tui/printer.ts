@@ -47,4 +47,25 @@ export class Printer {
   printLines(lines: readonly string[]): void {
     for (const line of lines) this.println(line)
   }
+
+  // ── full-screen (play mode) support — TTY only, no-ops when piped ──────────
+
+  /** Switch to the terminal's alternate screen buffer (scrollback preserved underneath). */
+  enterAltScreen(): void {
+    if (this.out.isTTY) this.out.write('\x1b[?1049h\x1b[H')
+  }
+
+  /** Return to the normal buffer, restoring whatever was on screen before. */
+  leaveAltScreen(): void {
+    if (this.out.isTTY) this.out.write('\x1b[?1049l')
+  }
+
+  /** Clear the (alternate) screen and home the cursor — the per-frame redraw primitive. */
+  clearScreen(): void {
+    if (this.out.isTTY) this.out.write('\x1b[2J\x1b[H')
+  }
+
+  get isTTY(): boolean {
+    return Boolean(this.out.isTTY)
+  }
 }
