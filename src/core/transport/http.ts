@@ -58,7 +58,12 @@ export class ServerClient {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '')
     this.seatToken = opts.seatToken
     this.adminToken = opts.adminToken
-    this.fetchImpl = opts.fetchImpl ?? fetch
+    // Wrap the global `fetch` in an arrow so it is never invoked as a method of this
+    // ServerClient. In a real browser, calling the global `fetch` with a non-`Window`
+    // `this` throws "Illegal invocation" synchronously; the arrow ignores the call-site
+    // `this` and the inner bare `fetch(...)` stays Window-bound. An injected fetchImpl
+    // (tests) is passed through untouched.
+    this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init))
   }
 
   /** A cheap derived client for a different seat, sharing fetchImpl/adminToken. */

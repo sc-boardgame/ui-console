@@ -165,9 +165,11 @@ async function oneShotLegal(args: ParsedArgs, env: OneShotEnv, client: ServerCli
     return 0
   }
   const catalog = await loadCatalog(client)
-  const routes = (await seatClient.getView().catch(() => undefined))?.view.state.routes.map((r) => r.value)
+  const view = (await seatClient.getView().catch(() => undefined))?.view
+  const routes = view?.state.routes.map((r) => r.value)
+  const orderStacks = view?.orderStacks
   if (commands.length === 0) out('(no legal commands)')
-  for (const cmd of commands) out(`· ${labelCommand(cmd, { catalog, routes })}`)
+  for (const cmd of commands) out(`· ${labelCommand(cmd, { catalog, routes, orderStacks })}`)
   return 0
 }
 

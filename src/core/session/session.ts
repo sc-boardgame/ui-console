@@ -275,8 +275,37 @@ export class GameSession {
   }
 
   /**
-   * Debounced: after a burst of events, check whose turn it is; hotseat-switch if we
-   * hold that seat; emit onTurnChange when the current player changed.
+   * Resolve which held seat hotseat should be on, given the server's `currentPlayer`.
+   *
+   * - Named `current` (ordinary turn-based phase): trust the server directly — the
+   *   target is that player if we hold their seat, else no target.
+   * - `current === null` (SETUP and other simultaneous-action phases have no single
+   *   current player): keep the active seat if it can still act (never switch away
+   *   from a seat that has something to do), otherwise probe the other held seats
+   *   in registration order and return the first one with legal commands.
+   */
+  private async resolveHotseatTarget(current: string | null): Promise<string | null> {
+    if (current !== null) return this.seats.has(current) ? current : null
+
+    const active = this.activeSeatName
+    if (active !== null) {
+      const activeLegal = await this.legalCommandsFor(active).catch(() => [])
+      if (activeLegal.length > 0) return active
+    }
+    for (const player of this.seats.keys()) {
+      if (player === active) continue
+      const legal = await this.legalCommandsFor(player).catch(() => [])
+      if (legal.length > 0) return player
+    }
+    return null
+  }
+
+  /**
+   * Debounced: after a burst of events, check whose turn it is; hotseat-switch to whoever
+   * (among held seats) can act — including during SETUP, where the server's `currentPlayer`
+   * is null; emit onTurnChange when the current player changed OR a hotseat switch happened
+   * (a setup switch leaves `current` at null, but the browser still needs to know the active
+   * seat moved so it can reset/repopulate its view).
    */
   private scheduleTurnCheck(): void {
     if (this.turnCheckQueued || this.closed) return
@@ -290,16 +319,17 @@ export class GameSession {
         const current = status.currentPlayer
         const changed = current !== this.lastKnownTurn
         this.lastKnownTurn = current
-        if (
-          this.hotseatEnabled &&
-          current !== null &&
-          current !== this.activeSeatName &&
-          this.seats.has(current)
-        ) {
-          this.callbacks.onNotice?.(`⇄ hotseat: switching to ${current} (their turn)`)
-          await this.setActiveSeat(current)
+        let switched = false
+        if (this.hotseatEnabled) {
+          const target = await this.resolveHotseatTarget(current)
+          if (target !== null && target !== this.activeSeatName) {
+            const reason = current !== null ? 'their turn' : 'they can act'
+            this.callbacks.onNotice?.(`⇄ hotseat: switching to ${target} (${reason})`)
+            await this.setActiveSeat(target)
+            switched = true
+          }
         }
-        if (changed) this.callbacks.onTurnChange?.(current)
+        if (changed || switched) this.callbacks.onTurnChange?.(current)
       } catch {
         // status polling is best-effort; connection issues surface via the stream state
       }

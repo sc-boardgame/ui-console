@@ -6,7 +6,8 @@ import type { WriteStream } from 'node:fs'
 import type { GameSession } from '../core/session/session.js'
 import type { ServerClient } from '../core/transport/http.js'
 import type { CatalogIndex } from '../core/catalogIndex.js'
-import type { NavigationRoute } from '../core/model/view.js'
+import type { NavigationRoute, RedactedOrder } from '../core/model/view.js'
+import type { MapEntry, PlanetId } from '../core/model/ids.js'
 import type { LabelCtx } from '../core/commands/labels.js'
 import type { FmtCtx } from '../core/format/event.js'
 import type { Printer } from './printer.js'
@@ -90,9 +91,16 @@ export function catalog(ctx: ReplContext): CatalogIndex | undefined {
   return ctx.session.catalog
 }
 
-/** A LabelCtx for command labels/menus, carrying the current view's routes when supplied. */
-export function labelCtx(ctx: ReplContext, routes?: NavigationRoute[]): LabelCtx {
-  return { catalog: ctx.session.catalog, routes }
+/**
+ * A LabelCtx for command labels/menus, carrying the current view's routes and order stacks
+ * when supplied (the latter lets a `RevealOrder` label name the order's planet).
+ */
+export function labelCtx(
+  ctx: ReplContext,
+  routes?: NavigationRoute[],
+  orderStacks?: MapEntry<PlanetId, RedactedOrder[]>[],
+): LabelCtx {
+  return { catalog: ctx.session.catalog, routes, orderStacks }
 }
 
 /** A formatter context (viewer = active seat) for events/rejections. */

@@ -2,7 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { sampleMidGameView } from '../format/fixtures.js'
 import { idKey } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
-import { buildPaymentOptions, clearAll, createPaymentState, dec, inc, optionLine, reset, tallyLine, toWire } from './paymentEditor.js'
+import {
+  buildCostOf,
+  buildPaymentOptions,
+  clearAll,
+  createPaymentState,
+  dec,
+  inc,
+  optionLine,
+  reset,
+  tallyLine,
+  toWire,
+  workerAvailabilityLine,
+} from './paymentEditor.js'
 
 const areaCardId = { '@kind': 'AreaResourceCardId' as const, planet: 'char', areaIndex: 0 }
 const areaCardKey = idKey(areaCardId)
@@ -15,6 +27,25 @@ function fakeCatalog(): CatalogIndex {
     resourceDef: (planet: string, areaIndex: number) => resourceDefs.get(idKey({ '@kind': 'AreaResourceCardId', planet, areaIndex })),
     permanentResource: (index: number) => permanentDefs[index],
     planetName: (id: string) => id,
+  } as unknown as CatalogIndex
+}
+
+// Fake CatalogIndex covering the cost-bearing lookups buildCostOf touches (unit/building/module/
+// race defs) — raynor is TERRAN (FACTION_RACE) in sampleMidGameView.
+function fakeCostCatalog(): CatalogIndex {
+  const units = new Map([['terran_marine', { cost: { mineral: 2, gas: 0 } }]])
+  const buildings = new Map([['terran_first', { cost: { mineral: 3, gas: 1 } }]])
+  const modules = new Map([['TERRAN|SUPPLY', { cost: { mineral: 1, gas: 2 } }]])
+  const baseDefs = new Map([['TERRAN', { cost: { mineral: 4, gas: 4 } }]])
+  const transportDefs = new Map([['TERRAN', { cost: { mineral: 2, gas: 1 } }]])
+  const workerDefs = new Map([['TERRAN', { cost: { mineral: 1, gas: 0 } }]])
+  return {
+    unit: (id: string) => units.get(id),
+    building: (id: string) => buildings.get(id),
+    module: (race: string, type: string) => modules.get(`${race}|${type}`),
+    baseDef: (race: string) => baseDefs.get(race),
+    transportDef: (race: string) => transportDefs.get(race),
+    workerDef: (race: string) => workerDefs.get(race),
   } as unknown as CatalogIndex
 }
 
@@ -173,5 +204,98 @@ describe('optionLine', () => {
   it('omits capacity when the catalog does not know the card', () => {
     const line = optionLine({ ...base, capacity: undefined }, 0)
     expect(line).toBe('Char/a0 (MINERAL) · paying 0')
+  })
+})
+
+describe('buildCostOf', () => {
+  it('BuildUnit: resolves the unit def cost directly from the catalog, no view needed', () => {
+    const cost = buildCostOf(
+      { '@type': 'BuildUnit', player: 'raynor', order: 1, unit: 'terran_marine', areaIndex: 0, payment: [] },
+      fakeCostCatalog(),
+    )
+    expect(cost).toEqual({ mineral: 2, gas: 0 })
+  })
+
+  it('PurchaseBuildingOrModule (Building): resolves the building def cost, no view needed', () => {
+    const cost = buildCostOf(
+      {
+        '@type': 'PurchaseBuildingOrModule',
+        player: 'raynor',
+        order: 1,
+        upgrade: { '@kind': 'Building', id: 'terran_first' },
+        payment: [],
+      },
+      fakeCostCatalog(),
+    )
+    expect(cost).toEqual({ mineral: 3, gas: 1 })
+  })
+
+  it('PurchaseBuildingOrModule (Module): resolves the module def cost by race+type, no view needed', () => {
+    const cost = buildCostOf(
+      {
+        '@type': 'PurchaseBuildingOrModule',
+        player: 'raynor',
+        order: 1,
+        upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
+        payment: [],
+      },
+      fakeCostCatalog(),
+    )
+    expect(cost).toEqual({ mineral: 1, gas: 2 })
+  })
+
+  it('BuildBase: resolves the player race (via view faction) then the base def cost', () => {
+    const cost = buildCostOf(
+      { '@type': 'BuildBase', player: 'raynor', order: 1, areaIndex: 0, payment: [] },
+      fakeCostCatalog(),
+      sampleMidGameView(),
+    )
+    expect(cost).toEqual({ mineral: 4, gas: 4 })
+  })
+
+  it('BuildTransport: resolves the player race then the transport def cost', () => {
+    const cost = buildCostOf(
+      { '@type': 'BuildTransport', player: 'raynor', order: 1, route: 4, payment: [] },
+      fakeCostCatalog(),
+      sampleMidGameView(),
+    )
+    expect(cost).toEqual({ mineral: 2, gas: 1 })
+  })
+
+  it('BuildWorkers: multiplies the per-worker cost by count', () => {
+    const cost = buildCostOf(
+      { '@type': 'BuildWorkers', player: 'raynor', order: 1, count: 3, payment: [] },
+      fakeCostCatalog(),
+      sampleMidGameView(),
+    )
+    expect(cost).toEqual({ mineral: 3, gas: 0 })
+  })
+
+  it('BuildBase without a view cannot resolve the player race — returns undefined, not a false cost', () => {
+    const cost = buildCostOf(
+      { '@type': 'BuildBase', player: 'raynor', order: 1, areaIndex: 0, payment: [] },
+      fakeCostCatalog(),
+    )
+    expect(cost).toBeUndefined()
+  })
+
+  it('returns undefined when the catalog does not know the referenced def', () => {
+    const cost = buildCostOf(
+      { '@type': 'BuildUnit', player: 'raynor', order: 1, unit: 'unknown_unit', areaIndex: 0, payment: [] },
+      fakeCostCatalog(),
+    )
+    expect(cost).toBeUndefined()
+  })
+})
+
+describe('workerAvailabilityLine', () => {
+  it('renders available/unavailable counts from the player\'s WorkerPool', () => {
+    const line = workerAvailabilityLine(sampleMidGameView(), 'raynor')
+    expect(line).toBe('workers: 3 available · 2 unavailable')
+  })
+
+  it('returns undefined for an unknown player', () => {
+    const line = workerAvailabilityLine(sampleMidGameView(), 'nobody')
+    expect(line).toBeUndefined()
   })
 })

@@ -83,6 +83,36 @@ describe('EventStream', () => {
     stream.stop()
   })
 
+  it('settles on live and does NOT loop while an idle body stays open (no reconnect churn)', async () => {
+    // Guards the layer that Bug 1 was NOT in: an open-but-silent SSE body (e.g. a fresh game with no
+    // events) must leave the stream parked on `live`, opening the connection exactly once. The
+    // browser-only "stuck on reconnecting" symptom came from the Vite dev proxy withholding the
+    // response headers on an idle stream (so `fetch()` never resolved), not from this state machine.
+    const body = neverEndingStream()
+    const { client, calls } = makeFakeClient(async () => ({
+      status: 200,
+      body: body.stream,
+      cancel: () => {},
+    }))
+    const states: StreamState[] = []
+    const stream = new EventStream(client, {
+      onEvent: () => {},
+      onStateChange: (s) => states.push(s),
+      sleep: immediateSleep,
+    })
+    stream.start()
+
+    await vi.waitFor(() => expect(stream.state).toBe('live'))
+    // Give any (erroneous) reconnect churn a chance to happen.
+    await new Promise((r) => setTimeout(r, 20))
+    expect(stream.state).toBe('live')
+    expect(calls).toHaveLength(1) // opened once; never reconnected
+    expect(states).toEqual(['connecting', 'live']) // never fell back to 'reconnecting'
+
+    body.close()
+    stream.stop()
+  })
+
   it('reconnects with Last-Event-ID set to the last seen seq after the stream ends', async () => {
     const { client, calls } = makeFakeClient(async (_lastEventId, callIndex) => {
       if (callIndex === 0) return { status: 200, body: textStream(eventFrame(10)), cancel: () => {} }

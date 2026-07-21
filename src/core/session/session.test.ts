@@ -5,6 +5,7 @@ import type { PlayerView } from '../model/view.js'
 import type { RedactedEvent } from '../model/events.js'
 import type { SeqEvent } from '../model/wire.js'
 import type { GameStatus } from '../model/view.js'
+import type { Command } from '../model/commands.js'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -41,6 +42,8 @@ interface FakeSetup {
   status: GameStatus
   postResult: () => Promise<SeqEvent[]>
   emit: (seq: number, event: RedactedEvent) => void
+  /** Per-player legal-commands override; absent players default to []. */
+  legalCommandsByPlayer: Record<string, () => Promise<unknown[]>>
 }
 
 function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
@@ -51,6 +54,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     status: { round: 1, phase: 'SETUP', currentPlayer: null },
     postResult: () => Promise.resolve([]),
     emit: () => {},
+    legalCommandsByPlayer: {},
   }
   let seq = 0
   const makeClient = (player: string | null): ServerClientLike => ({
@@ -67,7 +71,10 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
       state.viewFetches.push(player)
       return Promise.resolve({ seq: ++seq, view: makeView(player) })
     },
-    getLegalCommands: () => Promise.resolve([]),
+    getLegalCommands: () =>
+      player && state.legalCommandsByPlayer[player]
+        ? (state.legalCommandsByPlayer[player]() as Promise<Command[]>)
+        : Promise.resolve([]),
     postCommand: () => state.postResult(),
     withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
   })
@@ -176,5 +183,96 @@ describe('GameSession', () => {
     await sleep(80)
     expect(f.session.activeSeat).toBe('player2')
     expect(turns).toContain('player2')
+  })
+
+  it('hotseat auto-switches during SETUP (currentPlayer null) to whichever held seat can act', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2') // player1 stays active
+    f.session.hotseatEnabled = true
+    f.legalCommandsByPlayer.player1 = () => Promise.resolve([]) // active seat can't act
+    f.legalCommandsByPlayer.player2 = () => Promise.resolve([{}]) // held seat can act
+    const turns: (string | null)[] = []
+    f.session.on({ onTurnChange: (p) => turns.push(p) })
+    f.status = { round: 1, phase: 'SETUP', currentPlayer: null }
+    f.emit(5, { '@kind': 'SetupStepAdvanced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+    expect(turns).toContain(null) // onTurnChange still fires so the panel resets/repopulates
+  })
+
+  it('does not switch during SETUP if the active seat can still act', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.session.hotseatEnabled = true
+    f.legalCommandsByPlayer.player1 = () => Promise.resolve([{}]) // active seat can act
+    f.legalCommandsByPlayer.player2 = () => Promise.resolve([{}]) // held seat could act too
+    const turns: (string | null)[] = []
+    f.session.on({ onTurnChange: (p) => turns.push(p) })
+    f.status = { round: 1, phase: 'SETUP', currentPlayer: null }
+    f.emit(5, { '@kind': 'SetupStepAdvanced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player1') // stays — never switch away from a seat that can act
+
+    // Settle again with nothing changed: no further onTurnChange (current stays null, no switch).
+    turns.length = 0
+    f.emit(6, { '@kind': 'SetupStepAdvanced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player1')
+    expect(turns).toEqual([])
+  })
+
+  it('never switches during SETUP when hotseat is off, even if only another seat can act', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.session.hotseatEnabled = false
+    f.legalCommandsByPlayer.player1 = () => Promise.resolve([])
+    f.legalCommandsByPlayer.player2 = () => Promise.resolve([{}])
+    f.status = { round: 1, phase: 'SETUP', currentPlayer: null }
+    f.emit(5, { '@kind': 'SetupStepAdvanced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player1')
+  })
+
+  it('regression: still switches to a named, held currentPlayer outside SETUP', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.session.hotseatEnabled = true
+    f.status = { round: 2, phase: 'PLAY', currentPlayer: 'player2' }
+    f.emit(6, { '@kind': 'OrderPlaced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('regression: does not switch to a named currentPlayer we do not hold a seat for', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    f.session.hotseatEnabled = true
+    f.status = { round: 2, phase: 'PLAY', currentPlayer: 'someoneElse' }
+    f.emit(6, { '@kind': 'OrderPlaced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player1')
+  })
+
+  it('no ping-pong: after switching to the actor, a subsequent check (they can still act) does not switch again', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.session.hotseatEnabled = true
+    f.legalCommandsByPlayer.player1 = () => Promise.resolve([])
+    f.legalCommandsByPlayer.player2 = () => Promise.resolve([{}])
+    f.status = { round: 1, phase: 'SETUP', currentPlayer: null }
+    f.emit(5, { '@kind': 'SetupStepAdvanced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+
+    // Another turn-check settles; player2 (now active) can still act, so it must stay put
+    // rather than bouncing back to (or past) player1.
+    f.emit(6, { '@kind': 'SetupStepAdvanced' })
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
   })
 })

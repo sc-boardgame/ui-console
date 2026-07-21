@@ -28,12 +28,33 @@ Dependency direction: `tui → core`, never the reverse. Inside core:
 `session → transport, sse, model, catalogIndex`; `format`/`commands` → `model, catalogIndex`;
 `transport`/`sse`/`model` depend on nothing above them.
 
+## Phase 2 landed: `core` is now a consumable library (`./core`)
+
+The hookup plan's Phase 2 (embedding this console in `ui-browser` as a visualization) has been
+built, and it consumes `src/core/` for real — the "frontend swap" the isomorphic split was
+designed for. To make that a proper package boundary rather than a reach into sibling source,
+this package was library-ified (no `core` logic changed):
+
+- **`src/core/index.ts`** — a public barrel re-exporting the surface Phase 2 depends on
+  (`GameSession`, `ServerClient`/`ServerClientLike`, the `build*`/`format*` screens & formatters,
+  `buildMenuTree`, `toWireJson`, `labelCommand`/`labelFieldValue`, the payment/set/starting-forces
+  editors, `CatalogIndex`, and the model/wire types). This is the one documented import surface;
+  add to it (never bypass it) when Phase 2/3 needs another symbol.
+- **`package.json` `exports: { "./core": … }`** maps `sc-console/core` → built `dist/core/index.js`
+  + `dist/core/index.d.ts`, and **`tsconfig.build.json` now emits declarations** (`declaration` +
+  `declarationMap`). `ui-browser` depends on this package (`file:../ui-console`) and consumes the
+  **built output + `.d.ts`**, so it never recompiles core's NodeNext-style source under its own
+  bundler-mode config. The emitted `.d.ts` is isomorphic-clean (no `NodeJS.*` leak — verified).
+- `ui-browser` inherits the drift-alarm protection (ch. 8) automatically by consuming `core`; it
+  does **not** add a second wire mirror. See `ui-browser/docs/design/` for the browser side.
+
 ## Module map (every file, one line each)
 
 ```
 src/
   main.ts                     entry: argv → one-shot dispatch, or REPL startup
   core/
+    index.ts                public barrel — the ./core library entry point (Phase 2)
     model/
       enums.ts                every wire enum (Phase, SetupStep, BattleStep, Faction, …)
       ids.ts                  id wire shapes + idKey/asMap/mapGet ({key,value}[] map decoding)
