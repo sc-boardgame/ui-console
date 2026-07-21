@@ -69,8 +69,10 @@ export {
   clearAll,
   toWire,
   tallyLine,
+  buildCostOf,
+  workerAvailabilityLine,
 } from './commands/paymentEditor.js'
-export type { PaymentOption, PaymentState } from './commands/paymentEditor.js'
+export type { PaymentOption, PaymentState, BuildCommand } from './commands/paymentEditor.js'
 export {
   cardSetChoices,
   retreatUnitChoices,

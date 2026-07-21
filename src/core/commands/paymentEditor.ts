@@ -3,12 +3,20 @@
 // TUI present the player's full resource-card + permanent-resource inventory and let them
 // deviate. No legality is enforced here — the server's rejections are the authority.
 
-import type { PaymentWire } from '../model/commands.js'
+import type {
+  BuildBase,
+  BuildTransport,
+  BuildUnit,
+  BuildWorkers,
+  PaymentWire,
+  PurchaseBuildingOrModule,
+} from '../model/commands.js'
 import { idKey } from '../model/ids.js'
-import type { PermanentResourceId, ResourceCardId } from '../model/ids.js'
+import type { PermanentResourceId, PlayerId, ResourceCardId } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
 import type { Cost } from '../model/catalog.js'
-import type { ResourceType } from '../model/enums.js'
+import type { Race, ResourceType } from '../model/enums.js'
+import { FACTION_RACE } from '../model/enums.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import { labelResourceCard } from '../format/idLabels.js'
 
@@ -152,4 +160,53 @@ export function tallyLine(state: PaymentState, cost?: Cost): string {
     `${gas} gas (need ${cost.gas})`,
     `workers assigned ${workers}`,
   ].join(' · ')
+}
+
+/** The build/purchase command kinds that carry a `payment` — the ones {@link buildCostOf} handles. */
+export type BuildCommand = BuildUnit | BuildBase | BuildTransport | BuildWorkers | PurchaseBuildingOrModule
+
+/** The command's player's race, via their faction on `view` — undefined if either is missing. */
+function raceOf(player: PlayerId, view?: PlayerView): Race | undefined {
+  const faction = view?.state.players.find((p) => p.key === player)?.value.faction
+  return faction ? FACTION_RACE[faction] : undefined
+}
+
+/**
+ * Derive the `Cost` of a build/purchase command from the catalog (and, for base/transport/worker
+ * builds, the player's race via `view`). Returns `undefined` when the cost can't be resolved
+ * cleanly — callers should omit "(need N)" hints rather than show a false (e.g. zero) cost, which
+ * reads as "this is free".
+ */
+export function buildCostOf(command: BuildCommand, catalog: CatalogIndex, view?: PlayerView): Cost | undefined {
+  switch (command['@type']) {
+    case 'BuildUnit':
+      return catalog.unit(command.unit)?.cost
+    case 'PurchaseBuildingOrModule': {
+      const upgrade = command.upgrade
+      return upgrade['@kind'] === 'Building'
+        ? catalog.building(upgrade.id)?.cost
+        : catalog.module(upgrade.id.race, upgrade.id.type)?.cost
+    }
+    case 'BuildBase': {
+      const race = raceOf(command.player, view)
+      return race ? catalog.baseDef(race)?.cost : undefined
+    }
+    case 'BuildTransport': {
+      const race = raceOf(command.player, view)
+      return race ? catalog.transportDef(race)?.cost : undefined
+    }
+    case 'BuildWorkers': {
+      const race = raceOf(command.player, view)
+      const perWorker = race ? catalog.workerDef(race)?.cost : undefined
+      if (!perWorker) return undefined
+      return { mineral: perWorker.mineral * command.count, gas: perWorker.gas * command.count }
+    }
+  }
+}
+
+/** A one-line worker-availability hint, e.g. `workers: 3 available · 2 unavailable`. */
+export function workerAvailabilityLine(view: PlayerView, player: PlayerId): string | undefined {
+  const pool = view.state.players.find((p) => p.key === player)?.value.workerPool
+  if (!pool) return undefined
+  return `workers: ${pool.available} available · ${pool.unavailable} unavailable`
 }
