@@ -48,6 +48,26 @@ this package was library-ified (no `core` logic changed):
 - `ui-browser` inherits the drift-alarm protection (ch. 8) automatically by consuming `core`; it
   does **not** add a second wire mirror. See `ui-browser/docs/design/` for the browser side.
 
+## Phase 3 landed: the browser MAP also consumes `core`
+
+`ui-browser`'s hookup Phase 3 ("hookup existing UI elements" — its own
+`docs/agents/tasks/hookup1-plan/hookup1-phase3/`) extended Phase 2's frontend swap from the console
+panel to the map/HUD: a pure projection layer under `ui-browser/src/live/projection/` turns this
+package's wire `PlayerView`/`CatalogIndex` into the exact shapes the map's pre-existing render tree
+already consumes, and a gesture→command bridge (`ui-browser/src/live/commandBridge.ts`) submits real
+wire `Command`s picked off the same `GameSession.legalCommands()`/`submit()` the console panel uses,
+sharing **one** session between both `ui-browser` surfaces. This is a second consumer of `core`, not
+a second *kind* of consumption: it still reaches everything **exclusively through the `./core`
+barrel** (`GameSession`, `CatalogIndex`, `idKey`, `topFrame`, `FACTION_RACE`, `COMMAND_SPECS`,
+`formatRejection`, `labelCommand`, and the model/wire types were all already exported for Phase 2) —
+**no barrel additions were needed** for Phase 3 (verified: no commit touches `src/core/index.ts`
+after the Phase-2 merge). One planned addition — a `core`-exported helper for resolving which planet
+a face-down `RevealOrder` sits on — was instead reimplemented locally in `ui-browser`'s bridge
+against the same fixtures `labels.ts` uses, rather than grown into the barrel, so this package's
+public surface is unchanged by Phase 3. The drift alarm (ch. 8) still protects both consumers
+automatically, with no further action needed here. See `ui-browser/docs/design/ui-design/
+12-live-map.md` for the full as-built detail on the browser side.
+
 ## Module map (every file, one line each)
 
 ```
