@@ -59,7 +59,14 @@ area assignments). The console lets the user deviate, keeping legality server-si
   server validates), `reset`/`clearAll`/`toWire` (drops zeros), and a live `tallyLine`
   ("paying 2 mineral (need 2) · …") that is a *hint*, never an enforcement — the server's
   `IncorrectResourcePayment`/`InsufficientWorkers`/`IllegalResourcePayment` rejections are the
-  authority and render with bespoke messages.
+  authority and render with bespoke messages. Two more pure helpers feed the "need" side of that
+  hint for build/purchase commands: `buildCostOf(command, catalog, view?)` derives the `Cost` from
+  the catalog (count-multiplied for `BuildWorkers`; race-dependent lookups for `BuildBase`/
+  `BuildTransport`/`BuildWorkers` resolve the player's race via `view`), returning `undefined`
+  rather than a false zero when it can't be resolved; `workerAvailabilityLine(view, player)` renders
+  a `workers: N available · M unavailable` line from the player's `workerPool`. Both are exported
+  from the core barrel purely for a consumer (the `ui-browser` console's `PaymentEditor`) to surface
+  cost/availability alongside the tally — no new editor state, no legality change.
 - **`setEditors.ts`** — checkbox choice builders for `DiscardCombatCards` (own hand, catalog
   names, preselection from the chosen legal command) and `Retreat` units, and the
   starting-forces row model (index-aligned to the faction's fixed catalog roster) with
@@ -80,6 +87,11 @@ impersonation guard).
 - `BuildUnit.unit` is a bare catalog `UnitDefId` string on the wire (not a composite
   `UnitId`); it is spec'd as a catalog-driven enum-like field rather than one of the listed id
   kinds, and labeled via `catalog.unitName`.
-- `labelCommand` receives `{catalog, routes}` only, so labels name what the command itself
-  carries (a `BuildUnit` label names unit + area, not the active planet — which the §7.3
-  context banner supplies instead).
+- `labelCommand` receives `{catalog, routes, orderStacks?}` — the last one added so a
+  `RevealOrder` label can name the order's (public) planet without decoding the still-face-down
+  `OrderId`: it recovers the planet by flattening the viewer's `PlayerView.orderStacks`,
+  filtering to the order owner's entries, and indexing into that list the same way
+  `LegalCommandGenerator` orders its `RevealOrder` candidates, falling back to the bare `(#N)`
+  form when it can't resolve. Otherwise labels still name only what the command itself carries
+  (a `BuildUnit` label names unit + area, not the active planet — which the §7.3 context banner
+  supplies instead).
