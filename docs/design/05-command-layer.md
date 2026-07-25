@@ -6,13 +6,18 @@ decoder accepts.
 
 ## `COMMAND_SPECS` (`core/commands/catalogOfCommands.ts`)
 
-One record per `@type` — all 40 base-game commands — carrying: `phase` (which game context it
+One record per `@type` — all 48 commands (the base game plus M9's combat abilities/keywords) —
+carrying: `phase` (which game context it
 belongs to), `summary` (menu label), `fields` (ordered `FieldSpec`s: name + kind +
 optionality + prompt metadata), `groupBy` (the drill-down key order), `editable` (which
 client-filled aspects it has: `payment`, `cardSet`, `unitList`, `areaList`). This table is the
 single source read by grouping, labels, the serializer, and the composer; a test pins it to
-exactly the 40-command roster, and the cross-repo drift alarm (ch. 8) pins the roster *and
-field lists* to the engine's actual sealed hierarchy.
+exactly the 48-command roster, and the cross-repo drift alarm (ch. 8) pins the roster *and
+field lists* to the engine's actual sealed hierarchy. The M9 additions (`UseStartOfBattleAbility`
+— the one carrying an editable `payment` — plus `UseConsume`, `PassStartOfBattleAbilities`,
+`WithdrawCloakedUnit`, `DeclineCloakWithdrawal`, `ChooseEndOfDestroyUnitsCasualty`, `UseRecall`,
+`ChooseSplashCasualty`) needed no new editable aspect: every one except the payment reuses the
+existing single-target-leaf pattern, so they became menu leaves with zero new editor machinery.
 
 ## Grouping (`core/commands/grouping.ts`)
 

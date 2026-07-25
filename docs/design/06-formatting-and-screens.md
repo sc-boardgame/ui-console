@@ -6,7 +6,7 @@ fragments, missing catalog entries → raw ids.
 
 ## Event formatting (`event.ts`)
 
-`EVENT_FORMATTERS` carries one bespoke past-tense one-liner per RedactedEvent kind — **all 70**
+`EVENT_FORMATTERS` carries one bespoke past-tense one-liner per RedactedEvent kind — **all 83**
 (pinned by an exhaustiveness test and by the ch. 8 drift alarm). `formatEvent` wraps the table
 with an unknown-kind fallback (`«Kind» {json}`) and a try/catch so even a malformed known
 event renders rather than crashes.
@@ -31,7 +31,7 @@ A shared `who(ctx, player)` helper renders `you` for the viewer; all pronouns ar
 
 `formatRejection` returns the three-line block the REPL prints on any `422`:
 headline (`✗ Rejected: WrongSetupStep`), one bespoke explanation sentence using the variant's
-typed fields, and `rule: <RuleId>`. `REJECTION_MESSAGES` covers **all 80** rejection kinds
+typed fields, and `rule: <RuleId>`. `REJECTION_MESSAGES` covers **all 94** rejection kinds
 (both-direction exhaustiveness test + drift alarm), with a raw-field fallback for unknowns.
 This table is the console's "explain why not" feature — the payment editor, for instance,
 deliberately does *not* validate client-side because these messages are the authority.
@@ -61,11 +61,15 @@ Each is a pure builder over `(view, catalog?)` using `viewIndex.ts`'s derived in
 - **`hand.ts`** — own combat cards grouped Standard/Reinforcement with printed values and
   matching-unit sets, technology cards with cost/outcome.
 - **`battle.ts`** — the open `BattleFrame`: step + awaited side, the skirmish table
-  (pairings, support, per-side card slots), pending target choice / retreat footers. A
-  client-side honesty note: for the side you don't control, an unrevealed placement is
-  blanked to `null` in the view, indistinguishable from "not placed" — rendered `—` with a
-  hidden-placements note during the placement step, matching what the viewer is entitled to
-  know.
+  (pairings, support, per-side card slots, per-skirmish splash-trigger credit), and the M9
+  footers off the consolidated `pending: PendingBattleDecision`. Since M9 the engine folds what
+  were five separate battle cursors into one `pending` (a `SkirmishResolution` carrying the four
+  concurrent facets — cancel-replacement, target choice, cloak withdrawal, end-of-Destroy-Units
+  casualty — or a `Retreat`), plus `battleWideDetector` and a `triggeredSplash` queue; the screen
+  renders whichever is open. A client-side honesty note: for the side you don't control, an
+  unrevealed placement is blanked to `null` in the view, indistinguishable from "not placed" —
+  rendered `—` with a hidden-placements note during the placement step, matching what the viewer
+  is entitled to know.
 - **`setup.ts`** — the 10-step ladder with the current step marked, claimed factions, planets
   in hand, pending base decision / z-axis queue.
 
