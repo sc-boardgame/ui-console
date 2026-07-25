@@ -32,7 +32,7 @@ instead of silently drifting.
   cheap enough to never need per-variant maintenance. A non-record variant throws — it would
   need a manifest-shape rethink, not silent tolerance.
 - **`docs/data/wire-manifest.json`** — the committed copy
-  (`manifestVersion: 1`; currently 48 commands, 83 redacted events, 94 rejections).
+  (`manifestVersion: 1`; currently 48 commands, 83 redacted events, 96 rejections).
 - **`engine.WireManifestTest`** — fails the build when the committed file no longer matches
   the hierarchies, always writing the fresh copy to
   `build/reports/wire-manifest/wire-manifest.json` (regeneration = copy it over the committed
@@ -69,4 +69,7 @@ This loop then ran for real when M9 (combat cards/keywords) landed in the engine
 red naming the 8 new commands / 13 events / 14 rejections, and catching up the rosters +
 formatters — plus the un-alarmed `BattleFrame` reshape (`pending`/`triggeredSplash`/
 `battleWideDetector`, `MobilizeFrame.recallUsed`), which the manifest doesn't cover and had to be
-reconciled against the engine's serialized view by hand — restored green at 48/83/94.
+reconciled against the engine's serialized view by hand — restored green at 48/83/94. M10.1
+(building level progression + tech-required units) then ran the same loop again for a smaller
+delta: `BuildUnit` gained a trailing `destroys` field (a field-list change the alarm's in-order
+check catches) plus 2 new rejections, restoring green at 48/83/96.

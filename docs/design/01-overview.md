@@ -30,12 +30,13 @@ This is **Phase 1** of the three-phase hookup plan
   *presence* (the wire already encodes visibility), never on "am I the owner".
 - **Tolerant by design.** Unknown event/rejection kinds render as raw JSON instead of
   crashing; missing catalog entries degrade to raw ids. The engine is still growing (M9's
-  combat abilities/keywords are now supported; M10 research, M12 Brood War still ahead) — the
+  combat abilities/keywords and M10.1's building progression / tech-required units are now
+  supported; the rest of M10 — research, modules — and M12 Brood War still ahead) — the
   console must survive contract growth
   gracefully, and the drift alarm (ch. 8) turns silent growth into a named test failure.
 - **Everything important is pure and tested.** Terminal I/O is a thin shell; parsing,
   grouping, serialization, formatting, session logic are pure modules with colocated vitest
-  suites (306 tests, ch. 9).
+  suites (311 tests, ch. 9).
 
 ## Status
 
@@ -44,4 +45,5 @@ entire Setup phase (factions, planet placement with attachments, base decisions,
 routes with a forced bounce, starting forces, deck split, starting hands) into Round 1
 Planning; rejections (`422`), impersonation (`403`), SSE resume-from-zero replay, and hotseat
 switching all exercised for real. `npm run build` clean, `npm run lint` silent, `npm test`
-306/306 (M9 combat abilities/keywords now mirrored — the drift alarm is green at 48/83/94).
+311/311 (M9 combat abilities/keywords and M10.1 building/tech-required units now mirrored — the
+drift alarm is green at 48/83/96).

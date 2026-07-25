@@ -18,6 +18,11 @@ field lists* to the engine's actual sealed hierarchy. The M9 additions (`UseStar
 `WithdrawCloakedUnit`, `DeclineCloakWithdrawal`, `ChooseEndOfDestroyUnitsCasualty`, `UseRecall`,
 `ChooseSplashCasualty`) needed no new editable aspect: every one except the payment reuses the
 existing single-target-leaf pattern, so they became menu leaves with zero new editor machinery.
+M10.1 added no new command but grew an existing one: `BuildUnit` gained a trailing `destroys`
+(`unitIdList`) field — the friendly units a tech-required unit's build destroys as its extra cost.
+The engine's `legalCommands` pre-fills a canonical `destroys` set (empty for an ordinary unit), so
+the console carries it verbatim: it's a serialized field but deliberately *not* `editable` and not
+a `groupBy` key.
 
 ## Grouping (`core/commands/grouping.ts`)
 

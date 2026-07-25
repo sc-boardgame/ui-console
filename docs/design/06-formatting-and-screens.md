@@ -31,7 +31,7 @@ A shared `who(ctx, player)` helper renders `you` for the viewer; all pronouns ar
 
 `formatRejection` returns the three-line block the REPL prints on any `422`:
 headline (`✗ Rejected: WrongSetupStep`), one bespoke explanation sentence using the variant's
-typed fields, and `rule: <RuleId>`. `REJECTION_MESSAGES` covers **all 94** rejection kinds
+typed fields, and `rule: <RuleId>`. `REJECTION_MESSAGES` covers **all 96** rejection kinds
 (both-direction exhaustiveness test + drift alarm), with a raw-field fallback for unknowns.
 This table is the console's "explain why not" feature — the payment editor, for instance,
 deliberately does *not* validate client-side because these messages are the authority.

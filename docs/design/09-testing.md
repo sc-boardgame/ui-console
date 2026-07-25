@@ -1,6 +1,6 @@
 # 9. Testing
 
-`npm test` → vitest, **306 tests across 18 files**, all colocated `*.test.ts`, no network, no
+`npm test` → vitest, **311 tests across 18 files**, all colocated `*.test.ts`, no network, no
 running server required (fakes injected everywhere). `npm run build` (tsc strict) and
 `npm run lint` (oxlint) complete the green-bar definition, mirroring ui-browser's.
 
@@ -18,7 +18,7 @@ running server required (fakes injected everywhere). `npm run build` (tsc strict
 | `core/commands/labels.test.ts` | 5 | `RevealOrder` naming the resolved planet from `orderStacks`, never leaking the face-down type/special, bare `(#N)` fallback (no catalog, no `orderStacks`, unresolvable index) |
 | `core/commands/paymentEditor.test.ts` | 24 | option building (incl. permanents), canonical seeding, clamping, zero-dropping `toWire`, tally math, `buildCostOf` per command kind (incl. race-lookup-via-view and undefined-not-a-false-cost fallbacks), `workerAvailabilityLine` |
 | `core/format/event.test.ts` | 25 | formatter exists for all 83 kinds, unknown-kind fallback, own-vs-other redaction branches, exact strings (incl. M9 combat-ability events) |
-| `core/format/rejection.test.ts` | 13 | message table ⟷ `REJECTION_KINDS` both directions (all 94), 3-line shape, wording spot-checks |
+| `core/format/rejection.test.ts` | 13 | message table ⟷ `REJECTION_KINDS` both directions (all 96), 3-line shape, wording spot-checks |
 | `core/format/screens.test.ts` | 23 | every screen against the two hand-written fixture views (mid-game, battle), incl. the reshaped `BattleFrame` (`SkirmishResolution` pending + `triggeredSplash`) |
 | `core/model/view.test.ts` | 10 | round-trip of every reshaped/new state shape: `BattleFrame.pending` (`SkirmishResolution`/`Retreat`), `triggeredSplash`, `battleWideDetector`, `Skirmish.splashTriggeredBy`, `MobilizeFrame.recallUsed` |
 | `core/format/table.test.ts` | 5 | column alignment |

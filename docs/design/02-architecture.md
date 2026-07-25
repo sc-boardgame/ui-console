@@ -79,7 +79,7 @@ src/
       enums.ts                every wire enum (Phase, SetupStep, BattleStep, Faction, …)
       ids.ts                  id wire shapes + idKey/asMap/mapGet ({key,value}[] map decoding)
       commands.ts             the 48-variant Command union, field-for-field, wire form
-      rejections.ts           Rejection (open type) + REJECTION_KINDS roster (94)
+      rejections.ts           Rejection (open type) + REJECTION_KINDS roster (96)
       events.ts               RedactedEvent (open type) + EVENT_KINDS roster (83)
       view.ts                 PlayerView/GameState/frames/entities + topFrame/findFrame
       catalog.ts              /api/catalog JSON types (plain "kind" tags, id-merged maps)
@@ -98,7 +98,7 @@ src/
     format/
       idLabels.ts             ids → prose (labelUnit/labelOrder/labelRoute/labelResourceCard…)
       event.ts                EVENT_FORMATTERS (all 83 kinds) + formatEvent fallback
-      rejection.ts            REJECTION_MESSAGES (all 94 kinds) + 3-line formatRejection
+      rejection.ts            REJECTION_MESSAGES (all 96 kinds) + 3-line formatRejection
       viewIndex.ts            derived indexes over a PlayerView (units by area, routes, …)
       status/board/planet/player/hand/battle/setup.ts   screens → string[]
       table.ts                column aligner
