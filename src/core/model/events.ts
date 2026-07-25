@@ -87,6 +87,20 @@ export const EVENT_KINDS = [
   'BattleOutcomeDetermined',
   'RetreatPending',
   'BattleConcluded',
+  // Combat abilities & keywords (M9)
+  'BattleWideDetectorGranted',
+  'PlayAreaTechnologyReturnedToDeck',
+  'WorkerDestroyed',
+  'RecallUsed',
+  'CombatCardCanceled',
+  'CancelReplacementAwaited',
+  'CancelReplacementFulfilled',
+  'EndOfDestroyUnitsCasualtyAwaited',
+  'CloakWithdrawalAwaited',
+  'CloakWithdrawalResolved',
+  'SplashTriggerCredited',
+  'ExtraCasualtiesScheduled',
+  'SplashCasualtyResolved',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

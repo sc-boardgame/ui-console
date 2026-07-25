@@ -158,3 +158,49 @@ describe('redaction-aware branches', () => {
     })
   })
 })
+
+describe('M9 combat-abilities event formatters — spot checks', () => {
+  it('WorkerDestroyed', () => {
+    const ev: RedactedEvent = { '@kind': 'WorkerDestroyed', player: 'raynor' }
+    expect(formatEvent(ev, ctx('raynor'))).toBe('you lost a worker')
+  })
+
+  it('RecallUsed carries no fields', () => {
+    const ev: RedactedEvent = { '@kind': 'RecallUsed' }
+    expect(formatEvent(ev, ctx('raynor'))).toBe('Recall was used')
+  })
+
+  it('SplashTriggerCredited', () => {
+    const ev: RedactedEvent = { '@kind': 'SplashTriggerCredited', skirmishIndex: 2, side: 'ATTACKER' }
+    expect(formatEvent(ev, ctx(null))).toBe('skirmish 2 credited a splash trigger (ATTACKER)')
+  })
+
+  it('ExtraCasualtiesScheduled', () => {
+    const ev: RedactedEvent = { '@kind': 'ExtraCasualtiesScheduled', side: 'DEFENDER', count: 2 }
+    expect(formatEvent(ev, ctx(null))).toBe('DEFENDER scheduled 2 extra casualty/casualties (Nuke)')
+  })
+
+  it('CloakWithdrawalAwaited', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'CloakWithdrawalAwaited',
+      skirmishIndex: 0,
+      side: 'ATTACKER',
+      unit: { type: 'terran_ghost', index: 1 },
+    }
+    expect(formatEvent(ev, ctx(null))).toBe('skirmish 0: ATTACKER must decide whether to withdraw terran_ghost #1')
+  })
+
+  it('SplashCasualtyResolved (CardTriggered, returned to technology deck)', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'SplashCasualtyResolved',
+      resolved: { '@kind': 'CardTriggered', side: 'ATTACKER', card: 9 },
+      returnedToTechnologyDeck: true,
+    }
+    expect(formatEvent(ev, ctx(null))).toBe('a splash casualty triggered by ATTACKER (#9) resolved — returned to technology deck')
+  })
+
+  it('PlayAreaTechnologyReturnedToDeck — own viewer', () => {
+    const ev: RedactedEvent = { '@kind': 'PlayAreaTechnologyReturnedToDeck', player: 'raynor', card: 30 }
+    expect(formatEvent(ev, ctx('raynor'))).toBe('you returned #30 to your technology deck')
+  })
+})

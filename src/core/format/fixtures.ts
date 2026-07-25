@@ -169,6 +169,7 @@ export function sampleBattleView(): PlayerView {
       supportingUnits: [{ type: 'terran_ghost', index: 1 }],
       attackerCards: { standard: 47, reinforcement: null, standardFromDeck: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },
+      splashTriggeredBy: [],
     },
     {
       attackerUnit: { type: 'terran_firebat', index: 1 },
@@ -176,6 +177,7 @@ export function sampleBattleView(): PlayerView {
       supportingUnits: [],
       attackerCards: { standard: 12, reinforcement: null, standardFromDeck: true },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },
+      splashTriggeredBy: ['ATTACKER'],
     },
   ]
 
@@ -189,8 +191,9 @@ export function sampleBattleView(): PlayerView {
     attacker: 'raynor',
     defender: 'kerrigan',
     skirmishes,
-    pendingResolution: null,
-    pendingRetreat: null,
+    pending: null,
+    battleWideDetector: [],
+    triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 12 }],
   }
 
   return {

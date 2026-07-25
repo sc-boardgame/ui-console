@@ -17,6 +17,74 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
     expect(toWireJson(cmd)).toEqual({ '@type': 'DeclineEventCards', player: 'player1' })
   })
 
+  it('UseStartOfBattleAbility with a bare cardId ability + payment entries', () => {
+    const cmd: Command = {
+      '@type': 'UseStartOfBattleAbility',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      ability: 12,
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'UseStartOfBattleAbility',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      ability: 12,
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+    })
+  })
+
+  it('UseConsume emits null for an absent unitToDestroy (destroy a worker instead)', () => {
+    const cmd = {
+      '@type': 'UseConsume',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      ability: 30,
+    } as unknown as Command
+    const wire = toWireJson(cmd)
+    expect(wire['unitToDestroy']).toBeNull()
+  })
+
+  // M10.1 delta: BuildUnit's trailing `destroys` field (BLG-BG-090's tech-required-unit destroy
+  // cost). Carried verbatim from the engine's legalCommands offer — empty for an ordinary unit,
+  // a canonical destroy-set for a tech-required one (Archon/Guardian).
+  it('BuildUnit with empty destroys (ordinary unit) emits []', () => {
+    const cmd: Command = {
+      '@type': 'BuildUnit',
+      player: 'player1',
+      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
+      unit: 'terran_marine',
+      areaIndex: 0,
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      destroys: [],
+    }
+    const wire = toWireJson(cmd)
+    expect(wire['destroys']).toEqual([])
+  })
+
+  it('BuildUnit with a non-empty destroys (tech-required unit) round-trips the unit ids', () => {
+    const cmd: Command = {
+      '@type': 'BuildUnit',
+      player: 'player1',
+      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
+      unit: 'protoss_archon',
+      areaIndex: 0,
+      payment: [],
+      destroys: [
+        { type: 'protoss_high_templar', index: 0 },
+        { type: 'protoss_high_templar', index: 1 },
+      ],
+    }
+    const wire = toWireJson(cmd)
+    expect(wire['destroys']).toEqual([
+      { type: 'protoss_high_templar', index: 0 },
+      { type: 'protoss_high_templar', index: 1 },
+    ])
+    expect(Object.keys(wire)).toEqual(['@type', 'player', 'order', 'unit', 'areaIndex', 'payment', 'destroys'])
+    // round-trip through commandFromWire (light-touch accept path for offered commands)
+    expect(commandFromWire(wire)).toEqual(wire)
+  })
+
   it('PurchaseBuildingOrModule with @kind upgrade + payment entries', () => {
     const cmd: Command = {
       '@type': 'PurchaseBuildingOrModule',

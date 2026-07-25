@@ -1,6 +1,6 @@
 # 9. Testing
 
-`npm test` → vitest, **250 tests across 16 files**, all colocated `*.test.ts`, no network, no
+`npm test` → vitest, **311 tests across 18 files**, all colocated `*.test.ts`, no network, no
 running server required (fakes injected everywhere). `npm run build` (tsc strict) and
 `npm run lint` (oxlint) complete the green-bar definition, mirroring ui-browser's.
 
@@ -12,14 +12,15 @@ running server required (fakes injected everywhere). `npm run build` (tsc strict
 | `core/sse/stream.test.ts` | 6 | in-order delivery, seq dedup, reconnect resends `Last-Event-ID`, injected-sleep backoff sequence, bootstrap-required stops (no auto-reconnect), stop() aborts, auth ⇒ terminal |
 | `core/transport/http.test.ts` | 23 | per-endpoint headers (Bearer / X-Admin-Token / Last-Event-ID / Accept), apiVersion enforcement, every status → its typed error, 422 → `RejectionError` carrying the parsed rejection, network failure → `ServerUnreachableError` |
 | `core/session/session.test.ts` | 7 | token→seat resolution, auto-bootstrap, view-cache staleness, POST/SSE dedup by seq, seat-switch stream reset + log isolation, hotseat auto-switch, rejection-as-value |
-| `core/commands/catalogOfCommands.test.ts` | 11 | exactly the 40-command roster; groupBy ⊆ fields; structural spot-checks |
-| `core/commands/serialize.test.ts` | 50 | golden equality with the server api-reference example payloads; property: every spec emits exactly `['@type','player',...fields]`; required-field throw |
+| `core/commands/catalogOfCommands.test.ts` | 16 | exactly the 48-command roster (incl. M9's combat-ability commands); groupBy ⊆ fields; structural spot-checks |
+| `core/commands/serialize.test.ts` | 62 | golden equality with the server api-reference example payloads (incl. `UseStartOfBattleAbility`'s payment map + `UseConsume`'s optional field); property: every spec emits exactly `['@type','player',...fields]`; required-field throw |
 | `core/commands/grouping.test.ts` | 5 | drill-down shape, single-value level skipping, single-type root skip, empty input |
 | `core/commands/labels.test.ts` | 5 | `RevealOrder` naming the resolved planet from `orderStacks`, never leaking the face-down type/special, bare `(#N)` fallback (no catalog, no `orderStacks`, unresolvable index) |
 | `core/commands/paymentEditor.test.ts` | 24 | option building (incl. permanents), canonical seeding, clamping, zero-dropping `toWire`, tally math, `buildCostOf` per command kind (incl. race-lookup-via-view and undefined-not-a-false-cost fallbacks), `workerAvailabilityLine` |
-| `core/format/event.test.ts` | 18 | formatter exists for all 70 kinds, unknown-kind fallback, own-vs-other redaction branches, exact strings |
-| `core/format/rejection.test.ts` | 9 | message table ⟷ `REJECTION_KINDS` both directions, 3-line shape, wording spot-checks |
-| `core/format/screens.test.ts` | 21 | every screen against the two hand-written fixture views (mid-game, battle) |
+| `core/format/event.test.ts` | 25 | formatter exists for all 83 kinds, unknown-kind fallback, own-vs-other redaction branches, exact strings (incl. M9 combat-ability events) |
+| `core/format/rejection.test.ts` | 13 | message table ⟷ `REJECTION_KINDS` both directions (all 96), 3-line shape, wording spot-checks |
+| `core/format/screens.test.ts` | 23 | every screen against the two hand-written fixture views (mid-game, battle), incl. the reshaped `BattleFrame` (`SkirmishResolution` pending + `triggeredSplash`) |
+| `core/model/view.test.ts` | 10 | round-trip of every reshaped/new state shape: `BattleFrame.pending` (`SkirmishResolution`/`Retreat`), `triggeredSplash`, `battleWideDetector`, `Skirmish.splashTriggeredBy`, `MobilizeFrame.recallUsed` |
 | `core/format/table.test.ts` | 5 | column alignment |
 | `core/model/wireManifest.test.ts` | 6 | the cross-repo drift alarm (ch. 8); skips loudly without the sibling checkout |
 | `core/isomorphic.test.ts` | 36 | no `node:*`/builtin/`process` usage anywhere in core |

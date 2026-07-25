@@ -139,6 +139,24 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       const via = cmd.route != null ? ` (via ${routeLabel(cmd.route, ctx)})` : ''
       return `retreat ${cmd.units.length} unit(s) to area ${cmd.destAreaIndex}${via}`
     }
+    case 'PassStartOfBattleAbilities':
+      return 'pass on start-of-battle abilities'
+    case 'UseStartOfBattleAbility':
+      return `use start-of-battle ability ${labelCard(cmd.ability, ctx.catalog)}`
+    case 'UseConsume':
+      return cmd.unitToDestroy != null
+        ? `use Consume, destroying ${labelUnit(cmd.unitToDestroy, ctx.catalog)}`
+        : 'use Consume, destroying a worker'
+    case 'WithdrawCloakedUnit':
+      return `withdraw the cloaked unit from skirmish ${cmd.skirmishIndex} to area ${cmd.destAreaIndex}`
+    case 'DeclineCloakWithdrawal':
+      return `decline the cloaked withdrawal on skirmish ${cmd.skirmishIndex}`
+    case 'ChooseEndOfDestroyUnitsCasualty':
+      return `choose ${labelUnit(cmd.target, ctx.catalog)} as the skirmish ${cmd.skirmishIndex} casualty`
+    case 'UseRecall':
+      return `recall ${labelUnit(cmd.unit, ctx.catalog)} to area ${cmd.destAreaIndex}`
+    case 'ChooseSplashCasualty':
+      return `choose ${labelUnit(cmd.target, ctx.catalog)} as the splash casualty`
   }
 }
 

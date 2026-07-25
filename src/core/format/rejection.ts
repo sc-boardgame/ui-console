@@ -63,6 +63,12 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   TransportAlreadyOnRoute: (r) => `you already have a transport on route r${get<number>(r, 'route') ?? '?'}`,
   BuildingAlreadyPurchasedThisOrder: () => `you may purchase at most one building per order`,
   ModuleAlreadyPurchasedThisOrder: () => `you may purchase at most one module per order`,
+  BuildingLevelSkipped: (r) =>
+    `${get<string>(r, 'track') ?? 'that'} building must be purchased one level at a time (currently level ${get<number>(r, 'currentLevel') ?? '?'}, tried level ${get<number>(r, 'attemptedLevel') ?? '?'})`,
+  InvalidTechRequiredUnitDestroyCost: (r, ctx) => {
+    const requiredType = get<string>(r, 'requiredType')
+    return `this tech-required unit needs exactly ${get<number>(r, 'requiredCount') ?? '?'} of your own ${requiredType ? (ctx.catalog?.unitName(requiredType) ?? requiredType) : 'matching'} unit(s) destroyed as its cost`
+  },
 
   // Voluntary destruction
   UnitNotOwnedByPlayer: (r, ctx) => {
@@ -165,6 +171,35 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoRetreatPending: () => `nobody owes a retreat`,
   RetreatUnitCountMismatch: (r) => `expected ${get<number>(r, 'expected') ?? '?'} retreating units, got ${get<number>(r, 'actual') ?? '?'}`,
   RetreatDestinationSameArea: () => `the retreat destination is the units' current area`,
+
+  // Combat abilities & keywords (M9)
+  UnitHasAssist: (r, ctx) => {
+    const unit = get<UnitId>(r, 'unit')
+    return `${unit ? labelUnit(unit, ctx.catalog) : 'that unit'} has Assist and isn't eligible as a front-line unit yet`
+  },
+  NoCancelReplacementPending: () => `no Cancel replacement is pending (or it's for a different skirmish)`,
+  NotAwaitingCancelReplacement: (r) => `${get<string>(r, 'player') ?? '?'}'s side doesn't owe a Cancel replacement`,
+  NoEndOfDestroyUnitsChoicePending: () => `no end-of-Destroy-Units casualty choice is pending (or it's for a different skirmish)`,
+  UnitNotAnEligibleCasualty: (r, ctx) => {
+    const target = get<UnitId>(r, 'target')
+    return `${target ? labelUnit(target, ctx.catalog) : 'that unit'} is outside the eligible casualty set`
+  },
+  NoCloakWithdrawalPending: () => `no cloak withdrawal decision is pending for you (or a different skirmish)`,
+  PlayAreaTechnologyNotOwned: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.cardName(card) ?? `#${card}`) : 'that card'} isn't one of your play-area technologies`
+  },
+  NotAStartOfBattleAbility: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.cardName(card) ?? `#${card}`) : 'that card'} isn't a start-of-battle ability (or not this command's variant)`
+  },
+  ConsumeRequiresUnitPresent: () => `Consume needs a Defiler present in the contested area`,
+  NoWorkersAvailable: () => `you have no available worker to destroy`,
+  RecallAlreadyUsed: () => `Recall has already been used this mobilize order`,
+  RecallNotOwned: () => `you don't own Recall as a play-area technology`,
+  NoFriendlyArbiterInArea: (r, ctx) =>
+    `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} has none of your own Arbiters`,
+  NoSplashCasualtyPending: () => `no splash-damage casualty is currently pending`,
 }
 
 /** Confirms `REJECTION_MESSAGES`'s keys exactly match `REJECTION_KINDS` — exhaustiveness test. */
