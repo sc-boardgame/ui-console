@@ -304,19 +304,41 @@ export interface PlayerView {
   eventDeckSize: number
 }
 
-/** The frame currently being resolved (top of stack = last element? see note). */
+// `Flow.stack`'s ordering convention (rulesEngine/docs/api-reference.md §8.2, the `Flow` record):
+// "`stack`'s head is the frame currently being resolved" — i.e. element 0 is the innermost,
+// currently-active frame, and later elements are the frames it's nested inside (outermost last).
+// This is the OPPOSITE convention from `GameState.orderStacks` (§8.1): there, list order IS
+// physical stack order, bottom→top, so the LAST element is the top/current one. Two stacks in
+// the same doc, two different conventions — do not let one anchor your intuition for the other.
+//
+// A single-frame `flow.stack` (head === tail) hides this distinction completely, which is exactly
+// how a head/tail mix-up here previously went unnoticed until a nested frame (e.g. a `BuildFrame`
+// opened inside an `ExecutionFrame`) was on the wire.
+
+/**
+ * The frame currently being resolved — the HEAD of `flow.stack`, not the last element (see the
+ * ordering note above `topFrame`/`findFrame`). For a nested stack like `[BuildFrame,
+ * ExecutionFrame]`, this returns the `BuildFrame`: it's the innermost frame actually awaiting a
+ * command, even though the `ExecutionFrame` beneath it also remains open.
+ */
 export function topFrame(view: PlayerView): Frame | undefined {
   const stack = view.state.flow.stack
-  return stack.length > 0 ? stack[stack.length - 1] : undefined
+  return stack.length > 0 ? stack[0] : undefined
 }
 
-/** The bottom-most phase frame determines the phase; find a frame by kind, topmost first. */
+/**
+ * Find a frame by kind, topmost (innermost / currently-resolving) first — i.e. scanning from
+ * `stack[0]` onward, per the head-is-current ordering documented above `topFrame`. Only matters
+ * when a kind could appear more than once in the stack; for the common case of a frame kind that
+ * is unique at any one time (e.g. `BattleFrame`, `SetupFrame`), scan direction doesn't change the
+ * result — but get it right anyway, since "topmost first" is the documented contract.
+ */
 export function findFrame<K extends Frame['@kind']>(
   view: PlayerView,
   kind: K,
 ): Extract<Frame, { '@kind': K }> | undefined {
   const stack = view.state.flow.stack
-  for (let i = stack.length - 1; i >= 0; i--) {
+  for (let i = 0; i < stack.length; i++) {
     if (stack[i]!['@kind'] === kind) return stack[i] as Extract<Frame, { '@kind': K }>
   }
   return undefined

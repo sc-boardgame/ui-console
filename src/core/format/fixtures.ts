@@ -201,7 +201,10 @@ export function sampleBattleView(): PlayerView {
     state: {
       ...base.state,
       units: unitEntries,
-      flow: { ...base.state.flow, stack: [...base.state.flow.stack, battleFrame] },
+      // `flow.stack`'s head is the frame currently being resolved (rulesEngine/docs/
+      // api-reference.md §8.2) — the nested BattleFrame goes at the FRONT, ahead of the
+      // ExecutionFrame it's opened inside of, not appended after it.
+      flow: { ...base.state.flow, stack: [battleFrame, ...base.state.flow.stack] },
     },
   }
 }
