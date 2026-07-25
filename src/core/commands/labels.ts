@@ -3,8 +3,7 @@
 // reusing format/idLabels.ts wherever an id is involved. No ANSI, no Node.
 
 import type { Command } from '../model/commands.js'
-import type { NavigationRoute, RedactedOrder } from '../model/view.js'
-import type { MapEntry, OrderId, PlanetId } from '../model/ids.js'
+import type { NavigationRoute } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import {
@@ -22,8 +21,6 @@ import {
 export interface LabelCtx {
   catalog?: CatalogIndex
   routes?: NavigationRoute[]
-  /** The viewer's `PlayerView.orderStacks` — lets `RevealOrder` name the order's planet. */
-  orderStacks?: MapEntry<PlanetId, RedactedOrder[]>[]
 }
 
 function planetName(id: string, ctx: LabelCtx): string {
@@ -38,29 +35,6 @@ function routeLabel(id: number, ctx: LabelCtx): string {
   return labelRoute(id, ctx.routes, ctx.catalog)
 }
 
-/**
- * The planet a face-down order sits on is public (everyone can see WHERE a token is, just
- * not what it is, PLAN-BG-060) — but `PlayerView.orderStacks` only exposes it structurally,
- * as `{planet -> RedactedOrder[]}` with each `RedactedOrder` carrying just `owner` (never the
- * disambiguating `type`/`special`/`index` that make up its `OrderId`). Recover it by counting:
- * flatten `ctx.orderStacks` in order, keep only entries owned by `order.owner`, and take the
- * one at `order.index` — the same relative ordering `LegalCommandGenerator` builds candidate
- * `RevealOrder`s in. Returns `undefined` (never a raw id) whenever it can't be resolved —
- * missing catalog/context, or an index outside the flattened, owner-filtered list.
- */
-function orderPlanetName(order: OrderId, ctx: LabelCtx): string | undefined {
-  if (!ctx.catalog || !ctx.orderStacks) return undefined
-  const catalog = ctx.catalog
-  let i = 0
-  for (const stack of ctx.orderStacks) {
-    for (const redacted of stack.value) {
-      if (redacted.owner !== order.owner) continue
-      if (i === order.index) return catalog.planetName(stack.key)
-      i++
-    }
-  }
-  return undefined
-}
 
 /** One readable, past-imperative line describing what submitting `cmd` would do. */
 export function labelCommand(cmd: Command, ctx: LabelCtx): string {
@@ -82,14 +56,17 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `place starting forces (transport via ${routeLabel(cmd.transportRoute, ctx)})`
     case 'PlaceOrder':
       return `place a ${cmd.type} order on ${planetName(cmd.planet, ctx)}`
-    case 'RevealOrder': {
-      // The wire OrderId unavoidably carries type/special (identity, per the engine
-      // contract) — but the order is still FACE-DOWN at this point (PLAN-BG-060: hidden
-      // even from its owner), so the label must not echo them. Index, plus the planet it
-      // sits on (public knowledge) when ctx.orderStacks/catalog let us resolve it.
-      const planet = orderPlanetName(cmd.order, ctx)
-      return `reveal your face-down order (#${cmd.order.index})${planet ? ` on ${planet}` : ''}`
-    }
+    case 'RevealOrder':
+      // The wire OrderId unavoidably carries type/special (identity, per the engine contract) —
+      // but the order is still FACE-DOWN here (PLAN-BG-060: hidden even from its owner), so the
+      // label must not echo them. It also must NOT name the planet: a face-down order's
+      // type↔planet binding is exactly the memory element the engine withholds from every viewer
+      // (docs/architecture.md §6), and `orderStacks` (owner + stack position only) cannot recover
+      // which specific OrderId sits where. Earlier code guessed by treating `OrderId.index` as a
+      // global per-owner counter, but it is minted per (owner, type, special) — so two orders of
+      // different types both read `#0` and mapped to the wrong planet. The bare index remains as a
+      // weak, non-leaking disambiguator between the viewer's own reveal choices.
+      return `reveal your face-down order (#${cmd.order.index})`
     case 'ExecuteOrder':
       return `execute ${labelOrder(cmd.order)}`
     case 'TakeEventCardOption':

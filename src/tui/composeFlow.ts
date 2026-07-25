@@ -5,8 +5,7 @@
 
 import type { Command } from '../core/model/commands.js'
 import type { CommandType } from '../core/model/commands.js'
-import type { NavigationRoute, RedactedOrder } from '../core/model/view.js'
-import type { MapEntry, PlanetId } from '../core/model/ids.js'
+import type { NavigationRoute } from '../core/model/view.js'
 import { COMMAND_SPECS } from '../core/commands/catalogOfCommands.js'
 import type { FieldSpec } from '../core/commands/catalogOfCommands.js'
 import { labelCommand } from '../core/commands/labels.js'
@@ -46,8 +45,8 @@ export async function confirmAndSend(
   for (;;) {
     if (ctx.frameRedraw) await ctx.frameRedraw()
     ctx.printer.printLines(stickyLines)
-    const { routes, orderStacks } = await currentLabelInputs(ctx)
-    ctx.printer.println(labelCommand(current, labelCtx(ctx, routes, orderStacks)))
+    const { routes } = await currentLabelInputs(ctx)
+    ctx.printer.println(labelCommand(current, labelCtx(ctx, routes)))
     let wire: Record<string, unknown>
     try {
       wire = toWireJson(current)
@@ -262,13 +261,11 @@ export async function runSend(ctx: ReplContext, jsonText: string): Promise<void>
   }
 }
 
-/** Routes and order-stacks off the current view, for `labelCtx` — `undefined` on either if unreachable. */
-async function currentLabelInputs(
-  ctx: ReplContext,
-): Promise<{ routes?: NavigationRoute[]; orderStacks?: MapEntry<PlanetId, RedactedOrder[]>[] }> {
+/** Routes off the current view, for `labelCtx` — `undefined` if unreachable. */
+async function currentLabelInputs(ctx: ReplContext): Promise<{ routes?: NavigationRoute[] }> {
   try {
     const { view } = await ctx.session.view()
-    return { routes: view.state.routes.map((r) => r.value), orderStacks: view.orderStacks }
+    return { routes: view.state.routes.map((r) => r.value) }
   } catch {
     return {}
   }

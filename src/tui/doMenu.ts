@@ -83,7 +83,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
   }
 
   const routesOf = (v: PlayerView) => v.state.routes.map((r) => r.value)
-  let tree = buildMenuTree(legal, labelCtx(ctx, routesOf(view), view.orderStacks))
+  let tree = buildMenuTree(legal, labelCtx(ctx, routesOf(view)))
   const stack: MenuNode[][] = [tree]
   let builtAtSeq = ctx.session.lastSeq
 
@@ -102,7 +102,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
       }
       const fresh = await ctx.session.view()
       banner = bold(contextBanner(fresh.view, ctx.session.catalog))
-      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view), fresh.view.orderStacks))
+      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view)))
       stack.length = 0
       stack.push(tree)
       if (!ctx.frameRedraw) ctx.printer.println(banner)
@@ -144,7 +144,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
         return 'empty'
       }
       const fresh = await ctx.session.view()
-      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view), fresh.view.orderStacks))
+      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view)))
       stack.length = 0
       stack.push(tree)
       continue

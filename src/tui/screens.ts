@@ -113,7 +113,7 @@ export async function showLegal(ctx: ReplContext, isRaw: boolean): Promise<void>
     return
   }
   const { view } = await ctx.session.view().catch(() => ({ view: undefined }))
-  const lc = labelCtx(ctx, view?.state.routes.map((r) => r.value), view?.orderStacks)
+  const lc = labelCtx(ctx, view?.state.routes.map((r) => r.value))
   for (const cmd of commands) ctx.printer.println(`· ${labelCommand(cmd, lc)}`)
 }
 
