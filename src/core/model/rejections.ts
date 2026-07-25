@@ -37,6 +37,8 @@ export const REJECTION_KINDS = [
   'TransportAlreadyOnRoute',
   'BuildingAlreadyPurchasedThisOrder',
   'ModuleAlreadyPurchasedThisOrder',
+  'BuildingLevelSkipped',
+  'InvalidTechRequiredUnitDestroyCost',
   // Voluntary destruction
   'UnitNotOwnedByPlayer',
   'BaseNotOwnedByPlayer',

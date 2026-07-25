@@ -203,6 +203,10 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'unit', kind: 'enum', prompt: 'Which unit (catalog id)?', suggestFrom: 'catalog' }),
       field({ name: 'areaIndex', kind: 'int', prompt: 'Which area index?' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+      // Carried, server-canonical (BLG-BG-090's tech-required-unit destroy cost): the engine's
+      // legalCommands pre-fills this (empty for an ordinary unit; a canonical destroy-set for a
+      // tech-required one), so the console submits it verbatim — not user-editable, not a groupBy key.
+      field({ name: 'destroys', kind: 'unitIdList', prompt: 'Units destroyed as the tech-required build cost?', suggestFrom: 'view' }),
     ],
     editable: ['payment'],
     groupBy: ['unit', 'areaIndex'],

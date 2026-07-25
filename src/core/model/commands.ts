@@ -93,6 +93,7 @@ export interface BuildUnit extends Base<'BuildUnit'> {
   unit: string
   areaIndex: number
   payment: PaymentWire
+  destroys: UnitId[]
 }
 export interface BuildBase extends Base<'BuildBase'> {
   order: OrderId

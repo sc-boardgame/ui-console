@@ -111,6 +111,20 @@ describe('COMMAND_SPECS', () => {
     expect(COMMAND_SPECS.Retreat.fields.find((f) => f.name === 'route')?.optional).toBe(true)
   })
 
+  // M10.1 delta: BuildUnit's trailing `destroys` field (BLG-BG-090's tech-required-unit destroy
+  // cost) is carried verbatim from the engine's legalCommands offer, not user-editable.
+  it('BuildUnit fields match the model (order, unit, areaIndex, payment, destroys), destroys not editable/groupBy', () => {
+    expect(COMMAND_SPECS.BuildUnit.fields.map((f) => f.name)).toEqual([
+      'order',
+      'unit',
+      'areaIndex',
+      'payment',
+      'destroys',
+    ])
+    expect(COMMAND_SPECS.BuildUnit.editable).toEqual(['payment'])
+    expect(COMMAND_SPECS.BuildUnit.groupBy).not.toContain('destroys')
+  })
+
   it('DeclineBasePlacement / DeclineEventCards have no fields', () => {
     expect(COMMAND_SPECS.DeclineBasePlacement.fields).toEqual([])
     expect(COMMAND_SPECS.DeclineEventCards.fields).toEqual([])

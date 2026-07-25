@@ -63,6 +63,12 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   TransportAlreadyOnRoute: (r) => `you already have a transport on route r${get<number>(r, 'route') ?? '?'}`,
   BuildingAlreadyPurchasedThisOrder: () => `you may purchase at most one building per order`,
   ModuleAlreadyPurchasedThisOrder: () => `you may purchase at most one module per order`,
+  BuildingLevelSkipped: (r) =>
+    `${get<string>(r, 'track') ?? 'that'} building must be purchased one level at a time (currently level ${get<number>(r, 'currentLevel') ?? '?'}, tried level ${get<number>(r, 'attemptedLevel') ?? '?'})`,
+  InvalidTechRequiredUnitDestroyCost: (r, ctx) => {
+    const requiredType = get<string>(r, 'requiredType')
+    return `this tech-required unit needs exactly ${get<number>(r, 'requiredCount') ?? '?'} of your own ${requiredType ? (ctx.catalog?.unitName(requiredType) ?? requiredType) : 'matching'} unit(s) destroyed as its cost`
+  },
 
   // Voluntary destruction
   UnitNotOwnedByPlayer: (r, ctx) => {
