@@ -250,6 +250,11 @@ export interface PlayerView {
   orderStacks: MapEntry<PlanetId, RedactedOrder[]>[]
   drawnEventCardCounts: MapEntry<PlayerId, number>[]
   handSizes: MapEntry<PlayerId, number>[]
+  /** Opaque per-player combat-deck draw-pile sizes — the "count, not identity" replacement for
+   *  the redacted `Player.combatCardDrawPile` (mirrors engine `PlayerView.combatCardDrawPileSizes`). */
+  combatCardDrawPileSizes: MapEntry<PlayerId, number>[]
+  /** Opaque per-player technology-deck sizes (mirrors engine `PlayerView.technologyDeckSizes`). */
+  technologyDeckSizes: MapEntry<PlayerId, number>[]
   eventDeckSize: number
 }
 

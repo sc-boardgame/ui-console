@@ -129,6 +129,8 @@ export function sampleMidGameView(): PlayerView {
     orderStacks: [entry('char', charOrders)],
     drawnEventCardCounts: [entry('kerrigan', 2)],
     handSizes: [entry('kerrigan', 3)],
+    combatCardDrawPileSizes: [entry('raynor', 5), entry('kerrigan', 4)],
+    technologyDeckSizes: [entry('raynor', 0), entry('kerrigan', 0)],
     eventDeckSize: 47,
   }
 }
