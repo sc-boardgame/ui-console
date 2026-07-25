@@ -41,9 +41,31 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
     case 'BuildFrame':
       return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
     case 'MobilizeFrame':
-      return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units, or pass to close`
-    case 'BattleFrame':
-      return `Battle on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — step ${frame.step}${frame.awaiting ? ` (${frame.awaiting} to act)` : ''}`
+      return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units${frame.recallUsed ? '' : ' (Recall still available)'}, or pass to close`
+    case 'BattleFrame': {
+      const base = `Battle on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — step ${frame.step}${frame.awaiting ? ` (${frame.awaiting} to act)` : ''}`
+      if (!frame.pending) {
+        if (frame.step === 'RESOLVE_SPLASH_DAMAGE' && frame.triggeredSplash.length > 0) {
+          return `${base} — ${frame.triggeredSplash.length} splash casualty/casualties owed`
+        }
+        if (frame.step === 'START_OF_BATTLE_ABILITIES') {
+          return `${base} — use a start-of-battle ability or pass`
+        }
+        return base
+      }
+      if (frame.pending['@kind'] === 'Retreat') {
+        return `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
+      }
+      const p = frame.pending
+      const facets: string[] = []
+      if (p.awaitingTargetChoice.length > 0) facets.push(`target choice from ${p.awaitingTargetChoice.join(', ')}`)
+      if (p.awaitingCancelReplacement.length > 0) facets.push(`Cancel replacement from ${p.awaitingCancelReplacement.join(', ')}`)
+      if (p.awaitingCloakWithdrawal.length > 0) facets.push(`cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`)
+      if (p.awaitingEndOfDestroyChoice != null) facets.push(`forced casualty from ${p.awaitingEndOfDestroyChoice}`)
+      return facets.length > 0
+        ? `${base} — skirmish ${p.skirmishIndex} awaits: ${facets.join('; ')}`
+        : `${base} — skirmish ${p.skirmishIndex} resolution pending`
+    }
     case 'RegroupingFrame':
       return 'Regrouping — play event cards / discard to hand limit'
     case 'GameOverFrame':

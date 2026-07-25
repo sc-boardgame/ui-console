@@ -99,6 +99,21 @@ export const REJECTION_KINDS = [
   'NoRetreatPending',
   'RetreatUnitCountMismatch',
   'RetreatDestinationSameArea',
+  // Combat abilities & keywords (M9)
+  'UnitHasAssist',
+  'NoCancelReplacementPending',
+  'NotAwaitingCancelReplacement',
+  'NoEndOfDestroyUnitsChoicePending',
+  'UnitNotAnEligibleCasualty',
+  'NoCloakWithdrawalPending',
+  'PlayAreaTechnologyNotOwned',
+  'NotAStartOfBattleAbility',
+  'ConsumeRequiresUnitPresent',
+  'NoWorkersAvailable',
+  'RecallAlreadyUsed',
+  'RecallNotOwned',
+  'NoFriendlyArbiterInArea',
+  'NoSplashCasualtyPending',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

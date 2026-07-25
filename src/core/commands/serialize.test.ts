@@ -17,6 +17,34 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
     expect(toWireJson(cmd)).toEqual({ '@type': 'DeclineEventCards', player: 'player1' })
   })
 
+  it('UseStartOfBattleAbility with a bare cardId ability + payment entries', () => {
+    const cmd: Command = {
+      '@type': 'UseStartOfBattleAbility',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      ability: 12,
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'UseStartOfBattleAbility',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      ability: 12,
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+    })
+  })
+
+  it('UseConsume emits null for an absent unitToDestroy (destroy a worker instead)', () => {
+    const cmd = {
+      '@type': 'UseConsume',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      ability: 30,
+    } as unknown as Command
+    const wire = toWireJson(cmd)
+    expect(wire['unitToDestroy']).toBeNull()
+  })
+
   it('PurchaseBuildingOrModule with @kind upgrade + payment entries', () => {
     const cmd: Command = {
       '@type': 'PurchaseBuildingOrModule',

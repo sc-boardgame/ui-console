@@ -1,4 +1,4 @@
-// The full inbound Command union — all 40 variants, field-for-field from
+// The full inbound Command union — all 48 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
 // payment maps as `{key, value}[]`, Optionals as value-or-null).
 
@@ -209,6 +209,44 @@ export interface Retreat extends Base<'Retreat'> {
   destAreaIndex: number
 }
 
+// ── Combat — Step 2 start-of-battle abilities, Step 7 pending decisions, Step 8 splash (M9) ──
+export interface PassStartOfBattleAbilities extends Base<'PassStartOfBattleAbilities'> {
+  order: OrderId
+}
+export interface UseStartOfBattleAbility extends Base<'UseStartOfBattleAbility'> {
+  order: OrderId
+  ability: CardId
+  payment: PaymentWire
+}
+export interface UseConsume extends Base<'UseConsume'> {
+  order: OrderId
+  ability: CardId
+  unitToDestroy: UnitId | null
+}
+export interface WithdrawCloakedUnit extends Base<'WithdrawCloakedUnit'> {
+  order: OrderId
+  skirmishIndex: number
+  destAreaIndex: number
+}
+export interface DeclineCloakWithdrawal extends Base<'DeclineCloakWithdrawal'> {
+  order: OrderId
+  skirmishIndex: number
+}
+export interface ChooseEndOfDestroyUnitsCasualty extends Base<'ChooseEndOfDestroyUnitsCasualty'> {
+  order: OrderId
+  skirmishIndex: number
+  target: UnitId
+}
+export interface UseRecall extends Base<'UseRecall'> {
+  order: OrderId
+  unit: UnitId
+  destAreaIndex: number
+}
+export interface ChooseSplashCasualty extends Base<'ChooseSplashCasualty'> {
+  order: OrderId
+  target: UnitId
+}
+
 export type Command =
   | ChooseFaction
   | PlacePlanet
@@ -250,5 +288,13 @@ export type Command =
   | ResolveSkirmish
   | ChooseSkirmishTarget
   | Retreat
+  | PassStartOfBattleAbilities
+  | UseStartOfBattleAbility
+  | UseConsume
+  | WithdrawCloakedUnit
+  | DeclineCloakWithdrawal
+  | ChooseEndOfDestroyUnitsCasualty
+  | UseRecall
+  | ChooseSplashCasualty
 
 export type CommandType = Command['@type']

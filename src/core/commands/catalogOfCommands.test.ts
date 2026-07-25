@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 
-// The 40-command roster from docs/agents/tasks/implementation.md §7.1 (mirrors
-// rulesEngine/docs/api-reference.md §3 / server/docs/api-reference.md §4's discriminator list).
+// The 48-command roster (base-40 from docs/agents/tasks/implementation.md §7.1 plus M9's
+// combat-abilities delta) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
 const EXPECTED_ROSTER = [
   'ChooseFaction',
   'PlacePlanet',
@@ -44,12 +44,20 @@ const EXPECTED_ROSTER = [
   'ResolveSkirmish',
   'ChooseSkirmishTarget',
   'Retreat',
+  'PassStartOfBattleAbilities',
+  'UseStartOfBattleAbility',
+  'UseConsume',
+  'WithdrawCloakedUnit',
+  'DeclineCloakWithdrawal',
+  'ChooseEndOfDestroyUnitsCasualty',
+  'UseRecall',
+  'ChooseSplashCasualty',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 40-command roster', () => {
+  it('covers exactly the 48-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(40)
+    expect(EXPECTED_ROSTER).toHaveLength(48)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {
@@ -112,5 +120,28 @@ describe('COMMAND_SPECS', () => {
     for (const type of ['BuildWorkers', 'BuildTransport', 'BuildUnit', 'BuildBase', 'PurchaseBuildingOrModule'] as const) {
       expect(COMMAND_SPECS[type].editable).toContain('payment')
     }
+  })
+
+  // M9 combat-abilities delta spot-checks.
+  it('UseStartOfBattleAbility fields match the model (order, ability, payment) and is payment-editable', () => {
+    expect(COMMAND_SPECS.UseStartOfBattleAbility.fields.map((f) => f.name)).toEqual(['order', 'ability', 'payment'])
+    expect(COMMAND_SPECS.UseStartOfBattleAbility.editable).toContain('payment')
+  })
+
+  it('UseConsume fields match the model (order, ability, unitToDestroy) with unitToDestroy optional', () => {
+    expect(COMMAND_SPECS.UseConsume.fields.map((f) => f.name)).toEqual(['order', 'ability', 'unitToDestroy'])
+    expect(COMMAND_SPECS.UseConsume.fields.find((f) => f.name === 'unitToDestroy')?.optional).toBe(true)
+  })
+
+  it('PassStartOfBattleAbilities has just an order field', () => {
+    expect(COMMAND_SPECS.PassStartOfBattleAbilities.fields.map((f) => f.name)).toEqual(['order'])
+  })
+
+  it('UseRecall fields match the model (order, unit, destAreaIndex)', () => {
+    expect(COMMAND_SPECS.UseRecall.fields.map((f) => f.name)).toEqual(['order', 'unit', 'destAreaIndex'])
+  })
+
+  it('ChooseSplashCasualty fields match the model (order, target)', () => {
+    expect(COMMAND_SPECS.ChooseSplashCasualty.fields.map((f) => f.name)).toEqual(['order', 'target'])
   })
 })

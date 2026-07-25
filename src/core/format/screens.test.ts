@@ -8,6 +8,8 @@ import { buildPlayer } from './player.js'
 import { buildSetup } from './setup.js'
 import { formatStatusLine } from './status.js'
 import { indexView } from './viewIndex.js'
+import { findFrame } from '../model/view.js'
+import type { PendingSkirmishResolution, PlayerView } from '../model/view.js'
 
 describe('viewIndex', () => {
   it('derives the expected indexes from the mid-game fixture', () => {
@@ -159,5 +161,33 @@ describe('buildBattle', () => {
   it('shows support units prefixed with +', () => {
     const text = buildBattle(sampleBattleView()).join('\n')
     expect(text).toContain('+terran_ghost #1')
+  })
+
+  it('shows the triggered-splash accumulator from the fixture', () => {
+    const text = buildBattle(sampleBattleView()).join('\n')
+    expect(text).toContain('splash-damage casualties owed')
+    expect(text).toContain('ATTACKER/#12')
+  })
+
+  it('renders a SkirmishResolution pending decision (target choice + cloak withdrawal facets)', () => {
+    const base = sampleBattleView()
+    const frame = findFrame(base, 'BattleFrame')
+    if (!frame) throw new Error('fixture has no BattleFrame')
+    const pending: PendingSkirmishResolution = {
+      '@kind': 'SkirmishResolution',
+      skirmishIndex: 0,
+      awaitingCancelReplacement: [],
+      awaitingTargetChoice: ['ATTACKER'],
+      awaitingCloakWithdrawal: [{ key: 'DEFENDER', value: { type: 'zerg_zergling', index: 1 } }],
+      awaitingEndOfDestroyChoice: null,
+    }
+    const stack = base.state.flow.stack.slice(0, -1)
+    const withPending: PlayerView = {
+      ...base,
+      state: { ...base.state, flow: { ...base.state.flow, stack: [...stack, { ...frame, pending }] } },
+    }
+    const text = buildBattle(withPending).join('\n')
+    expect(text).toContain('skirmish 0 awaits a target choice from ATTACKER')
+    expect(text).toContain('skirmish 0 awaits a cloak withdrawal decision from DEFENDER')
   })
 })

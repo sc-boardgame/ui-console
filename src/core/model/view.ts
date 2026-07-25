@@ -82,10 +82,15 @@ export interface BuildFrame {
   modulePurchased: boolean
 }
 
+/**
+ * `recallUsed` (M9.5, `KEY-BG-130`): whether `Command.UseRecall` has already fired this
+ * Mobilize order — Recall is usable at most once per order (`engine.state.Frame.MobilizeFrame`).
+ */
 export interface MobilizeFrame {
   '@kind': 'MobilizeFrame'
   order: OrderId
   planet: PlanetId
+  recallUsed: boolean
 }
 
 export interface RegroupingFrame {
@@ -100,24 +105,64 @@ export interface CardPlacement {
   standardFromDeck: boolean
 }
 
+/**
+ * `splashTriggeredBy` (M9.7, `KEY-BG-150`/`KEY-BG-220`): which sides destroyed (or attempted,
+ * via a declined/withdrawn Cloaking check) at least one opposing unit in this skirmish's own
+ * Destroy Units step — `engine.state.Skirmish.splashTriggeredBy`.
+ */
 export interface Skirmish {
   attackerUnit: UnitId
   defenderUnit: UnitId
   supportingUnits: UnitId[]
   attackerCards: CardPlacement
   defenderCards: CardPlacement
+  splashTriggeredBy: BattleSide[]
 }
 
+/**
+ * `engine.state.PendingBattleDecision`'s two wire variants (`@kind`-tagged), consolidating what
+ * M8.5 through M9.4 shipped as five separate `Frame.BattleFrame` fields into one
+ * `Optional<PendingBattleDecision>` (see the engine's own M9 "Standalone fixes" for the
+ * consolidation's history). Only one is ever open at a time.
+ */
 export interface PendingSkirmishResolution {
+  '@kind': 'SkirmishResolution'
   skirmishIndex: number
-  awaitingChoice: BattleSide[]
+  /** `KEY-BG-050` (M9.3): sides whose canceled standard card still needs a replacement. */
+  awaitingCancelReplacement: BattleSide[]
+  /** `GVF-BG-040` (M8.5): sides that still owe `Command.ChooseSkirmishTarget`. */
+  awaitingTargetChoice: BattleSide[]
+  /** `KEY-BG-020` (M9.4): per side, the cloaked-and-undetected unit up for withdrawal. */
+  awaitingCloakWithdrawal: MapEntry<BattleSide, UnitId>[]
+  /** `BTL-BG-210` (M9.3): the side whose Spawn-Broodling-style ability owes a forced casualty from the opponent. */
+  awaitingEndOfDestroyChoice: BattleSide | null
 }
 
 export interface PendingRetreat {
+  '@kind': 'Retreat'
   side: BattleSide
   requiredCount: number
 }
 
+export type PendingBattleDecision = PendingSkirmishResolution | PendingRetreat
+
+/**
+ * `engine.state.TriggeredSplash`'s two wire variants (`@kind`-tagged): a triggered `Ability.
+ * Splash` card (`CardTriggered`, looked up by id at resolution time) or Nuke's own cardless
+ * extra-casualty obligation (`ExtraCasualty`), M9.7's `KEY-BG-140`/`170`.
+ */
+export type TriggeredSplash =
+  | { '@kind': 'CardTriggered'; side: BattleSide; card: CardId }
+  | { '@kind': 'ExtraCasualty'; side: BattleSide }
+
+/**
+ * `pending` (M9, consolidated): the one player decision this battle is genuinely paused on, if
+ * any — see {@link PendingBattleDecision}. `battleWideDetector` (M9.5, `BTL-BG-030`): sides that
+ * have triggered a whole-battle Detector grant (Observers/Scanner Sweep), persisting across
+ * skirmishes unlike a Combat card's own skirmish-scoped grant. `triggeredSplash` (M9.7): every
+ * splash-damage casualty obligation accumulated so far this battle, from trigger (Steps 4-7)
+ * until Step 8 resolves it.
+ */
 export interface BattleFrame {
   '@kind': 'BattleFrame'
   step: BattleStep
@@ -128,8 +173,9 @@ export interface BattleFrame {
   attacker: PlayerId
   defender: PlayerId
   skirmishes: Skirmish[]
-  pendingResolution: PendingSkirmishResolution | null
-  pendingRetreat: PendingRetreat | null
+  pending: PendingBattleDecision | null
+  battleWideDetector: BattleSide[]
+  triggeredSplash: TriggeredSplash[]
 }
 
 export interface GameOverFrame {

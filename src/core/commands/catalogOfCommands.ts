@@ -1,5 +1,5 @@
 // The per-`@type` command metadata table — the single source the grouping, labels, composer,
-// and serializer all read. One entry per the 40-command roster in
+// and serializer all read. One entry per the 48-command roster in
 // docs/agents/tasks/implementation.md §7.1 (mirrors rulesEngine/docs/api-reference.md §3 /
 // server/docs/api-reference.md §4's discriminator list). Fields are ordered EXACTLY as declared
 // in src/core/model/commands.ts (omitting the leading `player`, always injected from the active
@@ -462,6 +462,97 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     ],
     editable: ['unitList'],
     groupBy: ['destAreaIndex'],
+  },
+
+  // ── Combat — Step 2 start-of-battle abilities, Step 7 pending decisions, Step 8 splash (M9) ──
+  PassStartOfBattleAbilities: {
+    type: 'PassStartOfBattleAbilities',
+    phase: 'combat',
+    summary: 'pass on start-of-battle abilities',
+    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
+    groupBy: ['order'],
+  },
+  UseStartOfBattleAbility: {
+    type: 'UseStartOfBattleAbility',
+    phase: 'combat',
+    summary: 'use a start-of-battle ability',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'ability', kind: 'cardId', prompt: 'Which play-area technology?', suggestFrom: 'view' }),
+      field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+    ],
+    editable: ['payment'],
+    groupBy: ['ability'],
+  },
+  UseConsume: {
+    type: 'UseConsume',
+    phase: 'combat',
+    summary: 'use Consume',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'ability', kind: 'cardId', prompt: 'Which play-area technology?', suggestFrom: 'view' }),
+      field({
+        name: 'unitToDestroy',
+        kind: 'unitId',
+        optional: true,
+        prompt: 'Destroy which unit (empty destroys a worker instead)?',
+        suggestFrom: 'view',
+      }),
+    ],
+    groupBy: ['ability'],
+  },
+  WithdrawCloakedUnit: {
+    type: 'WithdrawCloakedUnit',
+    phase: 'combat',
+    summary: 'withdraw a cloaked unit',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish index?' }),
+      field({ name: 'destAreaIndex', kind: 'int', prompt: 'Destination area index?' }),
+    ],
+    groupBy: ['skirmishIndex', 'destAreaIndex'],
+  },
+  DeclineCloakWithdrawal: {
+    type: 'DeclineCloakWithdrawal',
+    phase: 'combat',
+    summary: 'decline a cloaked withdrawal',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish index?' }),
+    ],
+    groupBy: ['skirmishIndex'],
+  },
+  ChooseEndOfDestroyUnitsCasualty: {
+    type: 'ChooseEndOfDestroyUnitsCasualty',
+    phase: 'combat',
+    summary: 'choose an end-of-Destroy-Units casualty',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish index?' }),
+      field({ name: 'target', kind: 'unitId', prompt: 'Which unit is destroyed?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['skirmishIndex', 'target'],
+  },
+  UseRecall: {
+    type: 'UseRecall',
+    phase: 'combat',
+    summary: 'use Recall',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'unit', kind: 'unitId', prompt: 'Which unit (anywhere) to recall?', suggestFrom: 'view' }),
+      field({ name: 'destAreaIndex', kind: 'int', prompt: 'Destination area index (needs your own Arbiter)?' }),
+    ],
+    groupBy: ['unit', 'destAreaIndex'],
+  },
+  ChooseSplashCasualty: {
+    type: 'ChooseSplashCasualty',
+    phase: 'combat',
+    summary: 'choose a splash-damage casualty',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'target', kind: 'unitId', prompt: 'Which unit is destroyed?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['target'],
   },
 }
 

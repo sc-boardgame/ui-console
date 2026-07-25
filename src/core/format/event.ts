@@ -48,8 +48,8 @@ interface PaymentEntry {
   value: unknown
 }
 
-function paymentSuffix(ctx: FmtCtx, ev: RedactedEvent): string {
-  const entries = arr<PaymentEntry>(ev, 'payments')
+function paymentSuffix(ctx: FmtCtx, ev: RedactedEvent, field = 'payments'): string {
+  const entries = arr<PaymentEntry>(ev, field)
   if (entries.length === 0) return ''
   const parts = entries.map((e) => {
     const label = labelResourceCard(e.key, ctx.catalog)
@@ -413,6 +413,74 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const attacker = get<string>(ev, 'attacker') ?? '?'
     const defender = get<string>(ev, 'defender') ?? '?'
     return `battle on ${pname(ctx, planet)}/area ${areaIndex} concluded (${attacker} vs ${defender})`
+  },
+
+  // Combat abilities & keywords (M9)
+  BattleWideDetectorGranted: (ev, ctx) => {
+    const side = get<string>(ev, 'side') ?? '?'
+    return `battle-wide Detector granted to ${side}${paymentSuffix(ctx, ev, 'payment')}`
+  },
+  PlayAreaTechnologyReturnedToDeck: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const label = card != null ? labelCard(card, ctx.catalog) : 'a play-area technology'
+    return `${who(ctx, player)} returned ${label} to ${poss(ctx, player)} technology deck`
+  },
+  WorkerDestroyed: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} lost a worker`,
+  RecallUsed: () => `Recall was used`,
+  CombatCardCanceled: (ev, ctx) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const side = get<string>(ev, 'side') ?? '?'
+    const slot = get<string>(ev, 'slot') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cardPart = card != null ? ` (${labelCard(card, ctx.catalog)})` : ''
+    return `${side}'s ${slot} card on skirmish ${skirmishIndex} was canceled${cardPart}`
+  },
+  CancelReplacementAwaited: (ev) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const awaiting = arr<string>(ev, 'awaiting')
+    return `skirmish ${skirmishIndex} awaits a Cancel replacement from ${awaiting.join(', ') || '?'}`
+  },
+  CancelReplacementFulfilled: (ev) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const side = get<string>(ev, 'side') ?? '?'
+    return `${side} fulfilled the skirmish ${skirmishIndex} Cancel replacement`
+  },
+  EndOfDestroyUnitsCasualtyAwaited: (ev) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const abilityOwner = get<string>(ev, 'abilityOwner') ?? '?'
+    return `skirmish ${skirmishIndex}: the side opposing ${abilityOwner} owes a forced casualty`
+  },
+  CloakWithdrawalAwaited: (ev, ctx) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const side = get<string>(ev, 'side') ?? '?'
+    const unit = get<UnitId>(ev, 'unit')
+    const unitLabel = unit ? labelUnit(unit, ctx.catalog) : 'a cloaked unit'
+    return `skirmish ${skirmishIndex}: ${side} must decide whether to withdraw ${unitLabel}`
+  },
+  CloakWithdrawalResolved: (ev) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const side = get<string>(ev, 'side') ?? '?'
+    return `skirmish ${skirmishIndex}'s cloak withdrawal decision resolved (${side})`
+  },
+  SplashTriggerCredited: (ev) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const side = get<string>(ev, 'side') ?? '?'
+    return `skirmish ${skirmishIndex} credited a splash trigger (${side})`
+  },
+  ExtraCasualtiesScheduled: (ev) => {
+    const side = get<string>(ev, 'side') ?? '?'
+    const count = get<number>(ev, 'count') ?? '?'
+    return `${side} scheduled ${count} extra casualty/casualties (Nuke)`
+  },
+  SplashCasualtyResolved: (ev, ctx) => {
+    const resolved = get<{ '@kind': string; side?: string; card?: number }>(ev, 'resolved')
+    const returned = get<boolean>(ev, 'returnedToTechnologyDeck') ?? false
+    if (!resolved) return 'a splash casualty resolved'
+    const side = resolved.side ?? '?'
+    const detail = resolved['@kind'] === 'CardTriggered' && resolved.card != null ? ` (${labelCard(resolved.card, ctx.catalog)})` : ''
+    const deckNote = returned ? ' — returned to technology deck' : ''
+    return `a splash casualty triggered by ${side}${detail} resolved${deckNote}`
   },
 }
 
