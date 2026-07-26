@@ -4,9 +4,12 @@
 // value. Leaves appear once one command remains (or groupBy is exhausted). Group order follows
 // insertion order of first occurrence in the input list.
 
-import type { Command, CommandType } from '../model/commands.js'
+import type { Command, CommandType, EventCardResolution, PlayEventCard } from '../model/commands.js'
 import { idKey } from '../model/ids.js'
+import type { EventCardId } from '../model/ids.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
+import type { CommandSpec, FieldSpec } from './catalogOfCommands.js'
+import { cardsGroupKey, resolutionNoun } from './resolutionEditor.js'
 import { labelCommand, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
@@ -17,58 +20,123 @@ export type MenuNode =
       label: string
       /**
        * Set when this leaf stands in for N same-shaped variants that differ only in an
-       * editor-covered list field (unit-area assignments, card sets, retreat unit lists) —
-       * the engine enumerates the combinatorial space, the UI edits it instead of listing
-       * it. The frontend should open the matching editor immediately on selection.
+       * editor-covered aspect (unit-area assignments, card sets, retreat unit lists, Event-card
+       * resolutions) — the engine enumerates the combinatorial space, the UI edits it instead of
+       * listing it. The frontend should open the matching editor immediately on selection.
        */
       collapsedCount?: number
     }
   | { kind: 'group'; label: string; count: number; children: () => MenuNode[] }
 
-/** Editable aspects whose legal variants are combinatorial lists/sets — collapsible. */
-const LIST_ASPECTS = new Set(['areaList', 'unitList', 'cardSet'])
+/**
+ * Editable aspects whose legal variants are combinatorial — collapsible into one representative
+ * leaf. `eventCardResolution` (iteration 5 Stream 3, doc 03 §5.1) joins the three list aspects:
+ * its collapse key is a nested sealed union rather than a list field, but the mechanics — one
+ * leaf, `collapsedCount` set, the editor IS the selection step, backing out of the editor backs
+ * out of the leaf — are identical.
+ */
+const COLLAPSIBLE_ASPECTS = new Set(['areaList', 'unitList', 'cardSet', 'eventCardResolution'])
 
+/**
+ * The group key for one field value.
+ *
+ * Every kind but one is a scalar or an id object, keyed by `idKey`. `eventCardIdList` is doc 03
+ * §5.2's **list-valued group key**: `PlayEventCard.cards` is a set on the wire, so `[37, 12]` and
+ * `[12, 37]` are the same drill choice and must land in the same bucket. `idKey` would key an
+ * array positionally (`0=37|1=12`) and split them.
+ */
+function groupKeyOf(kind: FieldSpec['kind'] | undefined, value: unknown): string {
+  if (kind === 'eventCardIdList') return cardsGroupKey((value as EventCardId[]) ?? [])
+  return idKey(value)
+}
+
+/**
+ * One distinct value of a drill level. `items()` is a THUNK, not a materialised array — see
+ * {@link bucket}.
+ */
 interface Bucket<T> {
   key: string
   value: unknown
-  items: T[]
+  count: number
+  items: () => T[]
 }
 
-/** Distinct values of `keyFn`/`valueFn` over `items`, in first-occurrence order. */
-function bucket<T>(items: T[], keyFn: (item: T) => string, valueFn: (item: T) => unknown): Bucket<T>[] {
+/**
+ * Distinct values of `fieldFn` over `items`, in first-occurrence order — **counting only**.
+ *
+ * Doc 03 §7.2.1: a mid-game `legal-commands` response plausibly carries thousands of
+ * `PlayEventCard` entries (`relocateUnitsChoices` alone enumerates every unit subset of a source
+ * area × every friendly-or-empty area in the galaxy). The grouping pass therefore extracts the
+ * distinct keys, their counts, and one representative value per key, and **never builds the
+ * per-bucket candidate array** — that happens inside `items()`, once, only for the branch the
+ * user actually opens, and is memoised. Each command's group field is read exactly once per pass.
+ * Nothing here ever touches the nested `resolutions` union.
+ */
+function bucket<T>(items: readonly T[], fieldFn: (item: T) => unknown, keyFn: (value: unknown) => string): Bucket<T>[] {
   const order: string[] = []
-  const byKey = new Map<string, Bucket<T>>()
+  const counts = new Map<string, number>()
+  const values = new Map<string, unknown>()
   for (const item of items) {
-    const k = keyFn(item)
-    let b = byKey.get(k)
-    if (!b) {
-      b = { key: k, value: valueFn(item), items: [] }
-      byKey.set(k, b)
+    const value = fieldFn(item)
+    const k = keyFn(value)
+    const seen = counts.get(k)
+    if (seen === undefined) {
+      counts.set(k, 1)
+      values.set(k, value)
       order.push(k)
+    } else {
+      counts.set(k, seen + 1)
     }
-    b.items.push(item)
   }
-  return order.map((k) => byKey.get(k)!)
+  return order.map((k) => {
+    let materialised: T[] | undefined
+    return {
+      key: k,
+      value: values.get(k),
+      count: counts.get(k)!,
+      items: () => (materialised ??= items.filter((i) => keyFn(fieldFn(i)) === k)),
+    }
+  })
 }
 
 function fieldOf(cmd: Command, name: string): unknown {
   return (cmd as unknown as Record<string, unknown>)[name]
 }
 
-function buildWithinType(items: Command[], type: CommandType, ctx: LabelCtx, level: number): MenuNode[] {
+/**
+ * The label of a collapsed leaf. Doc 03 §5.2's "keep the leaf label honest": say which card(s)
+ * are being executed, how many variants this one leaf stands for, and that picking it opens an
+ * editor rather than submitting anything.
+ */
+function collapsedLabel(representative: Command, count: number, spec: CommandSpec, ctx: LabelCtx): string {
+  if (representative['@type'] !== 'PlayEventCard') {
+    return `${spec.summary} — ${count} legal arrangements (opens editor)`
+  }
+  const cards = labelFieldValue('eventCardIdList', (representative as PlayEventCard).cards, ctx)
+  // ONE read of the representative's resolutions, purely to name the space ("84 legal
+  // placements" reads; "84 legal resolutions" is vaguer). No other command is inspected.
+  const first: EventCardResolution | undefined = (representative as PlayEventCard).resolutions?.[0]?.value
+  return `execute ${cards} — ${count} legal ${resolutionNoun(first?.['@kind'])} (opens editor)`
+}
+
+function buildWithinType(items: readonly Command[], type: CommandType, ctx: LabelCtx, level: number): MenuNode[] {
   const spec = COMMAND_SPECS[type]
   const groupBy = spec.groupBy
 
   if (items.length <= 1 || level >= groupBy.length) {
-    // Past the drill-down, many commands can remain that differ only in a list field the
-    // editors own (e.g. every legal starting-forces area assignment). Listing them would
-    // flood the menu — collapse to one representative leaf that opens the editor.
-    if (items.length > 1 && (spec.editable ?? []).some((a) => LIST_ASPECTS.has(a))) {
+    // Past the drill-down, many commands can remain that differ only in an aspect the editors own
+    // (every legal starting-forces area assignment; every candidate Event-card resolution).
+    // Listing them would flood the menu — collapse to one representative leaf that opens the
+    // editor. A single surviving command is always a PLAIN leaf with no editor, which is the
+    // common Event-card case: a card whose effect needs no resolution contributes exactly one
+    // `PlayEventCard` command (doc 03 §5.2).
+    if (items.length > 1 && (spec.editable ?? []).some((a) => COLLAPSIBLE_ASPECTS.has(a))) {
+      const representative = items[0]!
       return [
         {
           kind: 'leaf',
-          command: items[0]!,
-          label: `${spec.summary} — ${items.length} legal arrangements (opens editor)`,
+          command: representative,
+          label: collapsedLabel(representative, items.length, spec, ctx),
           collapsedCount: items.length,
         },
       ]
@@ -80,46 +148,57 @@ function buildWithinType(items: Command[], type: CommandType, ctx: LabelCtx, lev
   const fieldSpec = spec.fields.find((f) => f.name === fieldName)
   const buckets = bucket(
     items,
-    (c) => idKey(fieldOf(c, fieldName)),
     (c) => fieldOf(c, fieldName),
+    (v) => groupKeyOf(fieldSpec?.kind, v),
   )
 
   if (buckets.length <= 1) {
-    // Single distinct value at this level — skip it silently and recurse to the next.
+    // Single distinct value at this level — skip it silently and recurse to the next. Note we
+    // recurse with the ORIGINAL list, not the bucket's, so nothing is materialised here either.
     return buildWithinType(items, type, ctx, level + 1)
   }
 
   return buckets.map((b) => ({
     kind: 'group',
     label: labelFieldValue(fieldSpec?.kind ?? 'int', b.value, ctx, { type, fieldName }),
-    count: b.items.length,
-    children: () => buildWithinType(b.items, type, ctx, level + 1),
+    count: b.count,
+    children: () => buildWithinType(b.items(), type, ctx, level + 1),
   }))
 }
 
 /** Build the top-level drill-down menu for a raw `legal-commands` list. */
-export function buildMenuTree(commands: Command[], ctx: LabelCtx): MenuNode[] {
+export function buildMenuTree(commands: readonly Command[], ctx: LabelCtx): MenuNode[] {
   if (commands.length === 0) return []
 
   const byType = bucket(
     commands,
     (c) => c['@type'],
-    (c) => c['@type'],
+    (v) => String(v),
   )
 
   if (byType.length === 1) {
     const only = byType[0]!
-    return buildWithinType(only.items, only.value as CommandType, ctx, 0)
+    return buildWithinType(only.items(), only.value as CommandType, ctx, 0)
   }
 
-  return byType.map((b) => {
+  return byType.flatMap((b) => {
     const type = b.value as CommandType
     const spec = COMMAND_SPECS[type]
-    return {
-      kind: 'group',
-      label: `${spec.summary} (${b.items.length})`,
-      count: b.items.length,
-      children: () => buildWithinType(b.items, type, ctx, 0),
-    }
+    // A type with exactly one candidate is hoisted to a top-level LEAF rather than wrapped in a
+    // one-child group: `decline event cards (1)` → enter → `decline event cards` was two
+    // keystrokes for no information. Doc 03 §5.3 asks specifically that `DeclineEventCards` stay
+    // *visible* beside the collapsed `PlayEventCard` leaves — it is refused (with
+    // `EndDrawsNearCardMustBePlayedFirst`) exactly when a user needs to see why it is missing —
+    // and a leaf is the most visible form of that. Cheap: a single-item list is materialised and
+    // walked, never a large one.
+    if (b.count === 1) return buildWithinType(b.items(), type, ctx, 0)
+    return [
+      {
+        kind: 'group' as const,
+        label: `${spec.summary} (${b.count})`,
+        count: b.count,
+        children: () => buildWithinType(b.items(), type, ctx, 0),
+      },
+    ]
   })
 }

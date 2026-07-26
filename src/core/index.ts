@@ -53,7 +53,7 @@ export type { EditableAspect, FieldSpec, CommandSpec } from './commands/catalogO
 export { buildMenuTree } from './commands/grouping.js'
 export type { MenuNode } from './commands/grouping.js'
 export { toWireJson, wireForDisplay, commandFromWire } from './commands/serialize.js'
-export { labelCommand, labelFieldValue } from './commands/labels.js'
+export { labelCommand, labelFieldValue, describeResolution, labelEventCardForViewer } from './commands/labels.js'
 export type { LabelCtx } from './commands/labels.js'
 export { suggestionsFor, parseScalar, subFieldsOf } from './commands/composer.js'
 export type { Suggestion, ComposerCtx, SubField } from './commands/composer.js'
@@ -76,14 +76,47 @@ export {
 export type { PaymentOption, PaymentState, BuildCommand } from './commands/paymentEditor.js'
 export {
   cardSetChoices,
+  recoverableCardChoices,
   retreatUnitChoices,
   withRetreatUnits,
   startingForcesRows,
   withAreaAssignment,
   withPayment,
   withCards,
+  withResolution,
 } from './commands/setEditors.js'
 export type { CardChoice, UnitChoice, StartingForcesRow } from './commands/setEditors.js'
+
+// -- Editor: Event-card resolutions (M11.3-M11.6, pure) ---------------------------------------
+export {
+  RESOLUTION_LIST_CAP,
+  capNoticeLine,
+  freeNoticeLine,
+  needsResolution,
+  resolutionModelsFor,
+  resolutionNoun,
+  cardsGroupKey,
+  candidateResolutionsFor,
+  selectionFrom,
+  seedSelection,
+  toResolution,
+} from './commands/resolutionEditor.js'
+export type {
+  AreaChoice,
+  EventCardChoice,
+  OptionList,
+  ResolutionCtx,
+  ResolutionModel,
+  ResolutionSelection,
+  ResourceAreaChoice,
+  RouteChoice,
+  RouteEndChoice,
+  TechChoice,
+  TransportChoice,
+  UnitGiftChoice,
+  UnitRowChoice,
+  UpgradeChoice,
+} from './commands/resolutionEditor.js'
 
 // -- Screens (each returns string[]) ----------------------------------------------------------
 export { planetName, buildPlanetBlock, buildBoard } from './format/board.js'
