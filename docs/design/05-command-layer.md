@@ -96,7 +96,13 @@ representative leaf (`place starting forces — 220 legal arrangements (opens ed
 `collapsedCount` set); selecting it opens the matching editor *first* (the editor is the
 selection step), then the normal confirmation. Backing out of the editor backs out of the
 leaf. `PlaceStartingForces.groupBy = ['transportRoute']` keeps the route a drill level, so
-the live 440 became two route groups × one editor leaf.
+the live 440 became two route groups × one editor leaf. `Retreat.groupBy = ['route',
+'destAreaIndex']` follows the identical shape (07-live-defects.md §B3, "retreat offers areas but
+never asks which planet"): `route` (`Optional<RouteId>` — absent means "same planet", present
+means "across that route") is a real command field that used to sit outside `groupBy` entirely, so
+two different planets' "area 1" looked identical and picking wrong was irreversible. `route` goes
+first (the user thinks "which planet, then where on it"); the single-value elision above means a
+retreat with no cross-route option still shows only areas, exactly as before.
 
 ## Strict serialization (`core/commands/serialize.ts`)
 
@@ -157,3 +163,14 @@ impersonation guard).
   on `labelCommand`'s `RevealOrder` case). Otherwise labels still name only what the command
   itself carries (a `BuildUnit` label names unit + area, not the active planet — which the §7.3
   context banner supplies instead).
+- **Iteration 5 Stream 2 / B3** (07-live-defects.md §B3) added a third `LabelCtx` field,
+  `battlePlanet?: PlanetId` — the open `BattleFrame`'s planet, the reference point a `Retreat`'s
+  `route` is read against. `labelFieldValue` also grew an optional 4th parameter, `meta?: {type,
+  fieldName}`: every `routeId` groupBy level used to mean the same thing (`labelRoute`'s bare `r4
+  (a ↔ b)`), but `Retreat.route` needs the opposite — the DESTINATION planet's name, not the
+  route's — so `grouping.ts` now passes the command type + field name down and `labelFieldValue`
+  special-cases exactly `{type: 'Retreat', fieldName: 'route'}` ahead of the normal `kind` switch;
+  every other `routeId` field (`BuildTransport.route`, `TransportUnit.route`, …) is unaffected.
+  `context.ts`'s `labelCtx()` grew a third parameter, `view?: PlayerView`, so TUI call sites that
+  have a view on hand can populate `battlePlanet` via `findFrame(view, 'BattleFrame')?.planet`
+  without every caller re-deriving it by hand.

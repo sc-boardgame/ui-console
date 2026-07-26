@@ -5,17 +5,20 @@ import type {
   PassResearchStep,
   PlaceOrder,
   PurchaseTechnology,
+  Retreat,
   RevealOrder,
 } from '../model/commands.js'
+import type { NavigationRoute } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
-import { labelCommand } from './labels.js'
+import { labelCommand, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
 // Minimal fake CatalogIndex: nothing on it is touched by labelCommand's RevealOrder case anymore
 // (the label no longer names a planet — see below), but a realistic ctx still carries one.
 function fakeCatalog(): CatalogIndex {
+  const names: Record<string, string> = { char: 'Char', tarsonis: 'Tarsonis', aiur: 'Aiur' }
   return {
-    planetName: (id: string) => (id === 'char' ? 'Char' : id === 'tarsonis' ? 'Tarsonis' : id),
+    planetName: (id: string) => names[id] ?? id,
   } as unknown as CatalogIndex
 }
 
@@ -113,5 +116,64 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
     expect(labelCommand(cmd, ctx)).toBe('build a base in area 1 (−1 resource, special order discount)')
     const noDiscount = { ...cmd, useSpecialDiscount: false }
     expect(labelCommand(noDiscount, ctx)).toBe('build a base in area 1')
+  })
+})
+
+// B3 (07-live-defects.md §B3) — Retreat must name the destination PLANET, not a bare area index.
+describe('labelCommand / labelFieldValue — Retreat destination planet (B3)', () => {
+  const routes: NavigationRoute[] = [
+    { '@kind': 'NormalRoute', id: 4, a: { planet: 'char', side: 'EAST' }, b: { planet: 'tarsonis', side: 'WEST' } },
+    { '@kind': 'ZAxisRoute', id: 9, majorEnd: { planet: 'char', side: 'NORTH' }, minorEnd: { planet: 'aiur', side: 'SOUTH' } },
+  ]
+
+  function retreatCmd(route: number | null, destAreaIndex: number): Retreat {
+    return {
+      '@type': 'Retreat',
+      player: 'raynor',
+      order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
+      units: [{ type: 'terran_marine', index: 0 }, { type: 'terran_marine', index: 1 }, { type: 'terran_marine', index: 2 }],
+      route,
+      destAreaIndex,
+    }
+  }
+
+  it('labelCommand names the destination planet for a same-planet retreat (route null)', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes, battlePlanet: 'char' }
+    expect(labelCommand(retreatCmd(null, 1), ctx)).toBe('retreat 3 unit(s) to Char area 1')
+  })
+
+  it('labelCommand names the destination planet for a cross-route retreat', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes, battlePlanet: 'char' }
+    expect(labelCommand(retreatCmd(4, 0), ctx)).toBe('retreat 3 unit(s) to Tarsonis area 0')
+  })
+
+  it('labelCommand falls back to labelRoute when the battle planet is unavailable', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes }
+    // No battlePlanet in ctx → destination can't be resolved from the route endpoints.
+    expect(labelCommand(retreatCmd(4, 0), ctx)).toBe('retreat 3 unit(s) to r4 (Char ↔ Tarsonis) area 0')
+  })
+
+  it('labelFieldValue: route null renders "stay on <battle planet>"', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes, battlePlanet: 'char' }
+    expect(labelFieldValue('routeId', null, ctx, { type: 'Retreat', fieldName: 'route' })).toBe('stay on Char')
+  })
+
+  it('labelFieldValue: a present route renders the DESTINATION planet, not the route id', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes, battlePlanet: 'char' }
+    expect(labelFieldValue('routeId', 4, ctx, { type: 'Retreat', fieldName: 'route' })).toBe('Tarsonis')
+    expect(labelFieldValue('routeId', 9, ctx, { type: 'Retreat', fieldName: 'route' })).toBe('Aiur')
+  })
+
+  it('labelFieldValue falls back to labelRoute when the route id is unknown', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes, battlePlanet: 'char' }
+    expect(labelFieldValue('routeId', 99, ctx, { type: 'Retreat', fieldName: 'route' })).toBe('r99')
+  })
+
+  it('a non-Retreat routeId field is unaffected by the meta parameter', () => {
+    const ctx: LabelCtx = { catalog: fakeCatalog(), routes, battlePlanet: 'char' }
+    // BuildTransport.route is an ordinary routeId groupBy level — plain labelRoute, no B3 logic.
+    expect(labelFieldValue('routeId', 4, ctx, { type: 'BuildTransport', fieldName: 'route' })).toBe(
+      'r4 (Char ↔ Tarsonis)',
+    )
   })
 })

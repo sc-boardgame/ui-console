@@ -123,4 +123,68 @@ describe('buildMenuTree', () => {
     const tree = buildMenuTree(commands, ctx)
     expect(tree.filter((n) => n.kind === 'leaf')).toHaveLength(2)
   })
+
+  // B3 (07-live-defects.md §B3): Retreat.groupBy is now ['route', 'destAreaIndex'] — a retreat
+  // with a cross-route option must show a planet-named first level (route), with the unit-subset
+  // combinatorics still collapsing into one editor leaf per route/area combination, exactly the
+  // `PlaceStartingForces.groupBy: ['transportRoute']` precedent above.
+  it('B3: two route options on a Retreat produce two groups, each ending in one collapsed leaf', () => {
+    const retreat = (route: number | null, destAreaIndex: number, unitIndex: number): Command => ({
+      '@type': 'Retreat',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      units: [{ type: 'terran_marine', index: unitIndex }],
+      route,
+      destAreaIndex,
+    })
+
+    // Same planet (route null): two different retreating-unit subsets, same destination area.
+    const stayVariants: Command[] = [retreat(null, 0, 0), retreat(null, 0, 1)]
+    // Across route 4 to another planet: three different retreating-unit subsets, same area.
+    const crossVariants: Command[] = [retreat(4, 1, 0), retreat(4, 1, 1), retreat(4, 1, 2)]
+
+    const tree = buildMenuTree([...stayVariants, ...crossVariants], ctx)
+
+    // Single @type ('Retreat') → skipped; first level is `route` → two distinct values (null, 4).
+    expect(tree).toHaveLength(2)
+    expect(tree.every((n) => n.kind === 'group')).toBe(true)
+
+    const [stayGroup, crossGroup] = tree
+    if (stayGroup?.kind !== 'group' || crossGroup?.kind !== 'group') throw new Error('expected groups')
+    expect(stayGroup.count).toBe(2)
+    expect(crossGroup.count).toBe(3)
+
+    // `destAreaIndex` is a single distinct value within each route group → skipped silently →
+    // straight to the unitList collapse (editable: ['unitList']).
+    const stayLeaves = stayGroup.children()
+    expect(stayLeaves).toHaveLength(1)
+    expect(stayLeaves[0]?.kind).toBe('leaf')
+    if (stayLeaves[0]?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(stayLeaves[0].collapsedCount).toBe(2)
+
+    const crossLeaves = crossGroup.children()
+    expect(crossLeaves).toHaveLength(1)
+    expect(crossLeaves[0]?.kind).toBe('leaf')
+    if (crossLeaves[0]?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(crossLeaves[0].collapsedCount).toBe(3)
+  })
+
+  it('B3: with no cross-route option, the route level is skipped (no regression for the common case)', () => {
+    // Every candidate stays on the same planet (route: null) — the doc's explicit "no
+    // regression" requirement: grouping must not surface a spurious single-value route level.
+    const retreat = (unitIndex: number): Command => ({
+      '@type': 'Retreat',
+      player: 'player1',
+      order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
+      units: [{ type: 'terran_marine', index: unitIndex }],
+      route: null,
+      destAreaIndex: 0,
+    })
+    const tree = buildMenuTree([retreat(0), retreat(1)], ctx)
+    // route (single value) skipped, destAreaIndex (single value) skipped → straight to the leaf.
+    expect(tree).toHaveLength(1)
+    expect(tree[0]?.kind).toBe('leaf')
+    if (tree[0]?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(tree[0].collapsedCount).toBe(2)
+  })
 })

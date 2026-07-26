@@ -2,8 +2,9 @@
 // type (labelCommand) and one label per distinct grouped field value (labelFieldValue),
 // reusing format/idLabels.ts wherever an id is involved. No ANSI, no Node.
 
-import type { Command } from '../model/commands.js'
+import type { Command, CommandType } from '../model/commands.js'
 import type { NavigationRoute } from '../model/view.js'
+import type { PlanetId, RouteId } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { buildCostOf } from './paymentEditor.js'
@@ -22,6 +23,13 @@ import {
 export interface LabelCtx {
   catalog?: CatalogIndex
   routes?: NavigationRoute[]
+  /**
+   * The planet a currently-open `BattleFrame` is on (07-live-defects.md §B3) — the reference
+   * point `Retreat.route` is read against: absent `route` means "stay here", a present one means
+   * "cross to the OTHER end of that route". Undefined outside a battle (Retreat is never legal
+   * there anyway) or when the caller hasn't threaded it through yet.
+   */
+  battlePlanet?: PlanetId
 }
 
 function planetName(id: string, ctx: LabelCtx): string {
@@ -42,6 +50,34 @@ function routeLabel(id: number, ctx: LabelCtx): string {
 function discountSuffix(useSpecialDiscount: boolean): string {
   return useSpecialDiscount ? ' (−1 resource, special order discount)' : ''
 }
+
+/**
+ * B3 (07-live-defects.md §B3): the planet a Retreat's `route` actually lands on — `null`/absent
+ * means "same planet" (the open battle's own planet), a present `RouteId` means "across that
+ * route", and the destination is whichever endpoint ISN'T the battle planet. Returns `undefined`
+ * when it can't be resolved (no battle planet in context, or the route id isn't among `ctx.routes`)
+ * so callers can fall back to `labelRoute`.
+ */
+function retreatDestinationPlanetId(route: RouteId | null, ctx: LabelCtx): PlanetId | undefined {
+  if (route === null) return ctx.battlePlanet
+  if (ctx.battlePlanet == null) return undefined
+  const nav = ctx.routes?.find((r) => r.id === route)
+  if (!nav) return undefined
+  const [a, b] = nav['@kind'] === 'NormalRoute' ? [nav.a, nav.b] : [nav.majorEnd, nav.minorEnd]
+  if (a.planet === ctx.battlePlanet) return b.planet
+  if (b.planet === ctx.battlePlanet) return a.planet
+  return undefined
+}
+
+/** Just the destination's printed name (or the `labelRoute` fallback) — no "stay on" wrapping;
+ *  used by `labelCommand`'s Retreat case, which already reads "retreat N unit(s) to <this> area M". */
+function retreatDestinationName(route: RouteId | null, ctx: LabelCtx): string {
+  const planetId = retreatDestinationPlanetId(route, ctx)
+  if (planetId !== undefined) return planetName(planetId, ctx)
+  if (route === null) return 'the battle planet'
+  return routeLabel(route, ctx)
+}
+
 
 /** One readable, past-imperative line describing what submitting `cmd` would do. */
 export function labelCommand(cmd: Command, ctx: LabelCtx): string {
@@ -152,8 +188,11 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'ChooseSkirmishTarget':
       return `choose ${labelUnit(cmd.target, ctx.catalog)} as the skirmish ${cmd.skirmishIndex} target`
     case 'Retreat': {
-      const via = cmd.route != null ? ` (via ${routeLabel(cmd.route, ctx)})` : ''
-      return `retreat ${cmd.units.length} unit(s) to area ${cmd.destAreaIndex}${via}`
+      // B3 (07-live-defects.md §B3): name the destination PLANET, not just the bare area index —
+      // two different planets' "area 1" are otherwise indistinguishable and the choice is
+      // irreversible once submitted.
+      const dest = retreatDestinationName(cmd.route, ctx)
+      return `retreat ${cmd.units.length} unit(s) to ${dest} area ${cmd.destAreaIndex}`
     }
     case 'PassStartOfBattleAbilities':
       return 'pass on start-of-battle abilities'
@@ -225,8 +264,24 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
   }
 }
 
-/** Label for one distinct field value at a menu drill-down level (grouping.ts). */
-export function labelFieldValue(kind: FieldSpec['kind'], value: unknown, ctx: LabelCtx): string {
+/**
+ * Label for one distinct field value at a menu drill-down level (grouping.ts). `meta` names the
+ * command type + field the value came from — needed for exactly one case so far: B3's
+ * `Retreat.route` level, whose `routeId` kind means something different from every OTHER
+ * `routeId` groupBy field (`BuildTransport`/`TransportUnit`'s "which route to use", a plain
+ * `labelRoute`) — here a present route means "which planet do I end up on", so the label must
+ * name the destination planet instead. Every other field kind ignores `meta`.
+ */
+export function labelFieldValue(
+  kind: FieldSpec['kind'],
+  value: unknown,
+  ctx: LabelCtx,
+  meta?: { type?: CommandType; fieldName?: string },
+): string {
+  if (meta?.type === 'Retreat' && meta.fieldName === 'route') {
+    const route = value as RouteId | null
+    return route === null ? `stay on ${retreatDestinationName(null, ctx)}` : retreatDestinationName(route, ctx)
+  }
   switch (kind) {
     case 'planetId':
       return planetName(value as string, ctx)

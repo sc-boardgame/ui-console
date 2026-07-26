@@ -91,7 +91,7 @@ function buildWithinType(items: Command[], type: CommandType, ctx: LabelCtx, lev
 
   return buckets.map((b) => ({
     kind: 'group',
-    label: labelFieldValue(fieldSpec?.kind ?? 'int', b.value, ctx),
+    label: labelFieldValue(fieldSpec?.kind ?? 'int', b.value, ctx, { type, fieldName }),
     count: b.items.length,
     children: () => buildWithinType(b.items, type, ctx, level + 1),
   }))

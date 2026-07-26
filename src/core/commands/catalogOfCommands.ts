@@ -545,6 +545,13 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     ],
     groupBy: ['skirmishIndex', 'target'],
   },
+  // B3 (07-live-defects.md §B3): `route` is a real drill choice, not a display nicety — an
+  // absent `route` means "same planet", a present one means "across that route" to a genuinely
+  // different planet, and two different planets' "area 1" look identical without it. `route`
+  // goes FIRST in groupBy (the user thinks "which planet, then where on it"); grouping.ts's
+  // usual single-value elision means a retreat with no cross-route option still shows only
+  // areas, exactly as before. Same precedent as `PlaceStartingForces.groupBy: ['transportRoute']`
+  // keeping the route a drill level ahead of the `editable: ['unitList']` collapse.
   Retreat: {
     type: 'Retreat',
     phase: 'combat',
@@ -556,7 +563,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'destAreaIndex', kind: 'int', prompt: 'Destination area index?' }),
     ],
     editable: ['unitList'],
-    groupBy: ['destAreaIndex'],
+    groupBy: ['route', 'destAreaIndex'],
   },
 
   // ── Combat — Step 2 start-of-battle abilities, Step 7 pending decisions, Step 8 splash (M9) ──

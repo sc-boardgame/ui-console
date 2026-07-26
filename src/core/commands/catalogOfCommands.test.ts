@@ -242,4 +242,12 @@ describe('COMMAND_SPECS', () => {
       }
     })
   })
+
+  // B3 (07-live-defects.md) — Retreat's `route` must be a real drill level ahead of the area,
+  // not silently dropped, so two different planets' "area 1" can never look identical.
+  describe('B3 — Retreat groups by route before destAreaIndex', () => {
+    it('Retreat.groupBy is [route, destAreaIndex] (route first)', () => {
+      expect(COMMAND_SPECS.Retreat.groupBy).toEqual(['route', 'destAreaIndex'])
+    })
+  })
 })
