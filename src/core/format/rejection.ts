@@ -5,8 +5,8 @@
 import { REJECTION_KINDS } from '../model/rejections.js'
 import type { Rejection } from '../model/rejections.js'
 import type { FmtCtx } from './event.js'
-import { labelBase, labelResourceCard, labelUnit } from './idLabels.js'
-import type { BaseId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
+import { labelBase, labelOrder, labelResourceCard, labelUnit } from './idLabels.js'
+import type { BaseId, OrderId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
 
 export type { FmtCtx }
 
@@ -202,18 +202,31 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoSplashCasualtyPending: () => `no splash-damage casualty is currently pending`,
 
   // Research (M10.2/M10.4)
-  NoResearchInProgress: () => `no research order is open for that order`,
-  WrongResearchStep: (r) => `that command belongs to a different research step (currently ${get<string>(r, 'actual') ?? '?'})`,
-  TechnologyNotInDeck: (r) => `your technology deck holds no card named ${get<string>(r, 'techName') ?? '?'}`,
-  NoFriendlyBase: (r, ctx) => `you have no friendly base on ${pname(ctx, get<string>(r, 'planet') ?? '?')}`,
-  NoTechnologyPurchasedThisOrder: () => `no technology has been purchased yet this order`,
-  NotASpecialOrder: () => `this command is only legal on a special order`,
-  SpecialDiscountAlreadyUsed: () => `this order's special discount has already been claimed`,
-  InsufficientResearchModules: (r) => `you don't own enough Research & Development modules (have ${get<number>(r, 'owned') ?? '?'})`,
-  ModuleSpaceExhausted: (r) => `you're at your module-space limit (${get<number>(r, 'limit') ?? '?'})`,
-  WrongRaceUpgrade: (r) => `${get<string>(r, 'attempted') ?? '?'} isn't a valid upgrade for your race (${get<string>(r, 'playerRace') ?? '?'})`,
+  NoResearchInProgress: (r) => {
+    const order = get<OrderId>(r, 'order')
+    return `no research order is open for ${order ? labelOrder(order) : 'that order'}`
+  },
+  WrongResearchStep: (r) => {
+    const actual = get<string>(r, 'actual') ?? '?'
+    // PassResearchStep is refused at SPECIAL_CAPABILITY — it's that order's own mandatory
+    // either/or choice (SPO-BG-090), not declinable, unlike COMBAT_CARDS/TECHNOLOGY.
+    const mandatoryNote = actual === 'SPECIAL_CAPABILITY' ? ' — that choice is mandatory, not declinable' : ''
+    return `that command doesn't belong to the current research step (currently ${actual})${mandatoryNote}`
+  },
+  TechnologyNotInDeck: (r) => `${get<string>(r, 'techName') ?? 'that technology'} isn't in your technology deck`,
+  NoFriendlyBase: (r, ctx) =>
+    `a research order needs one of your bases on ${pname(ctx, get<string>(r, 'planet') ?? '?')} — presence alone isn't enough`,
+  NoTechnologyPurchasedThisOrder: () =>
+    `taking a technology card to hand needs a combat-deck technology purchased on this order`,
+  NotASpecialOrder: () => `the one-resource discount is only available on a special (gold) order`,
+  SpecialDiscountAlreadyUsed: () => `this special order has already claimed its one-resource discount`,
+  InsufficientResearchModules: (r) =>
+    `you have ${get<number>(r, 'owned') ?? '?'} R&D module(s) — you may have at most that many special orders placed this round`,
+  ModuleSpaceExhausted: (r) => `your faction sheet has ${get<number>(r, 'limit') ?? '?'} module spaces and they're all full`,
+  WrongRaceUpgrade: (r) =>
+    `${get<string>(r, 'attempted') ?? 'that'} belongs to another race; you play ${get<string>(r, 'playerRace') ?? '?'}`,
   BlockedByLimitedOrbitalDefense: (r, ctx) =>
-    `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} is blocked by Limited Orbital Defense`,
+    `a Limited Orbital Defense module blocks transporting into ${pname(ctx, get<string>(r, 'planet') ?? '?')} area ${get<number>(r, 'areaIndex') ?? '?'}`,
 
   // Event-card effects (M11.1–M11.6)
   EventCardNotInPlayArea: (r, ctx) => {
@@ -222,25 +235,26 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   },
   NotAStartOfBattleEventCardAbility: (r, ctx) => {
     const card = get<number>(r, 'card')
-    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't a start-of-battle Event-card ability`
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} has no start-of-battle ability`
   },
-  NoAdaptiveStrategyChoicePending: () => `no Adaptive Strategy choice is pending`,
-  NoStrategyChoiceOwed: () => `you don't owe a strategy-card choice`,
+  NoAdaptiveStrategyChoicePending: () => `no adaptive-strategy draw is waiting on a choice`,
+  NoStrategyChoiceOwed: () => `you don't owe a strategy choice right now`,
   WrongStrategyChoiceCommand: (r, ctx) => {
     const card = get<number>(r, 'card')
-    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't resolved by this command`
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't the strategy card that command resolves`
   },
-  IllegalCombatCardRecoverySelection: () => `that combat-card recovery selection isn't legal`,
-  NoPlanningPhaseChoiceOwed: () => `you don't owe a planning-phase choice right now`,
-  PreemptiveActionChoicePending: () => `a Preemptive Action choice is still pending`,
+  IllegalCombatCardRecoverySelection: () =>
+    `those cards can't be recovered — check the count and that each is in your discard or draw pile`,
+  NoPlanningPhaseChoiceOwed: () => `you don't owe a Preemptive/Unexpected Action choice`,
+  PreemptiveActionChoicePending: () => `order placement is paused until every Preemptive Action choice is made`,
   WrongEventCardEffectCommand: (r, ctx) => {
     const card = get<number>(r, 'card')
-    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}'s effect isn't resolved by this command`
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}'s effect isn't resolved by that command`
   },
-  IllegalEventCardSelection: () => `that event-card selection isn't legal`,
+  IllegalEventCardSelection: () => `that set of event cards can't be executed together`,
   IllegalEventCardResolution: (r, ctx) => {
     const card = get<number>(r, 'card')
-    return `that resolution isn't legal for ${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}`
+    return `the extra choice supplied for ${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't legal`
   },
 }
 

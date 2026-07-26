@@ -76,3 +76,26 @@ export function labelCost(cost: Cost): string {
   if (cost.gas) parts.push(`${cost.gas} gas`)
   return parts.length ? parts.join(' + ') : 'free'
 }
+
+/**
+ * `Ability.GrantsBattleWideBonus` (M11.1, Flawless Defense/Attack Plan), read defensively.
+ * `Frame.BattleFrame.battleWideBonus`'s value type is `unknown` on the wire — the ability is
+ * catalog-internal and the exported JSON shape isn't independently pinned by the wire
+ * manifest — but the engine source (`engine.catalog.Ability.GrantsBattleWideBonus(int
+ * attackBonus, int healthBonus)`) confirms the field names, and the server's outbound codec
+ * tags every embedded sealed value with `@kind` (see rulesEngine api-reference.md §9.4's
+ * server-vs-standalone-exporter note). Falls back to raw JSON on an unrecognized shape
+ * rather than guessing — shared by `format/event.ts` (`BattleWideBonusGranted`) and
+ * `format/battle.ts` (the persistent `BattleFrame.battleWideBonus` map) so the two never
+ * drift apart on wording.
+ */
+export function describeBattleWideBonus(bonus: unknown): string {
+  if (bonus && typeof bonus === 'object') {
+    const b = bonus as { attackBonus?: number; healthBonus?: number }
+    const parts: string[] = []
+    if (b.attackBonus) parts.push(`+${b.attackBonus} attack`)
+    if (b.healthBonus) parts.push(`+${b.healthBonus} health`)
+    if (parts.length > 0) return parts.join(', ')
+  }
+  return JSON.stringify(bonus)
+}

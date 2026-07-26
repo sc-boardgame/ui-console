@@ -38,7 +38,13 @@ export function buildHand(view: PlayerView, catalog?: CatalogIndex): string[] {
         `${labelCard(id, catalog)}  [reinforcement]  matches: ${matchesText(def.matchingUnits, catalog)}${support}`,
       )
     } else {
-      technology.push(`${labelCard(id, catalog)}  cost: ${labelCost(def.cost)}  outcome: ${def.outcome.kind}`)
+      // `TechnologyOutcome.PermanentPlayAreaEffect.unlock` (M10.1) is the only place a player
+      // can see why a tech-required unit is buildable at all — surface it when present.
+      const unlock = def.outcome.unlock
+      const unlockSuffix = unlock
+        ? `  — unlocks ${catalog?.unitName(unlock.unit) ?? unlock.unit} (destroys ${unlock.destroyCount}× ${catalog?.unitName(unlock.destroys) ?? unlock.destroys})`
+        : ''
+      technology.push(`${labelCard(id, catalog)}  cost: ${labelCost(def.cost)}  outcome: ${def.outcome.kind}${unlockSuffix}`)
     }
   }
 

@@ -44,7 +44,7 @@ describe('formatEvent — exact strings', () => {
       order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
       planet: 'char',
     }
-    expect(formatEvent(ev, ctx('kerrigan'))).toBe('raynor revealed BUILD on char')
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe('raynor revealed a BUILD order on char')
   })
 
   it('EventCardDrawn — identity always hidden, own viewer', () => {
@@ -202,5 +202,329 @@ describe('M9 combat-abilities event formatters — spot checks', () => {
   it('PlayAreaTechnologyReturnedToDeck — own viewer', () => {
     const ev: RedactedEvent = { '@kind': 'PlayAreaTechnologyReturnedToDeck', player: 'raynor', card: 30 }
     expect(formatEvent(ev, ctx('raynor'))).toBe('you returned #30 to your technology deck')
+  })
+})
+
+describe('iteration 5 — three changed formatters', () => {
+  it('OrderRevealed — special order gets the "a special" article', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'OrderRevealed',
+      order: { owner: 'raynor', type: 'RESEARCH', special: true, index: 0 },
+      planet: 'char',
+    }
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe('raynor revealed a special RESEARCH order on char')
+  })
+
+  it('PlanningPhaseBegan — appends the Preemptive Action tail only when non-empty', () => {
+    const withPreemptive: RedactedEvent = {
+      '@kind': 'PlanningPhaseBegan',
+      firstPlayer: 'raynor',
+      pending: ['raynor', 'kerrigan'],
+      pendingPreemptiveActionChoices: ['kerrigan'],
+    }
+    expect(formatEvent(withPreemptive, ctx(null))).toContain('1 player(s) may play a Preemptive Action first')
+
+    const withoutPreemptive: RedactedEvent = {
+      '@kind': 'PlanningPhaseBegan',
+      firstPlayer: 'raynor',
+      pending: ['raynor'],
+      pendingPreemptiveActionChoices: [],
+    }
+    expect(formatEvent(withoutPreemptive, ctx(null))).not.toContain('Preemptive Action')
+  })
+
+  it('RegroupingPhaseBegan — appends the waiting-on-strategy-choice tail only when non-empty', () => {
+    const waiting: RedactedEvent = {
+      '@kind': 'RegroupingPhaseBegan',
+      pendingStrategyChoices: ['kerrigan'],
+    }
+    expect(formatEvent(waiting, ctx(null))).toBe('Regrouping phase began — waiting on 1 strategy choice(s)')
+
+    const clear: RedactedEvent = { '@kind': 'RegroupingPhaseBegan', pendingStrategyChoices: [] }
+    expect(formatEvent(clear, ctx(null))).toBe('Regrouping phase began')
+  })
+})
+
+describe('iteration 5 — new event formatters (M10.2–M11.6) spot checks', () => {
+  it('ResearchStarted / ResearchStepAdvanced', () => {
+    expect(
+      formatEvent({ '@kind': 'ResearchStarted', owner: 'raynor', planet: 'char' }, ctx('raynor')),
+    ).toBe('you began a research order on char')
+    expect(
+      formatEvent({ '@kind': 'ResearchStepAdvanced', owner: 'raynor', step: 'TECHNOLOGY' }, ctx('raynor')),
+    ).toContain('research step advanced to TECHNOLOGY')
+  })
+
+  it('TechnologyPurchased — destination decides the tail, card identities are always public', () => {
+    const toCombatDeck: RedactedEvent = {
+      '@kind': 'TechnologyPurchased',
+      owner: 'kerrigan',
+      techName: 'neural_parasite',
+      cardsGained: [101, 102],
+      destination: 'COMBAT_DECK',
+      technologyDeckSize: 3,
+      combatCardDrawPileSize: 10,
+      discardPile: [],
+      playAreaTechnologies: [],
+      payments: [],
+    }
+    // Public even though `viewer` isn't `owner` — RCH-BG-060's "must be announced".
+    expect(formatEvent(toCombatDeck, ctx('raynor'))).toBe(
+      'kerrigan purchased neural_parasite (2 card(s) → combat deck, deck reshuffled)',
+    )
+
+    const toPlayArea: RedactedEvent = { ...toCombatDeck, destination: 'PLAY_AREA' }
+    expect(formatEvent(toPlayArea, ctx('raynor'))).toContain('→ play area')
+  })
+
+  it('TechnologyCardMovedToHand — hand is owner-only, branch on emptiness', () => {
+    const own: RedactedEvent = {
+      '@kind': 'TechnologyCardMovedToHand',
+      owner: 'raynor',
+      hand: [101],
+      combatCardDrawPileSize: 14,
+    }
+    expect(formatEvent(own, ctx('raynor'))).toBe('you took a purchased technology card into hand (draw pile: 14)')
+
+    const other: RedactedEvent = { ...own, owner: 'kerrigan', hand: [] }
+    expect(formatEvent(other, ctx('raynor'))).toBe('kerrigan took a purchased technology card into hand (draw pile: 14)')
+  })
+
+  it('BattleWideBonusGranted / CardPlayConstraintImposed', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'BattleWideBonusGranted',
+      side: 'ATTACKER',
+      card: 11,
+      bonus: { '@kind': 'GrantsBattleWideBonus', attackBonus: 0, healthBonus: 2 },
+    }
+    expect(formatEvent(ev, ctx(null))).toBe('ATTACKER gained a whole-battle bonus (+2 health) from event card #11')
+
+    const constraint: RedactedEvent = { '@kind': 'CardPlayConstraintImposed', constrainedSide: 'DEFENDER', card: 12 }
+    expect(formatEvent(constraint, ctx(null))).toContain('DEFENDER must place combat cards first and face-up')
+  })
+
+  it('AdaptiveStrategyCardsDrawn / AdaptiveStrategyCardChosen — candidates are owner-only, branch on presence', () => {
+    const ownDrawn: RedactedEvent = {
+      '@kind': 'AdaptiveStrategyCardsDrawn',
+      player: 'raynor',
+      side: 'ATTACKER',
+      skirmishIndex: 1,
+      card: 40,
+      candidateA: 47,
+      candidateB: 52,
+      combatCardDrawPileSize: 5,
+      discardPile: [],
+    }
+    expect(formatEvent(ownDrawn, ctx('raynor'))).toBe('you drew two candidates for skirmish 1: #47, #52')
+
+    const otherDrawn: RedactedEvent = { ...ownDrawn, player: 'kerrigan', candidateA: null, candidateB: null }
+    expect(formatEvent(otherDrawn, ctx('raynor'))).toBe('kerrigan drew two adaptive-strategy candidates for skirmish 1')
+
+    const ownChosen: RedactedEvent = {
+      '@kind': 'AdaptiveStrategyCardChosen',
+      player: 'raynor',
+      side: 'ATTACKER',
+      skirmishIndex: 1,
+      chosen: 47,
+      discarded: 52,
+    }
+    expect(formatEvent(ownChosen, ctx('raynor'))).toBe('you kept #47 and discarded #52 on skirmish 1')
+
+    const otherChosen: RedactedEvent = { ...ownChosen, player: 'kerrigan', chosen: null }
+    expect(formatEvent(otherChosen, ctx('raynor'))).toContain('discarded #52')
+    expect(formatEvent(otherChosen, ctx('raynor'))).not.toContain('kept')
+  })
+
+  it('Strategy family: IndustrialStrategyUsed / CombatCardsRecoveredByStrategy / StrategyChoiceResolved / StrategyCardSuperseded', () => {
+    expect(
+      formatEvent(
+        { '@kind': 'IndustrialStrategyUsed', player: 'raynor', card: 41, payment: [] },
+        ctx('raynor'),
+      ),
+    ).toContain('used event card #41 for a conquest point')
+    expect(
+      formatEvent(
+        { '@kind': 'CombatCardsRecoveredByStrategy', player: 'raynor', card: 42, cards: [1, 2] },
+        ctx('raynor'),
+      ),
+    ).toBe('you recovered 2 combat card(s) into hand via event card #42')
+    expect(formatEvent({ '@kind': 'StrategyChoiceResolved', player: 'raynor' }, ctx('raynor'))).toBe(
+      'you resolved your strategy choice',
+    )
+    expect(
+      formatEvent({ '@kind': 'StrategyCardSuperseded', player: 'kerrigan', superseded: 43 }, ctx('raynor')),
+    ).toBe("event card #43 was discarded — superseded by kerrigan's new strategy card")
+  })
+
+  it('event-card effect formatters (M11.3–M11.6) spot checks', () => {
+    expect(
+      formatEvent({ '@kind': 'EventCardDiscardedFromPlayArea', player: 'raynor', card: 44 }, ctx('raynor')),
+    ).toBe('event card #44 left your play area')
+
+    expect(
+      formatEvent(
+        {
+          '@kind': 'UnitsGrantedByEventCard',
+          player: 'raynor',
+          card: 45,
+          units: [{ type: 'terran_marine', index: 0 }, { type: 'terran_marine', index: 1 }],
+          planet: 'char',
+          areaIndex: 1,
+        },
+        ctx('raynor'),
+      ),
+    ).toContain('2 terran_marine in char/area 1')
+
+    expect(
+      formatEvent(
+        {
+          '@kind': 'TransportsGrantedByEventCard',
+          player: 'raynor',
+          card: 46,
+          transportRoutes: [{ key: { owner: 'raynor', index: 0 }, value: 3 }],
+        },
+        ctx('raynor'),
+      ),
+    ).toContain('(r3)')
+
+    expect(
+      formatEvent(
+        {
+          '@kind': 'AreasDepletedByEventCard',
+          player: 'raynor',
+          card: 47,
+          depletions: [
+            { key: { planet: 'char', areaIndex: 1 }, value: 'PARTIALLY_DEPLETED' },
+            { key: { planet: 'tarsonis', areaIndex: 0 }, value: 'FULLY_DEPLETED' },
+          ],
+        },
+        ctx(null),
+      ),
+    ).toBe('event card #47 depleted char/a1 (→ PARTIALLY_DEPLETED), tarsonis/a0 (→ FULLY_DEPLETED)')
+
+    expect(
+      formatEvent({ '@kind': 'WorkersGrantedByEventCard', player: 'raynor', card: 48, workers: 2 }, ctx('raynor')),
+    ).toBe('event card #48 granted you 2 worker(s) (available)')
+
+    expect(
+      formatEvent(
+        { '@kind': 'AreaUndepletedByEventCard', player: 'raynor', card: 49, area: { planet: 'char', areaIndex: 1 } },
+        ctx(null),
+      ),
+    ).toBe('event card #49 restored char/a1 to full')
+
+    expect(
+      formatEvent(
+        {
+          '@kind': 'TransportsRelocatedByEventCard',
+          player: 'raynor',
+          card: 50,
+          newRoutes: [{ key: { owner: 'raynor', index: 0 }, value: 4 }, { key: { owner: 'raynor', index: 1 }, value: 9 }],
+        },
+        ctx('raynor'),
+      ),
+    ).toBe('event card #50 moved 2 of your transports (t0 → r4, t1 → r9)')
+
+    expect(
+      formatEvent(
+        {
+          '@kind': 'NavigationRouteEndpointsSwapped',
+          player: 'raynor',
+          card: 51,
+          routeA: 11,
+          routeAMajorEnd: true,
+          newRouteAEndpoint: { planet: 'char', side: 'NORTH' },
+          routeB: 14,
+          routeBMajorEnd: false,
+          newRouteBEndpoint: { planet: 'aiur', side: 'SOUTH' },
+        },
+        ctx(null),
+      ),
+    ).toBe('event card #51 swapped the ends of two z-axis routes: r11 major ↔ r14 minor')
+
+    expect(
+      formatEvent(
+        { '@kind': 'BuildingGrantedByEventCard', player: 'raynor', card: 52, building: 'terran_barracks', track: 'FIRST', level: 2, payments: [] },
+        ctx('raynor'),
+      ),
+    ).toContain('(FIRST, level 2)')
+
+    expect(
+      formatEvent(
+        { '@kind': 'ModuleGrantedByEventCard', player: 'raynor', card: 53, module: { race: 'TERRAN', type: 'RESEARCH_AND_DEVELOPMENT' }, payments: [] },
+        ctx('raynor'),
+      ),
+    ).toContain('RESEARCH_AND_DEVELOPMENT module')
+
+    expect(
+      formatEvent(
+        {
+          '@kind': 'TechnologyGrantedByEventCard',
+          player: 'raynor',
+          card: 54,
+          techName: 'neural_parasite',
+          cardsGained: [101],
+          destination: 'PLAY_AREA',
+          technologyDeckSize: 2,
+          combatCardDrawPileSize: 10,
+          discardPile: [],
+          playAreaTechnologies: [],
+          payments: [],
+        },
+        ctx('raynor'),
+      ),
+    ).toContain('→ play area')
+
+    expect(
+      formatEvent(
+        { '@kind': 'TechnologyCardMovedToHandByEventCard', player: 'raynor', card: 55, hand: [101], combatCardDrawPileSize: 9 },
+        ctx('raynor'),
+      ),
+    ).toContain('your hand')
+
+    expect(
+      formatEvent(
+        { '@kind': 'EventCardDiscardedBySaboteur', actor: 'raynor', targetOwner: 'kerrigan', target: 56 },
+        ctx('raynor'),
+      ),
+    ).toBe("you used a Saboteur to discard event card #56 from kerrigan's play area")
+
+    expect(
+      formatEvent({ '@kind': 'EventCardShuffledBackIntoDeck', player: 'raynor', card: 57, eventDeckSize: 32 }, ctx(null)),
+    ).toBe('event card #57 was shuffled back into the event deck (32 cards)')
+  })
+
+  it('Planning-phase & pre-execution Event cards (M11.6)', () => {
+    expect(
+      formatEvent({ '@kind': 'PreemptiveActionUsed', player: 'raynor', card: 58, planet: 'char' }, ctx('raynor')),
+    ).toBe('you used event card #58 to place a bonus order on char')
+    expect(formatEvent({ '@kind': 'PreemptiveActionDeclined', player: 'raynor' }, ctx('raynor'))).toBe(
+      'you declined your Preemptive Action',
+    )
+    expect(
+      formatEvent({ '@kind': 'UnexpectedActionUsed', player: 'raynor', card: 59, planet: 'char' }, ctx('raynor')),
+    ).toContain('to place a bonus order on char')
+    expect(formatEvent({ '@kind': 'UnexpectedActionDeclined', player: 'raynor' }, ctx('raynor'))).toBe(
+      'you declined your Unexpected Action',
+    )
+    expect(
+      formatEvent({ '@kind': 'PlanningPhaseCloseChoicesOpened', pendingUnexpectedActionChoices: ['raynor', 'kerrigan'] }, ctx(null)),
+    ).toBe('planning is closing — 2 player(s) may still play an Unexpected Action')
+    expect(formatEvent({ '@kind': 'DoubleTimeUsed', player: 'raynor', card: 60, order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 } }, ctx('raynor'))).toBe(
+      'you used event card #60 — all workers returned to your pool',
+    )
+  })
+})
+
+describe('redaction rule — DrawnUnread never renders by name (event side)', () => {
+  it('EventCardDrawn never carries or leaks a card identity, for the owner or anyone else', () => {
+    const ev: RedactedEvent = { '@kind': 'EventCardDrawn', player: 'raynor' }
+    const ownLine = formatEvent(ev, ctx('raynor'))
+    const otherLine = formatEvent(ev, ctx('kerrigan'))
+    expect(ownLine).toBe('you drew an event card')
+    expect(otherLine).toBe('raynor drew an event card')
+    // Neither rendering can possibly name a card — the event itself carries no card field.
+    expect(ownLine).not.toMatch(/#\d/)
+    expect(otherLine).not.toMatch(/#\d/)
   })
 })

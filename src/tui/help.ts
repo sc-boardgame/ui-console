@@ -19,6 +19,8 @@ export const HELP: Record<string, HelpEntry> = {
   hand: { usage: 'hand [--raw]', summary: 'your combat + technology cards' },
   battle: { usage: 'battle [--raw]', summary: 'the open battle (skirmishes, support, cards)' },
   setup: { usage: 'setup [--raw]', summary: 'setup progress ladder + pending decisions' },
+  research: { usage: 'research [--raw]', summary: 'the open research order: step ladder, purchasable technologies' },
+  eventcards: { usage: 'eventcards [--raw]', summary: 'your revealed cards, every play-area card, unread counts, event deck size' },
   cat: { usage: 'cat <unit|card|planet|building|module|faction|search> [query]', summary: 'browse the rules catalog' },
   events: { usage: 'events [n] [--follow] [--raw]', summary: 'last n formatted events (default 20)' },
   legal: { usage: 'legal [--raw]', summary: 'flat listing of legal commands without entering the menu' },
