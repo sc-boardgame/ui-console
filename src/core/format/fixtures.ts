@@ -6,6 +6,7 @@ import type { MapEntry } from '../model/ids.js'
 import type {
   BaseEntity,
   BattleFrame,
+  EventCardState,
   ExecutionFrame,
   GameState,
   NavigationRoute,
@@ -13,6 +14,8 @@ import type {
   Player,
   PlayerView,
   RedactedOrder,
+  RegroupingFrame,
+  ResearchFrame,
   ResourceCard,
   Skirmish,
   Transport,
@@ -127,7 +130,10 @@ export function sampleMidGameView(): PlayerView {
     player: 'raynor',
     state,
     orderStacks: [entry('char', charOrders)],
-    drawnEventCardCounts: [entry('kerrigan', 2)],
+    // `drawnEventCardCounts` is populated "uniformly for every viewer including the holder
+    // himself" (engine.view.PlayerView's own doc) — unlike `handSizes`, which omits the
+    // viewer — so the viewer's own entry (raynor here) belongs in this fixture too.
+    drawnEventCardCounts: [entry('raynor', 1), entry('kerrigan', 2)],
     handSizes: [entry('kerrigan', 3)],
     combatCardDrawPileSizes: [entry('raynor', 5), entry('kerrigan', 4)],
     technologyDeckSizes: [entry('raynor', 0), entry('kerrigan', 0)],
@@ -209,5 +215,72 @@ export function sampleBattleView(): PlayerView {
       // ExecutionFrame it's opened inside of, not appended after it.
       flow: { ...base.state.flow, stack: [battleFrame, ...base.state.flow.stack] },
     },
+  }
+}
+
+/**
+ * `sampleMidGameView` with a Regrouping Step 8 (`PLAY_EVENT_CARDS`) view: raynor (the
+ * viewer) has one revealed event card (#30, this Step 8's decision set) and a play-area
+ * Strategy card (#40); kerrigan has an unrelated play-area card (#41); kerrigan owes a
+ * pre-Step-1 strategy choice (`pendingStrategyChoices`). Exercises `eventcards.ts`'s
+ * public/private split and the `RegroupingPhaseBegan`-adjacent screen text.
+ */
+export function sampleRegroupingView(): PlayerView {
+  const base = sampleMidGameView()
+
+  const regroupingFrame: RegroupingFrame = {
+    '@kind': 'RegroupingFrame',
+    step: 'PLAY_EVENT_CARDS',
+    owesDiscard: [],
+    pendingStrategyChoices: ['kerrigan'],
+  }
+
+  const eventCards: MapEntry<number, EventCardState>[] = [
+    ...base.state.eventCards,
+    { key: 30, value: { id: 30, location: { '@kind': 'Revealed', player: 'raynor' } } },
+    { key: 40, value: { id: 40, location: { '@kind': 'InPlayArea', player: 'raynor' } } },
+    { key: 41, value: { id: 41, location: { '@kind': 'InPlayArea', player: 'kerrigan' } } },
+  ]
+
+  return {
+    ...base,
+    state: {
+      ...base.state,
+      eventCards,
+      flow: { ...base.state.flow, stack: [regroupingFrame] },
+    },
+  }
+}
+
+/**
+ * `sampleMidGameView` with a `ResearchFrame` opened for raynor (the viewer) on `char`, a
+ * special order at the `TECHNOLOGY` step, one technology already purchased into the combat
+ * deck this order (`purchasedCombatDeckCards`), and a two-name technology deck to exercise
+ * `research.ts`'s grouped purchasable-technologies listing.
+ */
+export function sampleResearchView(): PlayerView {
+  const base = sampleMidGameView()
+
+  const researchFrame: ResearchFrame = {
+    '@kind': 'ResearchFrame',
+    order: { owner: 'raynor', type: 'RESEARCH', special: true, index: 0 },
+    planet: 'char',
+    step: 'TECHNOLOGY',
+    purchasedCombatDeckCards: [8],
+  }
+
+  const raynorEntry = base.state.players.find((e) => e.key === 'raynor')!
+  const raynor: Player = { ...raynorEntry.value, technologyDeck: [101, 102, 110] }
+  const players = base.state.players.map((e) => (e.key === 'raynor' ? { ...e, value: raynor } : e))
+
+  return {
+    ...base,
+    state: {
+      ...base.state,
+      players,
+      // The ResearchFrame nests inside the ExecutionFrame the same way a BuildFrame would.
+      flow: { ...base.state.flow, stack: [researchFrame, ...base.state.flow.stack] },
+    },
+    technologyDeckSizes: [entry('raynor', 3), entry('kerrigan', 0)],
   }
 }

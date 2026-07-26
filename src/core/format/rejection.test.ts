@@ -111,3 +111,130 @@ describe('M10.1 building/tech-required-unit rejection messages — spot checks',
     )
   })
 })
+
+describe('iteration 5 — Research rejection messages (M10.2/M10.4)', () => {
+  it('NoResearchInProgress names the order', () => {
+    const r: Rejection = {
+      '@kind': 'NoResearchInProgress',
+      order: { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 },
+      rule: 'RCH_BG_010',
+    }
+    expect(formatRejection(r, ctx)[1]).toContain('RESEARCH order[0] of raynor')
+  })
+
+  it('WrongResearchStep — ordinary step carries no extra note', () => {
+    const r: Rejection = { '@kind': 'WrongResearchStep', actual: 'COMBAT_CARDS', rule: 'RCH_BG_020' }
+    expect(formatRejection(r, ctx)[1]).toBe("that command doesn't belong to the current research step (currently COMBAT_CARDS)")
+  })
+
+  it('WrongResearchStep — SPECIAL_CAPABILITY adds the mandatory/not-declinable note', () => {
+    const r: Rejection = { '@kind': 'WrongResearchStep', actual: 'SPECIAL_CAPABILITY', rule: 'RCH_BG_020' }
+    expect(formatRejection(r, ctx)[1]).toContain('mandatory, not declinable')
+  })
+
+  it('TechnologyNotInDeck', () => {
+    const r: Rejection = { '@kind': 'TechnologyNotInDeck', techName: 'neural_parasite', rule: 'RCH_BG_050' }
+    expect(formatRejection(r, ctx)[1]).toBe("neural_parasite isn't in your technology deck")
+  })
+
+  it('NoFriendlyBase', () => {
+    const r: Rejection = { '@kind': 'NoFriendlyBase', planet: 'char', rule: 'RCH_BG_010' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      "a research order needs one of your bases on char — presence alone isn't enough",
+    )
+  })
+
+  it('NoTechnologyPurchasedThisOrder', () => {
+    const r: Rejection = { '@kind': 'NoTechnologyPurchasedThisOrder', rule: 'SPO_BG_110' }
+    expect(formatRejection(r, ctx)[1]).toContain('combat-deck technology purchased on this order')
+  })
+
+  it('NotASpecialOrder', () => {
+    const r: Rejection = { '@kind': 'NotASpecialOrder', rule: 'SPO_BG_060' }
+    expect(formatRejection(r, ctx)[1]).toBe('the one-resource discount is only available on a special (gold) order')
+  })
+
+  it('SpecialDiscountAlreadyUsed', () => {
+    const r: Rejection = { '@kind': 'SpecialDiscountAlreadyUsed', rule: 'SPO_BG_060' }
+    expect(formatRejection(r, ctx)[1]).toBe('this special order has already claimed its one-resource discount')
+  })
+
+  it('InsufficientResearchModules', () => {
+    const r: Rejection = { '@kind': 'InsufficientResearchModules', owned: 2, rule: 'SPO_BG_020' }
+    expect(formatRejection(r, ctx)[1]).toContain('you have 2 R&D module(s)')
+  })
+
+  it('ModuleSpaceExhausted', () => {
+    const r: Rejection = { '@kind': 'ModuleSpaceExhausted', limit: 5, rule: 'MOD_BG_010' }
+    expect(formatRejection(r, ctx)[1]).toBe("your faction sheet has 5 module spaces and they're all full")
+  })
+
+  it('WrongRaceUpgrade', () => {
+    const r: Rejection = { '@kind': 'WrongRaceUpgrade', attempted: 'ZERG', playerRace: 'TERRAN', rule: 'BLG_BG_010' }
+    expect(formatRejection(r, ctx)[1]).toBe('ZERG belongs to another race; you play TERRAN')
+  })
+
+  it('BlockedByLimitedOrbitalDefense', () => {
+    const r: Rejection = { '@kind': 'BlockedByLimitedOrbitalDefense', planet: 'char', areaIndex: 1, rule: 'MOD_BG_060' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      'a Limited Orbital Defense module blocks transporting into char area 1',
+    )
+  })
+})
+
+describe('iteration 5 — Event-card rejection messages (M11.1–M11.6)', () => {
+  it('EventCardNotInPlayArea', () => {
+    const r: Rejection = { '@kind': 'EventCardNotInPlayArea', card: 12, rule: 'BTL_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toContain("isn't in your play area")
+  })
+
+  it('NotAStartOfBattleEventCardAbility', () => {
+    const r: Rejection = { '@kind': 'NotAStartOfBattleEventCardAbility', card: 12, rule: 'BTL_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toContain('has no start-of-battle ability')
+  })
+
+  it('NoAdaptiveStrategyChoicePending', () => {
+    const r: Rejection = { '@kind': 'NoAdaptiveStrategyChoicePending', rule: 'KEY_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toBe('no adaptive-strategy draw is waiting on a choice')
+  })
+
+  it('NoStrategyChoiceOwed', () => {
+    const r: Rejection = { '@kind': 'NoStrategyChoiceOwed', rule: 'REGR_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toBe("you don't owe a strategy choice right now")
+  })
+
+  it('WrongStrategyChoiceCommand', () => {
+    const r: Rejection = { '@kind': 'WrongStrategyChoiceCommand', card: 41, rule: 'REGR_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toContain("isn't the strategy card that command resolves")
+  })
+
+  it('IllegalCombatCardRecoverySelection', () => {
+    const r: Rejection = { '@kind': 'IllegalCombatCardRecoverySelection', rule: 'REGR_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toContain("can't be recovered")
+  })
+
+  it('NoPlanningPhaseChoiceOwed', () => {
+    const r: Rejection = { '@kind': 'NoPlanningPhaseChoiceOwed', rule: 'PLAN_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toBe("you don't owe a Preemptive/Unexpected Action choice")
+  })
+
+  it('PreemptiveActionChoicePending', () => {
+    const r: Rejection = { '@kind': 'PreemptiveActionChoicePending', rule: 'PLAN_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toBe('order placement is paused until every Preemptive Action choice is made')
+  })
+
+  it('WrongEventCardEffectCommand', () => {
+    const r: Rejection = { '@kind': 'WrongEventCardEffectCommand', card: 55, rule: 'PLAN_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toContain("effect isn't resolved by that command")
+  })
+
+  it('IllegalEventCardSelection', () => {
+    const r: Rejection = { '@kind': 'IllegalEventCardSelection', rule: 'REGR_BG_XXX' }
+    expect(formatRejection(r, ctx)[1]).toBe("that set of event cards can't be executed together")
+  })
+
+  it('IllegalEventCardResolution', () => {
+    const r: Rejection = { '@kind': 'IllegalEventCardResolution', card: 62, rule: 'REGR_BG_140' }
+    expect(formatRejection(r, ctx)[1]).toContain("isn't legal")
+  })
+})

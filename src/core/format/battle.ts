@@ -1,11 +1,12 @@
 // Battle screen (plan §8.7): step banner, skirmish table, pending-decision/splash footers.
 
 import type { CatalogIndex } from '../catalogIndex.js'
+import type { BattleSide } from '../model/enums.js'
 import { mapGet } from '../model/ids.js'
 import type { CardPlacement, PendingBattleDecision, PlayerView } from '../model/view.js'
 import { findFrame } from '../model/view.js'
 import { planetName } from './board.js'
-import { labelCard, labelUnit } from './idLabels.js'
+import { describeBattleWideBonus, labelCard, labelUnit } from './idLabels.js'
 import { alignColumns } from './table.js'
 
 function cardsCell(cards: CardPlacement, catalog?: CatalogIndex): string {
@@ -13,6 +14,24 @@ function cardsCell(cards: CardPlacement, catalog?: CatalogIndex): string {
   const stdSuffix = cards.standardFromDeck ? '(deck)' : ''
   const reinf = cards.reinforcement != null ? labelCard(cards.reinforcement, catalog) : '—'
   return `S:${std}${stdSuffix} R:${reinf}`
+}
+
+/**
+ * Whether at least one side's card placements are still genuinely hidden from `viewer` —
+ * i.e. a side `viewer` doesn't control, AND that isn't the side an Event card has forced
+ * face-up (`mustPlayCardsFirstFaceUp`, M11.1 Advanced Reconnaissance). The generic
+ * "opposing side is hidden" note is only accurate while such a side remains; once Advanced
+ * Reconnaissance forces the opposing side face-up, printing both would contradict each other.
+ */
+function stillHasAHiddenSide(
+  viewer: string,
+  attacker: string,
+  defender: string,
+  faceUpSide: BattleSide | null,
+): boolean {
+  const viewerSide: BattleSide | null = viewer === attacker ? 'ATTACKER' : viewer === defender ? 'DEFENDER' : null
+  const sides: BattleSide[] = ['ATTACKER', 'DEFENDER']
+  return sides.some((side) => side !== viewerSide && side !== faceUpSide)
 }
 
 export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] {
@@ -25,6 +44,29 @@ export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] 
   lines.push(`attacker: ${frame.attacker} · defender: ${frame.defender}`)
   if (frame.battleWideDetector.length > 0) {
     lines.push(`battle-wide Detector granted to: ${frame.battleWideDetector.join(', ')}`)
+  }
+  // (M11.1, Flawless Defense/Attack Plan) Per-side whole-battle attack/health grants — the
+  // frame doesn't retain which card granted it (only the ability data), unlike the
+  // `BattleWideBonusGranted` event that trailed it; render what's actually here.
+  for (const e of frame.battleWideBonus) {
+    lines.push(`whole-battle bonus: ${e.key} ${describeBattleWideBonus(e.value)}`)
+  }
+  // (M11.1, Advanced Reconnaissance) Persists for the rest of the battle, independent of step.
+  if (frame.mustPlayCardsFirstFaceUp) {
+    lines.push(`${frame.mustPlayCardsFirstFaceUp} must place combat cards first, face-up, for the rest of this battle`)
+  }
+  // (M11.2, Adaptive Strategy) NOTE: unlike `AdaptiveStrategyCardsDrawn`'s own event (Optional
+  // candidates, owner-only until reveal), `Frame.BattleFrame.pendingAdaptiveDraw`'s two
+  // candidate ids are NOT owner-redacted at the bootstrap-view level today — verified against
+  // `engine.view.PlayerView.of`'s `withoutHiddenBattleCards`, which only touches `skirmishes`,
+  // not this field. Render what the wire actually sends rather than adding a viewer-vs-owner
+  // gate the server itself doesn't apply.
+  if (frame.pendingAdaptiveDraw) {
+    const d = frame.pendingAdaptiveDraw
+    lines.push(
+      `adaptive strategy: skirmish ${d.skirmishIndex} (${d.side}) awaiting a choice between ` +
+        `${labelCard(d.candidateA, catalog)} and ${labelCard(d.candidateB, catalog)}`,
+    )
   }
 
   const rows: string[][] = [['#', 'attacker', 'defender', 'support', 'cards A', 'cards D', 'splash']]
@@ -48,7 +90,7 @@ export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] 
   })
   lines.push(...alignColumns(rows))
 
-  if (frame.step === 'PLACE_COMBAT_CARDS') {
+  if (frame.step === 'PLACE_COMBAT_CARDS' && stillHasAHiddenSide(view.player, frame.attacker, frame.defender, frame.mustPlayCardsFirstFaceUp)) {
     lines.push('(note: the opposing side\'s card placements are hidden — "—" may mean not-yet-placed or simply hidden)')
   }
 

@@ -125,15 +125,22 @@ export { buildPlayer } from './format/player.js'
 export { buildPlanetDetail } from './format/planet.js'
 export { buildBattle } from './format/battle.js'
 export { buildSetup } from './format/setup.js'
+// New in iteration 5 (doc 04 §4.4/§4.5) — the `research`/`eventcards` screens. The
+// `ui-browser` panel's `ScreenKey` (doc 05, a later stream) dispatches to these two directly.
+export { buildResearch } from './format/research.js'
+export { buildEventCards } from './format/eventcards.js'
 
 // -- Formatters (status line, events, rejections) ---------------------------------------------
-export { formatStatusLine } from './format/status.js'
+export { formatStatusLine, subFrameLabel } from './format/status.js'
 export type { StatusExtra } from './format/status.js'
 export { EVENT_FORMATTERS, missingEventFormatters, formatEvent } from './format/event.js'
 // FmtCtx is DECLARED in format/event.ts (rejection.ts only re-exports it) — export it from the
 // one declaring module to avoid a duplicate-symbol conflict.
 export type { FmtCtx } from './format/event.js'
 export { REJECTION_MESSAGES, rejectionMessageKeyDiff, formatRejection } from './format/rejection.js'
+// The one place a typed `EventCardEffect` becomes a sentence (doc 04 §5) — shared by the
+// `eventcards` screen above and doc 03's resolution editor (a sibling stream).
+export { describeEffect } from './format/eventCardEffect.js'
 
 // -- Id/label + view-index + table helpers ----------------------------------------------------
 export {
@@ -147,6 +154,7 @@ export {
   labelCard,
   labelEventCard,
   labelCost,
+  describeBattleWideBonus,
 } from './format/idLabels.js'
 export { indexView } from './format/viewIndex.js'
 export type { ViewIndex } from './format/viewIndex.js'
