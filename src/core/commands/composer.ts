@@ -99,11 +99,25 @@ export function suggestionsFor(field: FieldSpec, ctx: ComposerCtx): Suggestion[]
       return hand.map((id) => ({ value: id, label: labelCard(id, catalog) }))
     }
 
+    // Only the seat's own `Revealed` cards. A `DrawnUnread` card is hidden from everyone
+    // including its owner and must never be named; another player's `Revealed` cards are not in
+    // this view at all. Both facts come from the wire's own `location` tag, never from comparing
+    // the viewer to the owner.
     case 'eventCardId': {
       if (!view || !seat) return []
       return view.state.eventCards
         .filter((e) => e.value.location['@kind'] === 'Revealed' && e.value.location.player === seat)
         .map((e) => ({ value: e.key, label: labelEventCard(e.key, catalog) }))
+    }
+
+    // `PlayEventCard.cards`: the same own-Revealed set, offered as one-card lists (the common
+    // case). A two-card Versatile Strategy play is typed in by hand — `parseScalar` takes
+    // `12, 37`.
+    case 'eventCardIdList': {
+      if (!view || !seat) return []
+      return view.state.eventCards
+        .filter((e) => e.value.location['@kind'] === 'Revealed' && e.value.location.player === seat)
+        .map((e) => ({ value: [e.key], label: labelEventCard(e.key, catalog) }))
     }
 
     case 'resourceCardId': {
@@ -139,6 +153,9 @@ export function parseScalar(kind: FieldSpec['kind'], raw: string): unknown {
     case 'bool':
       return raw === 'true' || raw === '1' || raw === 'yes'
     case 'intList':
+    case 'eventCardIdList':
+      // `PlayEventCard.cards` is a set of ints on the wire — `12, 37` composes a Versatile
+      // Strategy two-card play by hand.
       return raw
         .split(',')
         .map((s) => Number(s.trim()))

@@ -18,7 +18,13 @@ import type { Cancelable } from './prompts.js'
 import { dim, green, red } from './ansi.js'
 import { fmtCtx, labelCtx } from './context.js'
 import type { ReplContext } from './context.js'
-import { runAreaListEditor, runCardSetEditor, runPaymentEditor, runUnitListEditor } from './editors.js'
+import {
+  runAreaListEditor,
+  runCardSetEditor,
+  runPaymentEditor,
+  runResolutionEditor,
+  runUnitListEditor,
+} from './editors.js'
 import { logSent } from './logger.js'
 
 type SendOutcome = 'sent' | 'back'
@@ -124,6 +130,8 @@ async function runEditor(ctx: ReplContext, cmd: Command, editable: readonly stri
       return runUnitListEditor(ctx, cmd as Parameters<typeof runUnitListEditor>[1])
     case 'areaList':
       return runAreaListEditor(ctx, cmd as Parameters<typeof runAreaListEditor>[1])
+    case 'eventCardResolution':
+      return runResolutionEditor(ctx, cmd as Parameters<typeof runResolutionEditor>[1])
     default:
       return CANCEL
   }
@@ -184,9 +192,29 @@ async function promptFieldValue(
     case 'cardIdSet':
     case 'unitIdList':
       return []
+    // `PlayEventCard.resolutions`: a map of `@kind`-tagged 13-variant unions. Prompting it
+    // sub-field-wise would be a strictly worse experience than the editor the confirmation
+    // screen already offers for the `eventCardResolution` aspect — so it starts empty
+    // (`[]`, never a missing field: the strict decoder rejects that) and the editor fills it.
+    case 'eventCardResolutionMap':
+      return []
     case 'intList': {
       const raw = await input(field.prompt, '')
       return raw === CANCEL ? CANCEL : parseScalar('intList', raw)
+    }
+    case 'eventCardIdList': {
+      const suggestions = suggestionsFor(field, composerCtx)
+      if (suggestions.length > 0) {
+        type CardsPick = { pick: unknown } | { manual: true }
+        const sel = await select<CardsPick>(field.prompt, [
+          ...suggestions.map((s) => ({ name: s.label, value: { pick: s.value } as CardsPick })),
+          { name: '[enter manually — comma-separated ids]', value: { manual: true } as CardsPick },
+        ])
+        if (sel === CANCEL) return CANCEL
+        if ('pick' in sel) return sel.pick
+      }
+      const raw = await input(`${field.prompt} (comma-separated ids)`, '')
+      return raw === CANCEL ? CANCEL : parseScalar('eventCardIdList', raw)
     }
     default:
       break

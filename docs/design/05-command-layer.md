@@ -59,6 +59,31 @@ turned Stream 1's Research/special-order placeholders into the real specs: a new
   ordinary/special candidates `legal-commands` offers for a type+planet; grouping's usual
   single-value elision means it never surfaces an extra menu level when only one is on offer.
 
+**Iteration 5 Stream 3** (`docs/agents/tasks/iteration5/03-event-card-effects.md`) turned the 13
+M11 Event-card placeholders into real specs and reshaped `PlayEventCard`. The 13 are ordinary —
+small parameter spaces, existing machinery, no new mechanism — with three notes:
+
+- **A phase correction.** Stream 1 filed `UseIndustrialStrategy`/`UseProgressiveStrategy`/
+  `UseSpecializedStrategy`/`DeclineStrategyChoice` under `combat`. The engine's
+  `legalUse*Strategy`/`legalDeclineStrategyChoice` all gate on
+  `Frame.RegroupingFrame.pendingStrategyChoices` — the Regrouping-phase-open cascade — so they are
+  `regrouping`. Adaptive Strategy's two commands really are combat (they gate on a `BattleFrame`).
+  Code over docs, as everywhere else in this iteration.
+- **`groupBy` is empty wherever the engine can only ever offer one candidate.**
+  `EventCardTurnQuery.activeStrategyCard`/`heldInPlayAreaCardWithEffect` yield at most one card, so
+  `card` is never a real drill level on the Strategy or Double Time commands;
+  `ChooseAdaptiveStrategyCard` drills only by `chosen` (both candidates come from one
+  `pendingAdaptiveDraw`). The two bonus-order grants (`UsePreemptiveAction`/`UseUnexpectedAction`)
+  enumerate the same `(type, special, planet)` space `PlaceOrder` does and drill the same way.
+- **`UseSpecializedStrategy` reuses the `cardSet` aspect but not its choice builder.**
+  `cardSetChoices` reads `player.hand`, which is right for `DiscardCombatCards` and wrong here:
+  Specialized Strategy recovers from the player's own **discard pile or combat-card draw pile**. A
+  sibling builder, `recoverableCardChoices`, rather than one builder parameterised into ambiguity;
+  the editor picks between them on `@type`. Rows are labeled with their source (`· discard` /
+  `· draw pile`) so a player recovering from the draw pile can see he is looking at his own hidden
+  information — and the builder branches on `combatCardDrawPile` being *empty* (which is how the
+  wire redacts it for other seats), never on comparing the viewer to the owner.
+
 `labelCommand` picked up matching real labels (a quoted, cost-annotated `purchase technology
 "Siege Tech" (paying 2 mineral 1 gas)`, the two capability phrases spelled out, `special` named on
 `PlaceOrder`, and a ` (−1 resource, special order discount)` suffix distinguishing the
@@ -104,6 +129,42 @@ two different planets' "area 1" looked identical and picking wrong was irreversi
 first (the user thinks "which planet, then where on it"); the single-value elision above means a
 retreat with no cross-route option still shows only areas, exactly as before.
 
+**A type with exactly one candidate is hoisted to a top-level leaf** rather than wrapped in a
+one-child group — `decline event cards (1)` → enter → `decline event cards` was two keystrokes for
+no information. This matters most for `DeclineEventCards`, which must stay *visible* beside the
+collapsed `PlayEventCard` leaves: it is refused (`EndDrawsNearCardMustBePlayedFirst`) exactly when
+a user needs to see why it is missing.
+
+### `PlayEventCard` — the cross product (iteration 5 Stream 3)
+
+`LegalCommandGenerator.legalPlayEventCards` offers every held revealed card × **every candidate
+`EventCardResolution` for it** (× every legal 2-card pair once Versatile Strategy raises
+`eventCardExecutionLimit`). `relocateUnitsChoices` alone enumerates every unit subset of a source
+area × every friendly-or-empty area in the galaxy; `gainUnitsChoices` every printed OR-branch ×
+every friendly-or-empty area. The measured expectation is **thousands of entries sharing one
+`@type`** in a single mid-game response. Three extensions to the machinery above, no fork of it:
+
+1. **A list-valued group key.** `PlayEventCard.groupBy = ['cards']`, and `cards` is a *set* on the
+   wire. `grouping.ts` therefore keys a level by `FieldSpec.kind`, not always by `idKey`: for
+   `eventCardIdList` the key is `[...cards].sort().join('+')` (`"12"`, `"12+37"`), so `[37, 12]`
+   and `[12, 37]` are one drill choice rather than two. `labelFieldValue` renders the same value
+   as `#12 Stalling Tactic + #37 Rich Vein`. The user picks **which card(s) to execute** first —
+   the decision he actually thinks in — and only then meets an editor for *where/which*.
+2. **Collapse on a nested sealed union.** `eventCardResolution` joins `areaList`/`unitList`/
+   `cardSet` in the collapsible set. Same mechanics, different key shape: everything below the
+   `cards` level becomes ONE representative leaf with `collapsedCount`, and the editor is the
+   selection step. A card whose design needs no resolution contributes exactly one command, so it
+   stays a **plain** leaf with no editor at all — the common case. The collapsed label stays
+   honest about what it stands for: `execute #21 Reinforcements — 84 legal placements (opens
+   editor)`, with the noun taken from the representative resolution's own `@kind`.
+3. **Laziness, as a mitigation rather than an optimisation.** `bucket()` now makes a single
+   counting pass — distinct keys, counts, and one representative value each — and returns the
+   per-bucket candidate array behind a memoised thunk. Nothing in the grouping pass ever reads a
+   candidate's `resolutions`; the nested union is inspected exactly once, on the one representative
+   of the one branch the user opened, to name the space. Unit tests assert both numbers (one
+   `cards` read per command, zero `resolutions` reads over a 3000-entry corpus) because a
+   regression here is invisible in the output and fatal in the terminal.
+
 ## Strict serialization (`core/commands/serialize.ts`)
 
 The server's inbound decoder rejects a missing field, an *extra* field, or an unknown `@type`
@@ -136,9 +197,73 @@ area assignments). The console lets the user deviate, keeping legality server-si
   from the core barrel purely for a consumer (the `ui-browser` console's `PaymentEditor`) to surface
   cost/availability alongside the tally — no new editor state, no legality change.
 - **`setEditors.ts`** — checkbox choice builders for `DiscardCombatCards` (own hand, catalog
-  names, preselection from the chosen legal command) and `Retreat` units, and the
-  starting-forces row model (index-aligned to the faction's fixed catalog roster) with
-  immutable `with*` updaters producing the edited command.
+  names, preselection from the chosen legal command), `UseSpecializedStrategy`
+  (`recoverableCardChoices`: own discard pile ++ own combat-card draw pile, each row labeled with
+  its source), and `Retreat` units, plus the starting-forces row model (index-aligned to the
+  faction's fixed catalog roster) with immutable `with*` updaters producing the edited command
+  (`withResolution` keys `PlayEventCard.resolutions` by card, in `cards` order, and keeps the field
+  present as `[]` when cleared — the strict decoder rejects a missing one).
+- **`resolutionEditor.ts`** — the Event-card resolution model. See below.
+
+### `resolutionEditor.ts` — `PlayEventCard.resolutions` (iteration 5 Stream 3)
+
+A pure core module, sibling of `paymentEditor.ts`, driven by two inputs: the catalog's typed
+effect (`EventCardDef.effects` — *which* editor shape the card needs and its printed bounds:
+`maxAreas`, `maxUnits`, `transportRouteCount`, `maxTransportsToRelocate`, the OR-branch list) and
+the **offered candidates** (which supply the legal option sets without any client-side rulebook —
+the distinct `(planet, areaIndex)` pairs a gift may land in, the routes that exist, the areas that
+are depletable, the technologies purchasable and their canonical payments).
+
+`resolutionModelsFor(card, def, candidates, ctx) → ResolutionModel[]` and
+`toResolution(model, selection) → EventCardResolution`, with `selectionFrom`/`seedSelection` as the
+inverse that seeds the editor from an offered candidate. Twelve model kinds cover the thirteen wire
+variants — `endDrawsNear` covers both `GainConquestPointChoice` and `ExecuteAnotherEventCardChoice`
+(one card, two branches, one form). Rules, all test-pinned:
+
+- **Pure.** No prompting, no React, no I/O. The two frontends drive it.
+- **No legality decisions.** It presents what the candidates and the catalog say; it never computes
+  whether an area is friendly or whether a payment covers a cost. `IllegalEventCardResolution` is
+  the authority.
+- **Candidate-seeded, deviation allowed** — exactly `payment`'s contract. Every option list in the
+  TUI carries an `[enter manually…]` escape hatch, so a deliberately-illegal resolution is still
+  composable and its rejection renderable.
+- **Never silently truncate.** Option lists are capped at `RESOLUTION_LIST_CAP` (200) and a capped
+  list *always* carries `capNoticeLine`'s `showing 200 of 3,412 offered placements — any legal
+  value may be entered directly`. There is deliberately **no** client-side filter guessing which
+  resolutions are "sensible" — that would be a rulebook.
+- **The two purchase variants reuse the payment editor.** `editPaymentWire` was split out of
+  `runPaymentEditor` so a payment nested inside an `EventCardResolution` reaches the identical
+  editor without fabricating a synthetic command around it; a `free: true` grant renders
+  `free — payment must be empty` instead of a zero-cost tally (a zero tally reads as "you *may*
+  pay nothing").
+- **No new TUI prompt primitive.** `relocateTransports` (a transport → route map) and `swapZAxis`
+  (two ordered endpoint picks) are composed from repeated `select`s in `tui/editors.ts`, the way
+  `startingForcesRows` drives a per-row `select`. `prompts.ts` is unchanged.
+
+**Redaction** is the highest-risk surface here, and it is handled in one place —
+`labelEventCardForViewer` in `commands/labels.ts` — branching on the presence and shape of the wire
+field, never on comparing the viewer to the owner:
+
+- a `DrawnUnread` card is hidden from **everyone including its owner** until Step 8 and is rendered
+  `an unread event card (#N)`, never by printed name;
+- an id the view does not carry at all (another player's `Revealed` cards are stripped out — only
+  `drawnEventCardCounts` survives) is likewise never named;
+- an `InPlayArea` card **is public**, which is exactly why Saboteur/Informant's
+  `ChooseOpponentsEventCardChoice` may list opponents' cards by name. That is correct and
+  intended, and is stated in a comment on `resolutionEditor.ts`'s `opponentsCards` so a later
+  reader does not "fix" it.
+
+**Known limitation — The End Draws Near does not recurse.** `ExecuteAnotherEventCardChoice` names
+*another* of your currently-revealed cards, and that card may itself need a resolution (the engine
+recurses through `EventCardDecider.resolveCard`). The console's editor deliberately does **not**:
+the `endDrawsNear` model offers the `GainConquestPointChoice` branch plus the
+`ExecuteAnotherEventCardChoice` branch **limited to cards that need no resolution of their own**
+(`needsResolution`, read off the catalog). Cards that would need a nested editor are listed by
+name under `needingResolution` with an explicit note — they remain playable by picking one of the
+prepared candidates the engine already enumerated correctly from the menu. A recursive editor is a
+genuine second feature and was scoped out of iteration 5 rather than ridden along un-designed.
+(This also removes an infinite-regress hazard: two revealed The-End-Draws-Near cards would
+otherwise each ask about the other forever.)
 
 ## Manual composer (`core/commands/composer.ts`)
 
@@ -174,3 +299,18 @@ impersonation guard).
   `context.ts`'s `labelCtx()` grew a third parameter, `view?: PlayerView`, so TUI call sites that
   have a view on hand can populate `battlePlanet` via `findFrame(view, 'BattleFrame')?.planet`
   without every caller re-deriving it by hand.
+- **Iteration 5 Stream 3** added a fourth `LabelCtx` field, `view?: PlayerView`, read by exactly
+  one thing: `labelEventCardForViewer`, which classifies an `EventCardId` by its wire location so a
+  `DrawnUnread` card is never rendered by name. Without it, event-card ids inside a resolution
+  render as a bare `event card #N` — the safe direction, never the leaky one.
+- Doc 03 §6 specifies `resolutionModelFor(...): ResolutionModel` (singular). The shipped export is
+  **`resolutionModelsFor(...): ResolutionModel[]`**: two designs print an OR between two
+  *differently-shaped* branches — Invasion Preparation (`GainUnitsOrTransports`) and Emergency
+  Rerouting (`RelocatesOrGrantsTransports`) — and returning one model per branch keeps every model
+  mapping to exactly one wire variant, which is what doc 03's own 12-kinds-for-13-variants table
+  intends. Every other card returns a single-element list; the frontend picks the branch first.
+- Doc 03 §3 suggests describing `resolutionMap` in `composer.ts`'s `subFieldsOf`. It is not:
+  prompting a 13-variant `@kind`-tagged union sub-field-wise would be strictly worse than the
+  editor the confirmation screen already offers for the `eventCardResolution` aspect. Instead
+  `compose PlayEventCard` prompts `cards` (own revealed cards, or comma-separated ids), starts
+  `resolutions` at `[]` — present, never missing — and hands the rest to the editor.
