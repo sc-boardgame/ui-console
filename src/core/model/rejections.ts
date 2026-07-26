@@ -116,6 +116,30 @@ export const REJECTION_KINDS = [
   'RecallNotOwned',
   'NoFriendlyArbiterInArea',
   'NoSplashCasualtyPending',
+  // Research (M10.2/M10.4)
+  'NoResearchInProgress',
+  'WrongResearchStep',
+  'TechnologyNotInDeck',
+  'NoFriendlyBase',
+  'NoTechnologyPurchasedThisOrder',
+  'NotASpecialOrder',
+  'SpecialDiscountAlreadyUsed',
+  'InsufficientResearchModules',
+  'ModuleSpaceExhausted',
+  'WrongRaceUpgrade',
+  'BlockedByLimitedOrbitalDefense',
+  // Event-card effects (M11.1–M11.6)
+  'EventCardNotInPlayArea',
+  'NotAStartOfBattleEventCardAbility',
+  'NoAdaptiveStrategyChoicePending',
+  'NoStrategyChoiceOwed',
+  'WrongStrategyChoiceCommand',
+  'IllegalCombatCardRecoverySelection',
+  'NoPlanningPhaseChoiceOwed',
+  'PreemptiveActionChoicePending',
+  'WrongEventCardEffectCommand',
+  'IllegalEventCardSelection',
+  'IllegalEventCardResolution',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

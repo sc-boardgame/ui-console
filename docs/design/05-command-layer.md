@@ -6,13 +6,13 @@ decoder accepts.
 
 ## `COMMAND_SPECS` (`core/commands/catalogOfCommands.ts`)
 
-One record per `@type` — all 48 commands (the base game plus M9's combat abilities/keywords) —
-carrying: `phase` (which game context it
+One record per `@type` — all 65 commands (the base game, M9's combat abilities/keywords, and
+iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up) — carrying: `phase` (which game context it
 belongs to), `summary` (menu label), `fields` (ordered `FieldSpec`s: name + kind +
 optionality + prompt metadata), `groupBy` (the drill-down key order), `editable` (which
 client-filled aspects it has: `payment`, `cardSet`, `unitList`, `areaList`). This table is the
 single source read by grouping, labels, the serializer, and the composer; a test pins it to
-exactly the 48-command roster, and the cross-repo drift alarm (ch. 8) pins the roster *and
+exactly the 65-command roster, and the cross-repo drift alarm (ch. 8) pins the roster *and
 field lists* to the engine's actual sealed hierarchy. The M9 additions (`UseStartOfBattleAbility`
 — the one carrying an editable `payment` — plus `UseConsume`, `PassStartOfBattleAbilities`,
 `WithdrawCloakedUnit`, `DeclineCloakWithdrawal`, `ChooseEndOfDestroyUnitsCasualty`, `UseRecall`,
@@ -23,6 +23,21 @@ M10.1 added no new command but grew an existing one: `BuildUnit` gained a traili
 The engine's `legalCommands` pre-fills a canonical `destroys` set (empty for an ordinary unit), so
 the console carries it verbatim: it's a serialized field but deliberately *not* `editable` and not
 a `groupBy` key.
+
+**Iteration 5 (the wire-mirror catch-up, `docs/agents/tasks/iteration5/01-wire-contract-catchup.md`)**
+added the 17 new `@type`s from engine M10.2–M10.5 (Research order sub-steps, `PurchaseTechnology`,
+`ChooseSpecialResearchCapability`) and M11.1–M11.6 (battle-modifier and Strategy-family Event
+cards, Planning-phase/pre-execution Event cards), and changed the field lists of 7 existing ones —
+`PlaceOrder`/`BuildWorkers`/`BuildTransport`/`BuildUnit`/`BuildBase`/`PurchaseBuildingOrModule`
+each gained a trailing `special`/`useSpecialDiscount` boolean (M10.4, carried verbatim from the
+`legal-commands` offer, never client-decided), and `PlayEventCard` was reshaped from a single
+`card: EventCardId` to `cards: EventCardId[]` + `resolutions: MapEntry<EventCardId,
+EventCardResolution>[]` (M11.2–M11.6, breaking — every `cmd.card` reference on that command broke
+at compile time, deliberately). This stream declared the roster, the field shapes, and
+placeholder specs/formatters/messages only — no new `editable` aspect, no grouping refinement, no
+combinatorial-collapse design for `PlayEventCard`'s cross product of held cards × resolutions
+(that is a follow-on stream's job; see `08-drift-alarm.md`'s closing paragraph for the exact
+before/after roster counts).
 
 ## Grouping (`core/commands/grouping.ts`)
 

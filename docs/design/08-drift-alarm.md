@@ -32,7 +32,8 @@ instead of silently drifting.
   cheap enough to never need per-variant maintenance. A non-record variant throws — it would
   need a manifest-shape rethink, not silent tolerance.
 - **`docs/data/wire-manifest.json`** — the committed copy
-  (`manifestVersion: 1`; currently 48 commands, 83 redacted events, 96 rejections).
+  (`manifestVersion: 1`; currently 65 commands, 115 redacted events, 118 rejections, as of the
+  iteration-5 M11.6 close-out).
 - **`engine.WireManifestTest`** — fails the build when the committed file no longer matches
   the hierarchies, always writing the fresh copy to
   `build/reports/wire-manifest/wire-manifest.json` (regeneration = copy it over the committed
@@ -73,3 +74,38 @@ reconciled against the engine's serialized view by hand — restored green at 48
 (building level progression + tech-required units) then ran the same loop again for a smaller
 delta: `BuildUnit` gained a trailing `destroys` field (a field-list change the alarm's in-order
 check catches) plus 2 new rejections, restoring green at 48/83/96.
+
+**Iteration 5's catch-up** (`docs/agents/tasks/iteration5/01-wire-contract-catchup.md`, engine
+M10.2–M10.5 + M11.1–M11.6 — Research orders/technologies/special orders, then the full Event-card
+effects milestone) was the largest run of this loop to date: the alarm went red naming **17**
+missing commands, **7** stale field lists, **32** missing events, and **22** missing rejections.
+Catching up `commands.ts`/`events.ts`/`rejections.ts` (plus placeholder `COMMAND_SPECS` entries,
+event formatters, and rejection messages — honest one-line sentences, not `TODO`s, left for
+docs 02/03/04 to replace) restored green at **65/115/118**.
+
+As before, un-alarmed state-shape drift had to be reconciled by hand against the engine's Java
+sources and `rulesEngine/docs/api-reference.md` §8.2/§8.5/§9 (the manifest covers `Command`/
+`RedactedEvent`/`Rejection` only — never `Frame`, enums, or the catalog):
+
+- a whole new frame, `Frame.ResearchFrame` (`order`, `planet`, `step`, `purchasedCombatDeckCards`);
+- three new fields on `PlanningFrame` (`pendingPreemptiveActionChoices`,
+  `pendingUnexpectedActionChoices`) and `RegroupingFrame`, which also lost its index-signature
+  escape hatch (`{ step?: RegroupingStep; [field: string]: unknown }`) for a real shape (`step`,
+  `owesDiscard`, `pendingStrategyChoices`);
+- `BuildFrame.specialDiscountUsed`;
+- three new `BattleFrame` fields (`battleWideBonus`, `mustPlayCardsFirstFaceUp`,
+  `pendingAdaptiveDraw`) plus the new `AdaptiveStrategyDraw` type it references;
+- four new/fixed enums: `ResearchStep` (three values — the engine's own api-reference §8.5 lists
+  only two, but `engine/state/ResearchStep.java` and its §3.6 both have a third,
+  `SPECIAL_CAPABILITY`; the code won), `SpecialResearchCapability`, `TechnologyDestination`, and a
+  fixed `VictoryKind` (missing `SPECIAL` before this run);
+- five catalog shapes (`CatalogJson` schemaVersion 16 → 31: new `moduleSpaceLimit` and
+  `specialVictoryObjectives` components; `EventCardDefJson`/`ModuleDefJson`/`CardDefJson` gained
+  `abilities`/`strategy`/`effects`; `TechnologyOutcomeJson` gained `unlock`), plus new
+  `catalogIndex.ts` accessors (`moduleSpaceLimit`, `eventCardDef`, `buildingDef`,
+  `technologyOutcome`, `techNamesInDeck`) docs 02–04 read.
+
+This run also reaffirmed the loop's core promise: the alarm named every drifted variant and field
+list exactly, in both directions, so nothing was caught by surprise later — the only surprises
+were the un-alarmed frame/enum/catalog items above, all of which the manifest explicitly
+disclaims covering.

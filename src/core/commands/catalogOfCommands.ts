@@ -1,9 +1,16 @@
 // The per-`@type` command metadata table — the single source the grouping, labels, composer,
-// and serializer all read. One entry per the 48-command roster in
-// docs/agents/tasks/implementation.md §7.1 (mirrors rulesEngine/docs/api-reference.md §3 /
-// server/docs/api-reference.md §4's discriminator list). Fields are ordered EXACTLY as declared
-// in src/core/model/commands.ts (omitting the leading `player`, always injected from the active
-// seat) — serialize.ts relies on this order to build strict wire objects.
+// and serializer all read. One entry per command roster (mirrors
+// rulesEngine/docs/api-reference.md §3 / server/docs/api-reference.md §4's discriminator list,
+// pinned exactly by the cross-repo drift alarm, `model/wireManifest.test.ts`). Fields are
+// ordered EXACTLY as declared in src/core/model/commands.ts (omitting the leading `player`,
+// always injected from the active seat) — serialize.ts relies on this order to build strict
+// wire objects.
+//
+// Iteration 5 (M10.2–M10.5/M11.1–M11.6) added the 17 new `@type`s below with placeholder specs —
+// summary/groupBy only, deliberately no new `editable` aspect wiring (the combinatorial-collapse
+// design for `PlayEventCard`'s resolutions and the Research/Strategy-card editors are docs 02/03's
+// job, not this stream's) — so the roster/field-list alarm and the chained exhaustiveness tests
+// go green without widening this stream past "declare the shape".
 
 import type { CommandType } from '../model/commands.js'
 
@@ -21,12 +28,15 @@ export interface FieldSpec {
     | 'routeId'
     | 'cardId'
     | 'eventCardId'
+    | 'eventCardIdList'
+    | 'eventCardResolutionMap'
     | 'resourceCardId'
     | 'routeEndpoint'
     | 'attachment'
     | 'upgrade'
     | 'payment'
     | 'enum'
+    | 'string'
     | 'int'
     | 'intList'
     | 'unitIdList'
@@ -40,7 +50,16 @@ export interface FieldSpec {
 
 export interface CommandSpec {
   type: string
-  phase: 'setup' | 'planning' | 'execution' | 'build' | 'mobilize' | 'combat' | 'regrouping' | 'destroy'
+  phase:
+    | 'setup'
+    | 'planning'
+    | 'execution'
+    | 'build'
+    | 'research'
+    | 'mobilize'
+    | 'combat'
+    | 'regrouping'
+    | 'destroy'
   summary: string
   fields: FieldSpec[]
   editable?: EditableAspect[]
@@ -50,6 +69,7 @@ export interface CommandSpec {
 const FACTIONS = ['OVERMIND', 'KERRIGAN', 'RAYNOR', 'MENGSK', 'TASSADAR', 'ALDARIS']
 const ORDER_TYPES = ['BUILD', 'MOBILIZE', 'RESEARCH']
 const COMBAT_CARD_SLOTS = ['STANDARD', 'REINFORCEMENT']
+const SPECIAL_RESEARCH_CAPABILITIES = ['DRAW_EVENT_CARD', 'TECH_CARD_TO_HAND']
 
 function field(f: FieldSpec): FieldSpec {
   return f
@@ -133,6 +153,9 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [
       field({ name: 'type', kind: 'enum', enumValues: ORDER_TYPES, prompt: 'Which order type?' }),
       field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+      // M10.4 (`SPO-BG-*`): not editable/groupBy here — carried verbatim from whichever
+      // legal-commands candidate (ordinary or special) the player picked.
+      field({ name: 'special', kind: 'bool', prompt: 'Is this a special order?' }),
     ],
     groupBy: ['type', 'planet'],
   },
@@ -178,6 +201,8 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'count', kind: 'int', prompt: 'How many workers?' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+      // M10.4: carried verbatim from the legal-commands candidate, not editable/groupBy.
+      field({ name: 'useSpecialDiscount', kind: 'bool', prompt: 'Use the special order discount?' }),
     ],
     editable: ['payment'],
     groupBy: ['order'],
@@ -190,6 +215,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'route', kind: 'routeId', prompt: 'Which route?', suggestFrom: 'view' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+      field({ name: 'useSpecialDiscount', kind: 'bool', prompt: 'Use the special order discount?' }),
     ],
     editable: ['payment'],
     groupBy: ['order', 'route'],
@@ -207,6 +233,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       // legalCommands pre-fills this (empty for an ordinary unit; a canonical destroy-set for a
       // tech-required one), so the console submits it verbatim — not user-editable, not a groupBy key.
       field({ name: 'destroys', kind: 'unitIdList', prompt: 'Units destroyed as the tech-required build cost?', suggestFrom: 'view' }),
+      field({ name: 'useSpecialDiscount', kind: 'bool', prompt: 'Use the special order discount?' }),
     ],
     editable: ['payment'],
     groupBy: ['unit', 'areaIndex'],
@@ -219,6 +246,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'areaIndex', kind: 'int', prompt: 'Which area index?' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+      field({ name: 'useSpecialDiscount', kind: 'bool', prompt: 'Use the special order discount?' }),
     ],
     editable: ['payment'],
     groupBy: ['areaIndex'],
@@ -231,9 +259,49 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'upgrade', kind: 'upgrade', prompt: 'Which building or module?', suggestFrom: 'catalog' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+      field({ name: 'useSpecialDiscount', kind: 'bool', prompt: 'Use the special order discount?' }),
     ],
     editable: ['payment'],
     groupBy: ['upgrade'],
+  },
+
+  // ── Research order sub-steps (M10.2 / special-order M10.4) ───────────────────
+  DrawResearchCombatCards: {
+    type: 'DrawResearchCombatCards',
+    phase: 'research',
+    summary: 'draw research combat cards',
+    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
+    groupBy: ['order'],
+  },
+  PassResearchStep: {
+    type: 'PassResearchStep',
+    phase: 'research',
+    summary: 'pass the current research step',
+    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
+    groupBy: ['order'],
+  },
+  PurchaseTechnology: {
+    type: 'PurchaseTechnology',
+    phase: 'research',
+    summary: 'purchase a technology',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      // Catalog-driven bare string, same convention as BuildUnit.unit (labels.ts's deviation
+      // note) — not a small closed enum, so no enumValues.
+      field({ name: 'techName', kind: 'string', prompt: 'Which technology (by name)?', suggestFrom: 'catalog' }),
+      field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+    ],
+    groupBy: ['techName'],
+  },
+  ChooseSpecialResearchCapability: {
+    type: 'ChooseSpecialResearchCapability',
+    phase: 'research',
+    summary: 'choose a special research capability',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'choice', kind: 'enum', enumValues: SPECIAL_RESEARCH_CAPABILITIES, prompt: 'Which capability?' }),
+    ],
+    groupBy: ['choice'],
   },
 
   // ── Mobilize ─────────────────────────────────────────────────────────────────
@@ -303,12 +371,19 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
   },
 
   // ── Regrouping steps 8-9 ─────────────────────────────────────────────────────
+  // M11.2–M11.6 (breaking reshape): was a single `card`; the engine's own combinatorial-collapse
+  // problem (a `PlayEventCard` candidate is a cross product of held cards × resolutions × legal
+  // 2-card pairs) is doc 03's design to solve — this placeholder spec declares the wire shape
+  // only, no `editable` aspect yet.
   PlayEventCard: {
     type: 'PlayEventCard',
     phase: 'regrouping',
-    summary: 'play an event card',
-    fields: [field({ name: 'card', kind: 'eventCardId', prompt: 'Which event card?', suggestFrom: 'view' })],
-    groupBy: ['card'],
+    summary: 'play event card(s)',
+    fields: [
+      field({ name: 'cards', kind: 'eventCardIdList', prompt: 'Which event card(s)?', suggestFrom: 'view' }),
+      field({ name: 'resolutions', kind: 'eventCardResolutionMap', prompt: 'Resolution for each card?' }),
+    ],
+    groupBy: [],
   },
   DeclineEventCards: {
     type: 'DeclineEventCards',
@@ -557,6 +632,138 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'target', kind: 'unitId', prompt: 'Which unit is destroyed?', suggestFrom: 'view' }),
     ],
     groupBy: ['target'],
+  },
+
+  // ── Battle-modifier Event cards (M11.1) ───────────────────────────────────────
+  UseEventCardStartOfBattleAbility: {
+    type: 'UseEventCardStartOfBattleAbility',
+    phase: 'combat',
+    summary: 'use an Event card start-of-battle ability',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['card'],
+  },
+  UseRetreatEventCard: {
+    type: 'UseRetreatEventCard',
+    phase: 'combat',
+    summary: 'use a retreat Event card',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+      field({ name: 'destAreaIndex', kind: 'int', prompt: 'Destination area index?' }),
+    ],
+    groupBy: ['card', 'destAreaIndex'],
+  },
+
+  // ── Strategy family + Adaptive Strategy (M11.2) ───────────────────────────────
+  UseAdaptiveStrategy: {
+    type: 'UseAdaptiveStrategy',
+    phase: 'combat',
+    summary: 'use Adaptive Strategy',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish index?' }),
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['skirmishIndex'],
+  },
+  ChooseAdaptiveStrategyCard: {
+    type: 'ChooseAdaptiveStrategyCard',
+    phase: 'combat',
+    summary: 'choose the Adaptive Strategy card',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish index?' }),
+      field({ name: 'chosen', kind: 'cardId', prompt: 'Which candidate is played?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['skirmishIndex', 'chosen'],
+  },
+  UseIndustrialStrategy: {
+    type: 'UseIndustrialStrategy',
+    phase: 'combat',
+    summary: 'use Industrial Strategy',
+    fields: [
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+      field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+    ],
+    editable: ['payment'],
+    groupBy: ['card'],
+  },
+  UseProgressiveStrategy: {
+    type: 'UseProgressiveStrategy',
+    phase: 'combat',
+    summary: 'use Progressive Strategy',
+    fields: [field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' })],
+    groupBy: ['card'],
+  },
+  UseSpecializedStrategy: {
+    type: 'UseSpecializedStrategy',
+    phase: 'combat',
+    summary: 'use Specialized Strategy',
+    fields: [
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+      field({ name: 'cards', kind: 'cardIdSet', prompt: 'Which combat card(s) to recover?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['card'],
+  },
+  DeclineStrategyChoice: {
+    type: 'DeclineStrategyChoice',
+    phase: 'combat',
+    summary: 'decline a strategy-card choice',
+    fields: [field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' })],
+    groupBy: ['card'],
+  },
+
+  // ── Planning-phase & pre-execution Event cards (M11.6) ───────────────────────
+  UsePreemptiveAction: {
+    type: 'UsePreemptiveAction',
+    phase: 'planning',
+    summary: 'use a Preemptive Action Event card',
+    fields: [
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+      field({ name: 'type', kind: 'enum', enumValues: ORDER_TYPES, prompt: 'Which order type?' }),
+      field({ name: 'special', kind: 'bool', prompt: 'Is it a special order?' }),
+      field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['card', 'planet'],
+  },
+  DeclinePreemptiveAction: {
+    type: 'DeclinePreemptiveAction',
+    phase: 'planning',
+    summary: 'decline a Preemptive Action',
+    fields: [],
+    groupBy: [],
+  },
+  UseUnexpectedAction: {
+    type: 'UseUnexpectedAction',
+    phase: 'planning',
+    summary: 'use an Unexpected Action Event card',
+    fields: [
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+      field({ name: 'type', kind: 'enum', enumValues: ORDER_TYPES, prompt: 'Which order type?' }),
+      field({ name: 'special', kind: 'bool', prompt: 'Is it a special order?' }),
+      field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['card', 'planet'],
+  },
+  DeclineUnexpectedAction: {
+    type: 'DeclineUnexpectedAction',
+    phase: 'planning',
+    summary: 'decline an Unexpected Action',
+    fields: [],
+    groupBy: [],
+  },
+  UseDoubleTime: {
+    type: 'UseDoubleTime',
+    phase: 'execution',
+    summary: 'use Double Time',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['card'],
   },
 }
 

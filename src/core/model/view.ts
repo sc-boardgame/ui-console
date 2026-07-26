@@ -26,6 +26,7 @@ import type {
   ModuleType,
   Phase,
   RegroupingStep,
+  ResearchStep,
   SetupStep,
 } from './enums.js'
 
@@ -63,6 +64,12 @@ export interface SetupFrame {
 export interface PlanningFrame {
   '@kind': 'PlanningFrame'
   pending: PlayerId[]
+  /** M11.6: seating-order roster of players holding an active Preemptive Action card at
+   *  Planning-Phase open. */
+  pendingPreemptiveActionChoices: PlayerId[]
+  /** M11.6: mirror-image roster, populated once `pending` empties (the round's last ordinary
+   *  order placement) — players holding an active Unexpected Action card. */
+  pendingUnexpectedActionChoices: PlayerId[]
 }
 
 export interface ExecutionFrame {
@@ -80,6 +87,24 @@ export interface BuildFrame {
   baseBuilt: boolean
   buildingPurchased: boolean
   modulePurchased: boolean
+  /** M10.4 (`SPO-BG-060`): whether this special order's one-resource discount was already
+   *  claimed — always `false` for an ordinary (non-special) order. */
+  specialDiscountUsed: boolean
+}
+
+/**
+ * A Research order's own sub-frame (M10.2, opened by a Research `Order` the same way a `BuildFrame`
+ * opens for a Build order) — `engine.state.Frame.ResearchFrame`. `step` starts at `COMBAT_CARDS`;
+ * `purchasedCombatDeckCards` (only populated for a special order) is the `CardId`s a technology
+ * purchase this order routed to the Combat deck, read by `ChooseSpecialResearchCapability`'s own
+ * `TECH_CARD_TO_HAND` option.
+ */
+export interface ResearchFrame {
+  '@kind': 'ResearchFrame'
+  order: OrderId
+  planet: PlanetId
+  step: ResearchStep
+  purchasedCombatDeckCards: CardId[]
 }
 
 /**
@@ -93,10 +118,18 @@ export interface MobilizeFrame {
   recallUsed: boolean
 }
 
+/**
+ * `engine.state.Frame.RegroupingFrame` — given a real shape in iteration 5 (was previously an
+ * index-signature escape hatch, `{ step?: RegroupingStep; [field: string]: unknown }`, that hid
+ * `owesDiscard`/`pendingStrategyChoices` behind `unknown` reads). `pendingStrategyChoices` (M11.2):
+ * seating-order roster of players holding an Industrial/Progressive/Specialized Strategy card,
+ * computed once at Regrouping-Phase-open.
+ */
 export interface RegroupingFrame {
   '@kind': 'RegroupingFrame'
-  step?: RegroupingStep
-  [field: string]: unknown
+  step: RegroupingStep
+  owesDiscard: PlayerId[]
+  pendingStrategyChoices: PlayerId[]
 }
 
 export interface CardPlacement {
@@ -156,12 +189,29 @@ export type TriggeredSplash =
   | { '@kind': 'ExtraCasualty'; side: BattleSide }
 
 /**
+ * `engine.state.AdaptiveStrategyDraw` (M11.2): the two Combat-card candidates
+ * `Command.UseAdaptiveStrategy` drew, awaiting `Command.ChooseAdaptiveStrategyCard` to name which
+ * is actually played in the skirmish at `skirmishIndex`.
+ */
+export interface AdaptiveStrategyDraw {
+  side: BattleSide
+  skirmishIndex: number
+  candidateA: CardId
+  candidateB: CardId
+}
+
+/**
  * `pending` (M9, consolidated): the one player decision this battle is genuinely paused on, if
  * any — see {@link PendingBattleDecision}. `battleWideDetector` (M9.5, `BTL-BG-030`): sides that
  * have triggered a whole-battle Detector grant (Observers/Scanner Sweep), persisting across
  * skirmishes unlike a Combat card's own skirmish-scoped grant. `triggeredSplash` (M9.7): every
  * splash-damage casualty obligation accumulated so far this battle, from trigger (Steps 4-7)
- * until Step 8 resolves it.
+ * until Step 8 resolves it. `battleWideBonus` (M11.1): per-side whole-battle bonuses granted by an
+ * Event card (Advanced Reconnaissance et al.) — the value is `Ability.GrantsBattleWideBonus`,
+ * catalog-internal and left `unknown` here (render defensively; no exported-JSON confirmation of a
+ * narrower shape). `mustPlayCardsFirstFaceUp` (M11.1): the side an Event card has constrained to
+ * reveal combat cards face-up first, if any. `pendingAdaptiveDraw` (M11.2): starts `null`; set only
+ * once a player uses Adaptive Strategy during Step 6, awaiting `ChooseAdaptiveStrategyCard`.
  */
 export interface BattleFrame {
   '@kind': 'BattleFrame'
@@ -176,6 +226,9 @@ export interface BattleFrame {
   pending: PendingBattleDecision | null
   battleWideDetector: BattleSide[]
   triggeredSplash: TriggeredSplash[]
+  battleWideBonus: MapEntry<BattleSide, unknown>[]
+  mustPlayCardsFirstFaceUp: BattleSide | null
+  pendingAdaptiveDraw: AdaptiveStrategyDraw | null
 }
 
 export interface GameOverFrame {
@@ -189,6 +242,7 @@ export type Frame =
   | PlanningFrame
   | ExecutionFrame
   | BuildFrame
+  | ResearchFrame
   | MobilizeFrame
   | RegroupingFrame
   | BattleFrame

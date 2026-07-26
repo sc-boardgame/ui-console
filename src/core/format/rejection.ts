@@ -200,6 +200,48 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoFriendlyArbiterInArea: (r, ctx) =>
     `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} has none of your own Arbiters`,
   NoSplashCasualtyPending: () => `no splash-damage casualty is currently pending`,
+
+  // Research (M10.2/M10.4)
+  NoResearchInProgress: () => `no research order is open for that order`,
+  WrongResearchStep: (r) => `that command belongs to a different research step (currently ${get<string>(r, 'actual') ?? '?'})`,
+  TechnologyNotInDeck: (r) => `your technology deck holds no card named ${get<string>(r, 'techName') ?? '?'}`,
+  NoFriendlyBase: (r, ctx) => `you have no friendly base on ${pname(ctx, get<string>(r, 'planet') ?? '?')}`,
+  NoTechnologyPurchasedThisOrder: () => `no technology has been purchased yet this order`,
+  NotASpecialOrder: () => `this command is only legal on a special order`,
+  SpecialDiscountAlreadyUsed: () => `this order's special discount has already been claimed`,
+  InsufficientResearchModules: (r) => `you don't own enough Research & Development modules (have ${get<number>(r, 'owned') ?? '?'})`,
+  ModuleSpaceExhausted: (r) => `you're at your module-space limit (${get<number>(r, 'limit') ?? '?'})`,
+  WrongRaceUpgrade: (r) => `${get<string>(r, 'attempted') ?? '?'} isn't a valid upgrade for your race (${get<string>(r, 'playerRace') ?? '?'})`,
+  BlockedByLimitedOrbitalDefense: (r, ctx) =>
+    `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} is blocked by Limited Orbital Defense`,
+
+  // Event-card effects (M11.1–M11.6)
+  EventCardNotInPlayArea: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't in your play area`
+  },
+  NotAStartOfBattleEventCardAbility: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't a start-of-battle Event-card ability`
+  },
+  NoAdaptiveStrategyChoicePending: () => `no Adaptive Strategy choice is pending`,
+  NoStrategyChoiceOwed: () => `you don't owe a strategy-card choice`,
+  WrongStrategyChoiceCommand: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't resolved by this command`
+  },
+  IllegalCombatCardRecoverySelection: () => `that combat-card recovery selection isn't legal`,
+  NoPlanningPhaseChoiceOwed: () => `you don't owe a planning-phase choice right now`,
+  PreemptiveActionChoicePending: () => `a Preemptive Action choice is still pending`,
+  WrongEventCardEffectCommand: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}'s effect isn't resolved by this command`
+  },
+  IllegalEventCardSelection: () => `that event-card selection isn't legal`,
+  IllegalEventCardResolution: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `that resolution isn't legal for ${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}`
+  },
 }
 
 /** Confirms `REJECTION_MESSAGES`'s keys exactly match `REJECTION_KINDS` — exhaustiveness test. */

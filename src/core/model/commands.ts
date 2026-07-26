@@ -1,8 +1,9 @@
-// The full inbound Command union — all 48 variants, field-for-field from
+// The full inbound Command union — all 65 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
 // payment maps as `{key, value}[]`, Optionals as value-or-null).
 
 import type {
+  AreaResourceCardId,
   BaseId,
   CardId,
   EventCardId,
@@ -16,7 +17,15 @@ import type {
   TransportId,
   UnitId,
 } from './ids.js'
-import type { CombatCardSlot, Faction, ModuleType, OrderType, Race, Side } from './enums.js'
+import type {
+  CombatCardSlot,
+  Faction,
+  ModuleType,
+  OrderType,
+  Race,
+  Side,
+  SpecialResearchCapability,
+} from './enums.js'
 
 export type PaymentWire = MapEntry<ResourceCardId, number>[]
 
@@ -29,6 +38,41 @@ export interface Attachment {
 export type Upgrade =
   | { '@kind': 'Building'; id: string }
   | { '@kind': 'Module'; id: { race: Race; type: ModuleType } }
+
+/**
+ * `engine.command.EventCardResolution`'s 13 wire variants (`@kind`-tagged, inbound nested union —
+ * carried inside `PlayEventCard.resolutions`). Verified against `engine/command/
+ * EventCardResolution.java`: `GainConquestPointChoice` and `ExecuteAnotherEventCardChoice` are The
+ * End Draws Near's two branches, two variants not one. `UndepleteAreaChoice.area` is an
+ * `Optional<AreaResourceCardId>` → value-or-null on the wire (present-but-null, never omitted, the
+ * codec's documented convention), never omitted when declined.
+ * `PurchaseBuildingOrModuleChoice.upgrade` reuses the existing {@link Upgrade} union verbatim.
+ */
+export type EventCardResolution =
+  | { '@kind': 'GainUnitsChoice'; optionIndex: number; planet: PlanetId; areaIndex: number }
+  | { '@kind': 'GainTransportsChoice'; routes: RouteId[] }
+  | { '@kind': 'DepleteAreasChoice'; areas: AreaResourceCardId[] }
+  | { '@kind': 'UndepleteAreaChoice'; area: AreaResourceCardId | null }
+  | { '@kind': 'RelocateTransportsChoice'; moves: MapEntry<TransportId, RouteId>[] }
+  | { '@kind': 'ChooseRouteChoice'; route: RouteId }
+  | {
+      '@kind': 'SwapZAxisRouteEndpointsChoice'
+      routeA: RouteId
+      routeAMajorEnd: boolean
+      routeB: RouteId
+      routeBMajorEnd: boolean
+    }
+  | { '@kind': 'RelocateUnitsChoice'; units: UnitId[]; planet: PlanetId; areaIndex: number }
+  | { '@kind': 'PurchaseBuildingOrModuleChoice'; upgrade: Upgrade; payment: PaymentWire }
+  | {
+      '@kind': 'PurchaseTechnologyChoice'
+      techName: string
+      payment: PaymentWire
+      addOneToHand: boolean
+    }
+  | { '@kind': 'ChooseOpponentsEventCardChoice'; card: EventCardId }
+  | { '@kind': 'GainConquestPointChoice' }
+  | { '@kind': 'ExecuteAnotherEventCardChoice'; card: EventCardId }
 
 interface Base<T extends string> {
   '@type': T
@@ -61,6 +105,10 @@ export interface PlaceStartingForces extends Base<'PlaceStartingForces'> {
 export interface PlaceOrder extends Base<'PlaceOrder'> {
   type: OrderType
   planet: PlanetId
+  // M10.4 (`SPO-BG-*`): whether this is a special order. Not optional on the wire — the codec
+  // rejects a missing field; default `false` when the console composes its own command, carry the
+  // offered value verbatim when relaying a `legal-commands` candidate.
+  special: boolean
 }
 
 // ── Execution reveal/resolve ─────────────────────────────────────────────────
@@ -78,15 +126,19 @@ export interface TakeEventCardOption extends Base<'TakeEventCardOption'> {
 export interface PassBuildStep extends Base<'PassBuildStep'> {
   order: OrderId
 }
+// `useSpecialDiscount` (M10.4, `SPO-BG-060`): not optional on the wire — default `false` when the
+// console composes its own command, carry the offered value verbatim from `legal-commands`.
 export interface BuildWorkers extends Base<'BuildWorkers'> {
   order: OrderId
   count: number
   payment: PaymentWire
+  useSpecialDiscount: boolean
 }
 export interface BuildTransport extends Base<'BuildTransport'> {
   order: OrderId
   route: RouteId
   payment: PaymentWire
+  useSpecialDiscount: boolean
 }
 export interface BuildUnit extends Base<'BuildUnit'> {
   order: OrderId
@@ -94,16 +146,36 @@ export interface BuildUnit extends Base<'BuildUnit'> {
   areaIndex: number
   payment: PaymentWire
   destroys: UnitId[]
+  useSpecialDiscount: boolean
 }
 export interface BuildBase extends Base<'BuildBase'> {
   order: OrderId
   areaIndex: number
   payment: PaymentWire
+  useSpecialDiscount: boolean
 }
 export interface PurchaseBuildingOrModule extends Base<'PurchaseBuildingOrModule'> {
   order: OrderId
   upgrade: Upgrade
   payment: PaymentWire
+  useSpecialDiscount: boolean
+}
+
+// ── Research order sub-steps (M10.2 / special-order M10.4) — §3.6 ────────────
+export interface DrawResearchCombatCards extends Base<'DrawResearchCombatCards'> {
+  order: OrderId
+}
+export interface PassResearchStep extends Base<'PassResearchStep'> {
+  order: OrderId
+}
+export interface PurchaseTechnology extends Base<'PurchaseTechnology'> {
+  order: OrderId
+  techName: string
+  payment: PaymentWire
+}
+export interface ChooseSpecialResearchCapability extends Base<'ChooseSpecialResearchCapability'> {
+  order: OrderId
+  choice: SpecialResearchCapability
 }
 
 // ── Mobilize ─────────────────────────────────────────────────────────────────
@@ -139,8 +211,14 @@ export interface DestroyTransport extends Base<'DestroyTransport'> {
 }
 
 // ── Regrouping steps 8–9 ─────────────────────────────────────────────────────
+// `PlayEventCard` (M11.2–M11.6 reshape, breaking): was a single `card: EventCardId`; is now a
+// batch of `cards` (Versatile Strategy can raise the per-turn execution limit above one) paired
+// with a `resolutions` map from each card to its {@link EventCardResolution} — a wire map, so it
+// follows the established `MapEntry<K, V>[]` convention, same as `payment`. Every existing
+// `cmd.card` reference breaks at compile time; that's deliberate.
 export interface PlayEventCard extends Base<'PlayEventCard'> {
-  card: EventCardId
+  cards: EventCardId[]
+  resolutions: MapEntry<EventCardId, EventCardResolution>[]
 }
 export type DeclineEventCards = Base<'DeclineEventCards'>
 export interface DiscardCombatCards extends Base<'DiscardCombatCards'> {
@@ -248,6 +326,64 @@ export interface ChooseSplashCasualty extends Base<'ChooseSplashCasualty'> {
   target: UnitId
 }
 
+// ── Battle-modifier Event cards (M11.1) — §3.7 ────────────────────────────────
+export interface UseEventCardStartOfBattleAbility
+  extends Base<'UseEventCardStartOfBattleAbility'> {
+  order: OrderId
+  card: EventCardId
+}
+export interface UseRetreatEventCard extends Base<'UseRetreatEventCard'> {
+  order: OrderId
+  card: EventCardId
+  destAreaIndex: number
+}
+
+// ── Strategy family + Adaptive Strategy (M11.2) — §3.7/§3.8 ─────────────────
+export interface UseAdaptiveStrategy extends Base<'UseAdaptiveStrategy'> {
+  order: OrderId
+  skirmishIndex: number
+  card: EventCardId
+}
+export interface ChooseAdaptiveStrategyCard extends Base<'ChooseAdaptiveStrategyCard'> {
+  order: OrderId
+  skirmishIndex: number
+  chosen: CardId
+}
+export interface UseIndustrialStrategy extends Base<'UseIndustrialStrategy'> {
+  card: EventCardId
+  payment: PaymentWire
+}
+export interface UseProgressiveStrategy extends Base<'UseProgressiveStrategy'> {
+  card: EventCardId
+}
+export interface UseSpecializedStrategy extends Base<'UseSpecializedStrategy'> {
+  card: EventCardId
+  cards: CardId[]
+}
+export interface DeclineStrategyChoice extends Base<'DeclineStrategyChoice'> {
+  card: EventCardId
+}
+
+// ── Planning-phase & pre-execution Event cards (M11.6) — §3.2/§3.3 ──────────
+export interface UsePreemptiveAction extends Base<'UsePreemptiveAction'> {
+  card: EventCardId
+  type: OrderType
+  special: boolean
+  planet: PlanetId
+}
+export type DeclinePreemptiveAction = Base<'DeclinePreemptiveAction'>
+export interface UseUnexpectedAction extends Base<'UseUnexpectedAction'> {
+  card: EventCardId
+  type: OrderType
+  special: boolean
+  planet: PlanetId
+}
+export type DeclineUnexpectedAction = Base<'DeclineUnexpectedAction'>
+export interface UseDoubleTime extends Base<'UseDoubleTime'> {
+  order: OrderId
+  card: EventCardId
+}
+
 export type Command =
   | ChooseFaction
   | PlacePlanet
@@ -265,6 +401,10 @@ export type Command =
   | BuildUnit
   | BuildBase
   | PurchaseBuildingOrModule
+  | DrawResearchCombatCards
+  | PassResearchStep
+  | PurchaseTechnology
+  | ChooseSpecialResearchCapability
   | MoveUnit
   | TransportUnit
   | LiftBase
@@ -297,5 +437,18 @@ export type Command =
   | ChooseEndOfDestroyUnitsCasualty
   | UseRecall
   | ChooseSplashCasualty
+  | UseEventCardStartOfBattleAbility
+  | UseRetreatEventCard
+  | UseAdaptiveStrategy
+  | ChooseAdaptiveStrategyCard
+  | UseIndustrialStrategy
+  | UseProgressiveStrategy
+  | UseSpecializedStrategy
+  | DeclineStrategyChoice
+  | UsePreemptiveAction
+  | DeclinePreemptiveAction
+  | UseUnexpectedAction
+  | DeclineUnexpectedAction
+  | UseDoubleTime
 
 export type CommandType = Command['@type']

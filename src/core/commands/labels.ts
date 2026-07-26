@@ -103,8 +103,13 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `destroy ${labelBase(cmd.base)}`
     case 'DestroyTransport':
       return `destroy ${labelTransport(cmd.transport)}`
-    case 'PlayEventCard':
-      return `play ${labelEventCard(cmd.card, ctx.catalog)}`
+    case 'PlayEventCard': {
+      // M11.2–M11.6 reshape: `cards`/`resolutions` replace the old single `card` field — see
+      // docs/design/05-command-layer.md and doc 03 for the real combinatorial-collapse editor;
+      // this is a placeholder label naming the cards only.
+      const names = cmd.cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')
+      return cmd.cards.length > 0 ? `play ${names}` : 'play event card(s)'
+    }
     case 'DeclineEventCards':
       return 'decline event cards'
     case 'DiscardCombatCards':
@@ -157,6 +162,48 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `recall ${labelUnit(cmd.unit, ctx.catalog)} to area ${cmd.destAreaIndex}`
     case 'ChooseSplashCasualty':
       return `choose ${labelUnit(cmd.target, ctx.catalog)} as the splash casualty`
+
+    // ── Research order sub-steps (M10.2/M10.4) — placeholder labels; doc 02's job to polish ──
+    case 'DrawResearchCombatCards':
+      return `draw research combat cards (${labelOrder(cmd.order)})`
+    case 'PassResearchStep':
+      return `pass the current research step (${labelOrder(cmd.order)})`
+    case 'PurchaseTechnology':
+      return `purchase technology ${cmd.techName}`
+    case 'ChooseSpecialResearchCapability':
+      return `choose special research capability ${cmd.choice}`
+
+    // ── Battle-modifier Event cards (M11.1) — placeholder labels; doc 03's job to polish ──
+    case 'UseEventCardStartOfBattleAbility':
+      return `use start-of-battle Event card ${labelEventCard(cmd.card, ctx.catalog)}`
+    case 'UseRetreatEventCard':
+      return `use retreat Event card ${labelEventCard(cmd.card, ctx.catalog)} to area ${cmd.destAreaIndex}`
+
+    // ── Strategy family + Adaptive Strategy (M11.2) — placeholder labels ──
+    case 'UseAdaptiveStrategy':
+      return `use Adaptive Strategy on skirmish ${cmd.skirmishIndex}`
+    case 'ChooseAdaptiveStrategyCard':
+      return `choose the Adaptive Strategy card for skirmish ${cmd.skirmishIndex}`
+    case 'UseIndustrialStrategy':
+      return `use Industrial Strategy (${labelEventCard(cmd.card, ctx.catalog)})`
+    case 'UseProgressiveStrategy':
+      return `use Progressive Strategy (${labelEventCard(cmd.card, ctx.catalog)})`
+    case 'UseSpecializedStrategy':
+      return `use Specialized Strategy (${labelEventCard(cmd.card, ctx.catalog)}), recovering ${cmd.cards.length} card(s)`
+    case 'DeclineStrategyChoice':
+      return `decline the strategy-card choice (${labelEventCard(cmd.card, ctx.catalog)})`
+
+    // ── Planning-phase & pre-execution Event cards (M11.6) — placeholder labels ──
+    case 'UsePreemptiveAction':
+      return `use Preemptive Action ${labelEventCard(cmd.card, ctx.catalog)} on ${planetName(cmd.planet, ctx)}`
+    case 'DeclinePreemptiveAction':
+      return 'decline a Preemptive Action'
+    case 'UseUnexpectedAction':
+      return `use Unexpected Action ${labelEventCard(cmd.card, ctx.catalog)} on ${planetName(cmd.planet, ctx)}`
+    case 'DeclineUnexpectedAction':
+      return 'decline an Unexpected Action'
+    case 'UseDoubleTime':
+      return `use Double Time (${labelEventCard(cmd.card, ctx.catalog)})`
   }
 }
 

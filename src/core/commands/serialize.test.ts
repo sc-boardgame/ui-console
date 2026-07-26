@@ -8,8 +8,15 @@ import { commandFromWire, toWireJson, wireForDisplay } from './serialize.js'
 
 describe('toWireJson — golden examples from server/docs/api-reference.md §4', () => {
   it('PlaceOrder', () => {
-    const cmd: Command = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' }
-    expect(toWireJson(cmd)).toEqual({ '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' })
+    // M10.4: `special` is a new, non-optional trailing field.
+    const cmd: Command = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char', special: false }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PlaceOrder',
+      player: 'player1',
+      type: 'BUILD',
+      planet: 'char',
+      special: false,
+    })
   })
 
   it('DeclineEventCards (single-field)', () => {
@@ -49,6 +56,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
   // cost). Carried verbatim from the engine's legalCommands offer — empty for an ordinary unit,
   // a canonical destroy-set for a tech-required one (Archon/Guardian).
   it('BuildUnit with empty destroys (ordinary unit) emits []', () => {
+    // M10.4: `useSpecialDiscount` is a new, non-optional trailing field.
     const cmd: Command = {
       '@type': 'BuildUnit',
       player: 'player1',
@@ -57,6 +65,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       areaIndex: 0,
       payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
       destroys: [],
+      useSpecialDiscount: false,
     }
     const wire = toWireJson(cmd)
     expect(wire['destroys']).toEqual([])
@@ -74,13 +83,23 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
         { type: 'protoss_high_templar', index: 0 },
         { type: 'protoss_high_templar', index: 1 },
       ],
+      useSpecialDiscount: false,
     }
     const wire = toWireJson(cmd)
     expect(wire['destroys']).toEqual([
       { type: 'protoss_high_templar', index: 0 },
       { type: 'protoss_high_templar', index: 1 },
     ])
-    expect(Object.keys(wire)).toEqual(['@type', 'player', 'order', 'unit', 'areaIndex', 'payment', 'destroys'])
+    expect(Object.keys(wire)).toEqual([
+      '@type',
+      'player',
+      'order',
+      'unit',
+      'areaIndex',
+      'payment',
+      'destroys',
+      'useSpecialDiscount',
+    ])
     // round-trip through commandFromWire (light-touch accept path for offered commands)
     expect(commandFromWire(wire)).toEqual(wire)
   })
@@ -92,6 +111,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       upgrade: { '@kind': 'Building', id: 'terran_barracks' },
       payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      useSpecialDiscount: false,
     }
     expect(toWireJson(cmd)).toEqual({
       '@type': 'PurchaseBuildingOrModule',
@@ -99,6 +119,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       upgrade: { '@kind': 'Building', id: 'terran_barracks' },
       payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      useSpecialDiscount: false,
     })
   })
 })
@@ -123,6 +144,10 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return 47
     case 'eventCardId':
       return 5
+    case 'eventCardIdList':
+      return [5]
+    case 'eventCardResolutionMap':
+      return [{ key: 5, value: { '@kind': 'GainConquestPointChoice' } }]
     case 'resourceCardId':
       return { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }
     case 'routeEndpoint':
@@ -135,6 +160,8 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
     case 'enum':
       return 'BUILD'
+    case 'string':
+      return 'some_tech'
     case 'int':
       return 1
     case 'intList':

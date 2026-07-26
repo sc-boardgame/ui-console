@@ -12,6 +12,7 @@ import type {
   PlanetDefJson,
   RaceDefJson,
   ResourceCardDefJson,
+  TechnologyOutcomeJson,
   UnitDefJson,
 } from './model/catalog.js'
 import type { Faction, ModuleType, Race } from './model/enums.js'
@@ -71,8 +72,44 @@ export class CatalogIndex {
   eventCard(id: number): EventCardDefJson | undefined {
     return this.eventCardsById.get(id)
   }
+  /** Alias for {@link eventCard} — printed name, `cardText`, `strategy`, and `effects` (iteration 5
+   *  consumers read it under this name). */
+  eventCardDef(id: number): EventCardDefJson | undefined {
+    return this.eventCardsById.get(id)
+  }
   module(race: Race, type: ModuleType): ModuleDefJson | undefined {
     return this.modulesByKey.get(`${race}|${type}`)
+  }
+  /** Alias for {@link building} (iteration 5 consumers read it under this name). */
+  buildingDef(id: string): BuildingDefJson | undefined {
+    return this.buildingsById.get(id)
+  }
+  /** M10.3: each race's combined module-space cap, or `undefined` if the catalog omits it. */
+  moduleSpaceLimit(race: Race): number | undefined {
+    return (this.raw.moduleSpaceLimit ?? []).find((e) => e.id === race)?.value
+  }
+  /** A `TechnologyCard`'s `outcome`, or `undefined` when `cardId` isn't a technology card. */
+  technologyOutcome(cardId: number): TechnologyOutcomeJson | undefined {
+    const def = this.cardsById.get(cardId)
+    return def && def.kind === 'TechnologyCard' ? def.outcome : undefined
+  }
+  /**
+   * Distinct technology names represented in `deck` (a player's `Player.technologyDeck`, a list
+   * of `CardId`s), in first-seen order — the console's "which named technology can I purchase"
+   * enumeration (`PurchaseTechnology.techName` buys every copy of one name at once, per
+   * `RCH-BG-050`). Non-technology or unknown ids are silently skipped rather than thrown on.
+   */
+  techNamesInDeck(deck: readonly number[]): string[] {
+    const seen = new Set<string>()
+    const names: string[] = []
+    for (const id of deck) {
+      const def = this.cardsById.get(id)
+      if (def?.kind === 'TechnologyCard' && !seen.has(def.techName)) {
+        seen.add(def.techName)
+        names.push(def.techName)
+      }
+    }
+    return names
   }
   resourceDef(planet: string, areaIndex: number): ResourceCardDefJson | undefined {
     return this.resourceDefsByKey.get(`${planet}|${areaIndex}`)

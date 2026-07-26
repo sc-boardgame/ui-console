@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 
-// The 48-command roster (base-40 from docs/agents/tasks/implementation.md §7.1 plus M9's
-// combat-abilities delta) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
+// The 65-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
+// combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up) — mirrors
+// rulesEngine/docs/data/wire-manifest.json's `commands`.
 const EXPECTED_ROSTER = [
   'ChooseFaction',
   'PlacePlanet',
@@ -52,12 +53,33 @@ const EXPECTED_ROSTER = [
   'ChooseEndOfDestroyUnitsCasualty',
   'UseRecall',
   'ChooseSplashCasualty',
+  // M10.2/M10.4 — Research order sub-steps
+  'DrawResearchCombatCards',
+  'PassResearchStep',
+  'PurchaseTechnology',
+  'ChooseSpecialResearchCapability',
+  // M11.1 — battle-modifier Event cards
+  'UseEventCardStartOfBattleAbility',
+  'UseRetreatEventCard',
+  // M11.2 — Strategy family + Adaptive Strategy
+  'UseAdaptiveStrategy',
+  'ChooseAdaptiveStrategyCard',
+  'UseIndustrialStrategy',
+  'UseProgressiveStrategy',
+  'UseSpecializedStrategy',
+  'DeclineStrategyChoice',
+  // M11.6 — Planning-phase & pre-execution Event cards
+  'UsePreemptiveAction',
+  'DeclinePreemptiveAction',
+  'UseUnexpectedAction',
+  'DeclineUnexpectedAction',
+  'UseDoubleTime',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 48-command roster', () => {
+  it('covers exactly the 65-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(48)
+    expect(EXPECTED_ROSTER).toHaveLength(65)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {
@@ -98,12 +120,19 @@ describe('COMMAND_SPECS', () => {
   })
 
   // Spot-checks that field lists match src/core/model/commands.ts field-for-field (excl. `player`).
-  it('PlaceOrder fields match the model (type, planet)', () => {
-    expect(COMMAND_SPECS.PlaceOrder.fields.map((f) => f.name)).toEqual(['type', 'planet'])
+  // M10.4 (`SPO-BG-*`): PlaceOrder gained a trailing `special` field (breaking).
+  it('PlaceOrder fields match the model (type, planet, special)', () => {
+    expect(COMMAND_SPECS.PlaceOrder.fields.map((f) => f.name)).toEqual(['type', 'planet', 'special'])
   })
 
-  it('PurchaseBuildingOrModule fields match the model (order, upgrade, payment)', () => {
-    expect(COMMAND_SPECS.PurchaseBuildingOrModule.fields.map((f) => f.name)).toEqual(['order', 'upgrade', 'payment'])
+  // M10.4: PurchaseBuildingOrModule gained a trailing `useSpecialDiscount` field (breaking).
+  it('PurchaseBuildingOrModule fields match the model (order, upgrade, payment, useSpecialDiscount)', () => {
+    expect(COMMAND_SPECS.PurchaseBuildingOrModule.fields.map((f) => f.name)).toEqual([
+      'order',
+      'upgrade',
+      'payment',
+      'useSpecialDiscount',
+    ])
   })
 
   it('Retreat fields match the model (order, units, route, destAreaIndex)', () => {
@@ -111,15 +140,17 @@ describe('COMMAND_SPECS', () => {
     expect(COMMAND_SPECS.Retreat.fields.find((f) => f.name === 'route')?.optional).toBe(true)
   })
 
-  // M10.1 delta: BuildUnit's trailing `destroys` field (BLG-BG-090's tech-required-unit destroy
-  // cost) is carried verbatim from the engine's legalCommands offer, not user-editable.
-  it('BuildUnit fields match the model (order, unit, areaIndex, payment, destroys), destroys not editable/groupBy', () => {
+  // M10.1 delta: BuildUnit's `destroys` field (BLG-BG-090's tech-required-unit destroy cost) is
+  // carried verbatim from the engine's legalCommands offer, not user-editable; M10.4 then added a
+  // further trailing `useSpecialDiscount`.
+  it('BuildUnit fields match the model (order, unit, areaIndex, payment, destroys, useSpecialDiscount), destroys not editable/groupBy', () => {
     expect(COMMAND_SPECS.BuildUnit.fields.map((f) => f.name)).toEqual([
       'order',
       'unit',
       'areaIndex',
       'payment',
       'destroys',
+      'useSpecialDiscount',
     ])
     expect(COMMAND_SPECS.BuildUnit.editable).toEqual(['payment'])
     expect(COMMAND_SPECS.BuildUnit.groupBy).not.toContain('destroys')

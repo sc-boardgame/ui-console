@@ -482,6 +482,127 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const deckNote = returned ? ' — returned to technology deck' : ''
     return `a splash casualty triggered by ${side}${detail} resolved${deckNote}`
   },
+
+  // Research & technology (M10.2/M10.4)
+  ResearchStarted: (ev, ctx) => {
+    const owner = get<string>(ev, 'owner') ?? '?'
+    const planet = get<string>(ev, 'planet') ?? '?'
+    return `${who(ctx, owner)} started a research order on ${pname(ctx, planet)}`
+  },
+  ResearchStepAdvanced: (ev, ctx) => `${who(ctx, get<string>(ev, 'owner') ?? '?')}'s research advanced to ${get<string>(ev, 'step') ?? '?'}`,
+  TechnologyPurchased: (ev, ctx) => {
+    const owner = get<string>(ev, 'owner') ?? '?'
+    const techName = get<string>(ev, 'techName') ?? '?'
+    const cardsGained = arr<number>(ev, 'cardsGained')
+    const destination = get<string>(ev, 'destination') ?? '?'
+    return `${who(ctx, owner)} purchased ${cardsGained.length} ${techName} card(s) → ${destination}${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  TechnologyCardMovedToHand: (ev, ctx) => `${who(ctx, get<string>(ev, 'owner') ?? '?')} moved a technology card to hand`,
+
+  // Battle-modifier Event cards (M11.1)
+  BattleWideBonusGranted: (ev, ctx) => `${get<string>(ev, 'side') ?? '?'} was granted a battle-wide bonus by ${labelEventCard(get<number>(ev, 'card') ?? -1, ctx.catalog)}`,
+  CardPlayConstraintImposed: (ev, ctx) => `${get<string>(ev, 'constrainedSide') ?? '?'} is constrained in card play by ${labelEventCard(get<number>(ev, 'card') ?? -1, ctx.catalog)}`,
+
+  // Strategy family + Adaptive Strategy (M11.2)
+  AdaptiveStrategyCardsDrawn: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    return `${who(ctx, player)} drew Adaptive Strategy candidates for skirmish ${skirmishIndex}`
+  },
+  AdaptiveStrategyCardChosen: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    return `${who(ctx, player)} chose the Adaptive Strategy card for skirmish ${skirmishIndex}`
+  },
+  IndustrialStrategyUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    return `${who(ctx, player)} used Industrial Strategy${card != null ? ` (${labelEventCard(card, ctx.catalog)})` : ''}${paymentSuffix(ctx, ev, 'payment')}`
+  },
+  CombatCardsRecoveredByStrategy: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const cards = arr<number>(ev, 'cards')
+    return `${who(ctx, player)} recovered ${cards.length} combat card(s) via a strategy card`
+  },
+  StrategyChoiceResolved: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')}'s strategy-card choice resolved`,
+  StrategyCardSuperseded: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const superseded = get<number>(ev, 'superseded')
+    return `${who(ctx, player)}'s ${superseded != null ? labelEventCard(superseded, ctx.catalog) : 'strategy card'} was superseded`
+  },
+
+  // Event-card effects (M11.3–M11.5)
+  EventCardDiscardedFromPlayArea: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    return `${who(ctx, player)} discarded ${card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'} from their play area`
+  },
+  UnitsGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const units = arr<unknown>(ev, 'units')
+    const planet = get<string>(ev, 'planet') ?? '?'
+    const areaIndex = get<number>(ev, 'areaIndex') ?? '?'
+    return `${who(ctx, player)} was granted ${units.length} unit(s) on ${pname(ctx, planet)}/area ${areaIndex} by an Event card`
+  },
+  TransportsGrantedByEventCard: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} was granted transports by an Event card`,
+  AreasDepletedByEventCard: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} depleted area(s) via an Event card`,
+  WorkersGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const workers = get<number>(ev, 'workers') ?? 0
+    return `${who(ctx, player)} was granted ${workers} worker(s) by an Event card`
+  },
+  AreaUndepletedByEventCard: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} undepleted an area via an Event card`,
+  TransportsRelocatedByEventCard: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} relocated transports via an Event card`,
+  NavigationRouteEndpointsSwapped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} swapped a z-axis route's endpoints via an Event card`,
+  BuildingGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const track = get<string>(ev, 'track') ?? '?'
+    const level = get<number>(ev, 'level') ?? '?'
+    return `${who(ctx, player)} was granted a building (level ${level}, ${track} track) by an Event card${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  ModuleGrantedByEventCard: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} was granted a module by an Event card${paymentSuffix(ctx, ev, 'payments')}`,
+  TechnologyGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const techName = get<string>(ev, 'techName') ?? '?'
+    return `${who(ctx, player)} was granted technology ${techName} by an Event card${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  TechnologyCardMovedToHandByEventCard: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} moved a technology card to hand via an Event card`,
+  EventCardDiscardedBySaboteur: (ev, ctx) => {
+    const actor = get<string>(ev, 'actor') ?? '?'
+    const targetOwner = get<string>(ev, 'targetOwner') ?? '?'
+    const target = get<number>(ev, 'target')
+    return `${who(ctx, actor)} discarded ${who(ctx, targetOwner)}'s ${target != null ? labelEventCard(target, ctx.catalog) : 'Event card'} (Saboteur)`
+  },
+  EventCardShuffledBackIntoDeck: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    return `${who(ctx, player)}'s ${card != null ? labelEventCard(card, ctx.catalog) : 'Event card'} was shuffled back into the event deck`
+  },
+
+  // Planning-phase & pre-execution Event cards (M11.6)
+  PreemptiveActionUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const planet = get<string>(ev, 'planet') ?? '?'
+    return `${who(ctx, player)} used ${card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'} as a Preemptive Action on ${pname(ctx, planet)}`
+  },
+  PreemptiveActionDeclined: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} declined a Preemptive Action`,
+  UnexpectedActionUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const planet = get<string>(ev, 'planet') ?? '?'
+    return `${who(ctx, player)} used ${card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'} as an Unexpected Action on ${pname(ctx, planet)}`
+  },
+  UnexpectedActionDeclined: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} declined an Unexpected Action`,
+  PlanningPhaseCloseChoicesOpened: (ev) => {
+    const pending = arr<string>(ev, 'pendingUnexpectedActionChoices')
+    return `Planning phase close — ${pending.length} player(s) owe an Unexpected Action choice`
+  },
+  DoubleTimeUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    return `${who(ctx, player)} used Double Time${card != null ? ` (${labelEventCard(card, ctx.catalog)})` : ''}`
+  },
 }
 
 /** Confirms every kind in `EVENT_KINDS` has a formatter — used by the exhaustiveness test. */
