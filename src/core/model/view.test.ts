@@ -8,6 +8,8 @@
 import { describe, expect, it } from 'vitest'
 import type {
   BattleFrame,
+  BuildFrame,
+  ExecutionFrame,
   MobilizeFrame,
   PendingBattleDecision,
   PendingRetreat,
@@ -15,7 +17,7 @@ import type {
   Skirmish,
   TriggeredSplash,
 } from './view.js'
-import { findFrame } from './view.js'
+import { findFrame, topFrame } from './view.js'
 import { sampleBattleView } from '../format/fixtures.js'
 
 function roundTrip<T>(value: T): T {
@@ -131,5 +133,47 @@ describe('BattleFrame with the consolidated pending/triggeredSplash fields', () 
     expect(frame?.pending).toBeNull()
     expect(frame?.triggeredSplash.length).toBeGreaterThan(0)
     expect(roundTrip(frame)).toEqual(frame)
+  })
+})
+
+// `flow.stack`'s ordering contract (rulesEngine/docs/api-reference.md §8.2, the `Flow` record):
+// "stack's head is the frame currently being resolved". A single-frame stack can't distinguish
+// head-first from tail-first reads — these pin the behavior with genuinely nested stacks, the
+// case that silently broke a live gesture (a `BuildFrame` opened inside an `ExecutionFrame`)
+// before this file's accessors were fixed to read the head instead of the last element.
+describe('topFrame / findFrame — head-is-current ordering', () => {
+  const executionFrame: ExecutionFrame = { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }
+  const buildFrame: BuildFrame = {
+    '@kind': 'BuildFrame',
+    step: 'UNITS',
+    order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+    planet: 'char',
+    unitsBuilt: 2,
+    baseBuilt: false,
+    buildingPurchased: false,
+    modulePurchased: false,
+  }
+
+  function viewWithStack(stack: (BuildFrame | ExecutionFrame)[]) {
+    const base = sampleBattleView()
+    return { ...base, state: { ...base.state, flow: { ...base.state.flow, stack } } }
+  }
+
+  it('topFrame returns the BuildFrame (head), not the ExecutionFrame it is nested inside (tail)', () => {
+    const view = viewWithStack([buildFrame, executionFrame])
+    expect(topFrame(view)?.['@kind']).toBe('BuildFrame')
+  })
+
+  it('the real fixture (BattleFrame nested inside an ExecutionFrame) surfaces the BattleFrame as top', () => {
+    // sampleBattleView's stack is [battleFrame, executionFrame] — the BattleFrame is the head.
+    const view = sampleBattleView()
+    expect(topFrame(view)?.['@kind']).toBe('BattleFrame')
+  })
+
+  it('findFrame returns the topmost (innermost) match when a kind appears more than once', () => {
+    const inner: BuildFrame = { ...buildFrame, planet: 'char', unitsBuilt: 2 }
+    const outer: BuildFrame = { ...buildFrame, planet: 'tarsonis', unitsBuilt: 0 }
+    const view = viewWithStack([inner, outer])
+    expect(findFrame(view, 'BuildFrame')).toEqual(inner)
   })
 })

@@ -181,10 +181,12 @@ describe('buildBattle', () => {
       awaitingCloakWithdrawal: [{ key: 'DEFENDER', value: { type: 'zerg_zergling', index: 1 } }],
       awaitingEndOfDestroyChoice: null,
     }
-    const stack = base.state.flow.stack.slice(0, -1)
+    // The BattleFrame is the fixture's HEAD (it's nested inside the ExecutionFrame beneath it —
+    // `flow.stack`'s head is the frame currently being resolved), so replace element 0, not the last.
+    const rest = base.state.flow.stack.slice(1)
     const withPending: PlayerView = {
       ...base,
-      state: { ...base.state, flow: { ...base.state.flow, stack: [...stack, { ...frame, pending }] } },
+      state: { ...base.state, flow: { ...base.state.flow, stack: [{ ...frame, pending }, ...rest] } },
     }
     const text = buildBattle(withPending).join('\n')
     expect(text).toContain('skirmish 0 awaits a target choice from ATTACKER')
