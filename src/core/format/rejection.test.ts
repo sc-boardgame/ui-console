@@ -57,6 +57,14 @@ describe('formatRejection — spot-check exact texts', () => {
     expect(formatRejection(r, ctx)[1]).toBe("that command belongs to a different build sub-step (currently BASE)")
   })
 
+  // Engine commit bf6039b (07-live-defects.md §B2): `OrderNotRevealable` is now keyed by `planet`,
+  // not `order` — `RevealOrder` itself no longer names an `OrderId`, so a rejection can no longer
+  // point at a buried order the client couldn't have named in the first place.
+  it('OrderNotRevealable reads off planet, not order', () => {
+    const r: Rejection = { '@kind': 'OrderNotRevealable', planet: 'char', rule: 'EXEC_BG_010' }
+    expect(formatRejection(r, ctx)[1]).toBe("char has no revealable order for you (empty stack, or its top token isn't yours)")
+  })
+
   it('IncorrectResourcePayment', () => {
     const r: Rejection = { '@kind': 'IncorrectResourcePayment', cost: { mineral: 2, gas: 1 }, rule: 'RES_BG_010' }
     expect(formatRejection(r, ctx)[1]).toBe("payment doesn't match the printed cost (2 mineral + 1 gas)")

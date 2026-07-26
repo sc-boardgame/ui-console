@@ -200,16 +200,14 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `place a ${kind}${cmd.type} order on ${planetName(cmd.planet, ctx)}`
     }
     case 'RevealOrder':
-      // The wire OrderId unavoidably carries type/special (identity, per the engine contract) —
-      // but the order is still FACE-DOWN here (PLAN-BG-060: hidden even from its owner), so the
-      // label must not echo them. It also must NOT name the planet: a face-down order's
-      // type↔planet binding is exactly the memory element the engine withholds from every viewer
-      // (docs/architecture.md §6), and `orderStacks` (owner + stack position only) cannot recover
-      // which specific OrderId sits where. Earlier code guessed by treating `OrderId.index` as a
-      // global per-owner counter, but it is minted per (owner, type, special) — so two orders of
-      // different types both read `#0` and mapped to the wrong planet. The bare index remains as a
-      // weak, non-leaking disambiguator between the viewer's own reveal choices.
-      return `reveal your face-down order (#${cmd.order.index})`
+      // Engine commit bf6039b (07-live-defects.md §B2): the command now names the (public) planet
+      // directly, restoring the affordance the old `OrderId`-based shape made impossible — see the
+      // long comment on this command's spec in catalogOfCommands.ts. Naming the planet leaks
+      // nothing new: `OrderPlaced` already tells every viewer which planet holds a face-down
+      // order (just not its type), so this is public information restated, not a secret. What
+      // stays hidden is the order's TYPE/special — `PLAN-BG-060` (hidden even from its own owner)
+      // is untouched by this change, and this label must never guess at or echo them.
+      return `reveal your face-down order on ${planetName(cmd.planet, ctx)}`
     case 'ExecuteOrder':
       return `execute ${labelOrder(cmd.order)}`
     case 'TakeEventCardOption':

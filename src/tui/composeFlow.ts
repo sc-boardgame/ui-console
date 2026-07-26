@@ -15,7 +15,7 @@ import type { ComposerCtx, SubField } from '../core/commands/composer.js'
 import { formatRejection } from '../core/format/rejection.js'
 import { CANCEL, confirm, input, select } from './prompts.js'
 import type { Cancelable } from './prompts.js'
-import { dim, green, red } from './ansi.js'
+import { green, red } from './ansi.js'
 import { fmtCtx, labelCtx } from './context.js'
 import type { ReplContext } from './context.js'
 import {
@@ -60,13 +60,12 @@ export async function confirmAndSend(
       ctx.printer.println(red(`✗ cannot serialize command: ${(err as Error).message}`))
       return 'back'
     }
-    const { display, masked } = wireForDisplay(wire)
+    // No current command carries a secret value on its wire (RevealOrder's `order` id — the last
+    // such case — was replaced by a plain public `planet` in engine commit bf6039b), so
+    // `wireForDisplay` never masks today; the call stays as the one seam a future secret-bearing
+    // field would need.
+    const { display } = wireForDisplay(wire)
     ctx.printer.println(JSON.stringify(display, null, 2))
-    if (masked) {
-      ctx.printer.println(
-        dim('(face-down order details are masked in this preview — the wire id must carry them)'),
-      )
-    }
 
     let send = ctx.yes
     if (!ctx.yes) {

@@ -178,14 +178,21 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
   },
 
   // ── Execution reveal/resolve ─────────────────────────────────────────────────
+  // Engine commit bf6039b (07-live-defects.md §B2): `RevealOrder` used to name the order by
+  // `OrderId`, which bakes in the face-down order's type — a value hidden from every viewer,
+  // including its own owner (`PLAN-BG-060`). No client could construct that id without guessing,
+  // so a drill level was impossible and the console could only offer "reveal ANY of your face-down
+  // orders". The command now names only the (public) `planet`, so `legalCommands` offers one
+  // `RevealOrder` per revealable planet and `groupBy: ['planet']` is a real, meaningful drill
+  // level — exactly what a click on a specific planet's order stack needs. This still leaks
+  // nothing: the planet a face-down order sits on is already public (`OrderPlaced` names it); only
+  // the order's *type* stays hidden until it flips, and this field never carries that.
   RevealOrder: {
     type: 'RevealOrder',
     phase: 'execution',
     summary: 'reveal an order',
-    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
-    // NOT ['order']: a drill level would label candidates via labelOrder, exposing the
-    // face-down type/special the wire OrderId carries (see labels.ts RevealOrder note).
-    groupBy: [],
+    fields: [field({ name: 'planet', kind: 'planetId', prompt: 'Reveal the order on which planet?', suggestFrom: 'view' })],
+    groupBy: ['planet'],
   },
   ExecuteOrder: {
     type: 'ExecuteOrder',

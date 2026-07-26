@@ -281,13 +281,22 @@ impersonation guard).
   `UnitId`); it is spec'd as a catalog-driven enum-like field rather than one of the listed id
   kinds, and labeled via `catalog.unitName`.
 - `labelCommand` receives `{catalog, routes}` (per the measured code, not the plan's original
-  `{catalog, routes, orderStacks?}` — `RevealOrder`'s label ended up NOT naming the order's planet
-  at all: PLAN-BG-060 keeps a face-down order's type/planet binding hidden even from its own
-  owner, and the redacted `orderStacks` (owner + stack position only) can't recover which specific
-  `OrderId` sits where without guessing. The label is the bare `(#N)` form; see the long comment
-  on `labelCommand`'s `RevealOrder` case). Otherwise labels still name only what the command
-  itself carries (a `BuildUnit` label names unit + area, not the active planet — which the §7.3
-  context banner supplies instead).
+  `{catalog, routes, orderStacks?}`). **Historical note, now resolved:** through iteration 5,
+  `RevealOrder`'s label could NOT name the order's planet at all: the wire command named the order
+  by `OrderId`, which bakes in the order's type, and PLAN-BG-060 hides a face-down order's type
+  from every viewer including its own owner — the redacted `orderStacks` (owner + stack position
+  only) could never recover which specific `OrderId` sat where without guessing (two attempts at
+  guessing were tried and reverted; see commit `b623d11`). The label was the bare `(#N)` form. The
+  engine's `bf6039b` (this iteration's follow-up, 07-live-defects.md §B2) changed
+  `RevealOrder(player, order)` to `RevealOrder(player, planet)` — the engine resolves the
+  top-of-stack order itself, so the command now names only the (already-public) planet. Nothing
+  new leaks: `OrderPlaced` already announces which planet holds a face-down order, just not its
+  type, and `RevealOrder`'s field never carries that. `labelCommand`'s `RevealOrder` case now reads
+  `reveal your face-down order on <planet>`, and `catalogOfCommands.ts`'s spec groups by `planet` —
+  a real, meaningful drill level, one entry per revealable planet, exactly what `legalCommands`
+  offers. `orderStacks` plumbing was never added and still isn't needed. Otherwise labels still
+  name only what the command itself carries (a `BuildUnit` label names unit + area, not the active
+  planet — which the §7.3 context banner supplies instead).
 - **Iteration 5 Stream 2 / B3** (07-live-defects.md §B3) added a third `LabelCtx` field,
   `battlePlanet?: PlanetId` — the open `BattleFrame`'s planet, the reference point a `Retreat`'s
   `route` is read against. `labelFieldValue` also grew an optional 4th parameter, `meta?: {type,

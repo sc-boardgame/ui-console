@@ -31,7 +31,10 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   OrderTypeExhausted: (r) => `no unused ${get<string>(r, 'type') ?? '?'} order tokens left this round`,
 
   // Execution reveal/resolve
-  OrderNotRevealable: () => `that order isn't the visible top-of-stack token, or isn't yours`,
+  // Engine commit bf6039b: keyed by `planet`, not `order` — `RevealOrder` itself no longer names
+  // an `OrderId` (see catalogOfCommands.ts's RevealOrder note), so the rejection follows suit:
+  // either that planet's stack is empty, or its top-of-stack token belongs to someone else.
+  OrderNotRevealable: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')} has no revealable order for you (empty stack, or its top token isn't yours)`,
   OrderNotRevealed: () => `that order isn't the one currently revealed for you`,
   OrderAlreadyRevealed: (r) => {
     const revealed = get<{ type: string }>(r, 'revealed')

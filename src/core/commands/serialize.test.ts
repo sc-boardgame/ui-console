@@ -306,19 +306,14 @@ describe('commandFromWire', () => {
 })
 
 describe('wireForDisplay', () => {
-  it('masks the face-down type/special of a RevealOrder preview, leaving the wire alone', () => {
-    const wire = {
-      '@type': 'RevealOrder',
-      player: 'player1',
-      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
-    }
+  // Engine commit bf6039b removed the one case this ever masked: `RevealOrder` no longer carries
+  // an `OrderId` (it names only the public `planet`), so there is nothing left to hide from the
+  // command's own confirmation preview.
+  it('no longer masks RevealOrder — it carries only the public planet, nothing secret', () => {
+    const wire = { '@type': 'RevealOrder', player: 'player1', planet: 'char' }
     const { display, masked } = wireForDisplay(wire)
-    expect(masked).toBe(true)
-    expect((display['order'] as Record<string, unknown>)['type']).toBe('▮▮')
-    expect((display['order'] as Record<string, unknown>)['special']).toBe('▮▮')
-    expect((display['order'] as Record<string, unknown>)['index']).toBe(0)
-    // the original wire object is untouched — the real send stays exact
-    expect((wire.order as Record<string, unknown>)['type']).toBe('BUILD')
+    expect(masked).toBe(false)
+    expect(display).toBe(wire)
   })
 
   it('passes every other command through unmasked', () => {

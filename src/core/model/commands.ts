@@ -112,8 +112,13 @@ export interface PlaceOrder extends Base<'PlaceOrder'> {
 }
 
 // ── Execution reveal/resolve ─────────────────────────────────────────────────
+// Engine commit bf6039b: `RevealOrder` used to name the order by `OrderId`, which bakes in the
+// order's type/special — a face-down order's type is hidden from every viewer, including its own
+// owner (`PLAN-BG-060`), so no client could ever construct a legal `OrderId` for one of its own
+// unrevealed orders without guessing. It now names only the (public) `planet`; the engine
+// resolves the top-of-stack order itself (`EXEC-BG-020` — always unambiguous).
 export interface RevealOrder extends Base<'RevealOrder'> {
-  order: OrderId
+  planet: PlanetId
 }
 export interface ExecuteOrder extends Base<'ExecuteOrder'> {
   order: OrderId

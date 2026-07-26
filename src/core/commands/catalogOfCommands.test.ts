@@ -157,6 +157,15 @@ describe('COMMAND_SPECS', () => {
     expect(COMMAND_SPECS.BuildUnit.groupBy).not.toContain('destroys')
   })
 
+  // Engine commit bf6039b (07-live-defects.md §B2): `RevealOrder` now names the (public) planet
+  // instead of an unconstructible `OrderId`, which restores a real drill level — one entry per
+  // revealable planet, exactly what `legalCommands` offers.
+  it('RevealOrder fields match the model (planet only), groups by planet', () => {
+    expect(COMMAND_SPECS.RevealOrder.fields.map((f) => f.name)).toEqual(['planet'])
+    expect(COMMAND_SPECS.RevealOrder.fields[0]?.kind).toBe('planetId')
+    expect(COMMAND_SPECS.RevealOrder.groupBy).toEqual(['planet'])
+  })
+
   it('DeclineBasePlacement / DeclineEventCards have no fields', () => {
     expect(COMMAND_SPECS.DeclineBasePlacement.fields).toEqual([])
     expect(COMMAND_SPECS.DeclineEventCards.fields).toEqual([])

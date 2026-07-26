@@ -146,6 +146,41 @@ describe('buildMenuTree', () => {
     expect(tree.filter((n) => n.kind === 'leaf')).toHaveLength(2)
   })
 
+  // Engine commit bf6039b (07-live-defects.md §B2) — the whole point of the change: `RevealOrder`
+  // now names the (public) planet, so `groupBy: ['planet']` is a real drill level and clicking one
+  // planet's order stack can finally submit a `RevealOrder` for exactly that planet, instead of
+  // every revealable order across the galaxy.
+  describe('RevealOrder groups by planet (bf6039b)', () => {
+    const reveal = (planet: string): Command => ({ '@type': 'RevealOrder', player: 'player1', planet })
+
+    it('multiple revealable planets produce one group per planet, each collapsing to that planet\'s leaf', () => {
+      const labelCtx: LabelCtx = { catalog: { planetName: (id: string) => ({ char: 'Char', vyctor: 'Vyctor V' }[id] ?? id) } as never }
+      const tree = buildMenuTree([reveal('char'), reveal('vyctor')], labelCtx)
+      // Single @type ('RevealOrder') → skipped; groupBy ['planet'] has 2 distinct values → one
+      // group node per planet (each naming that planet), each with exactly one leaf child.
+      expect(tree).toHaveLength(2)
+      expect(tree.every((n) => n.kind === 'group')).toBe(true)
+      const labels = tree.map((n) => (n.kind === 'group' ? n.label : '')).sort()
+      expect(labels).toEqual(['Char', 'Vyctor V'])
+      for (const g of tree) {
+        if (g.kind !== 'group') continue
+        expect(g.count).toBe(1)
+        const children = g.children()
+        expect(children).toHaveLength(1)
+        expect(children[0]?.kind).toBe('leaf')
+        if (children[0]?.kind === 'leaf') {
+          expect(children[0].label).toBe(`reveal your face-down order on ${g.label}`)
+        }
+      }
+    })
+
+    it('exactly one revealable planet collapses straight to a single leaf (direct-submit case)', () => {
+      const tree = buildMenuTree([reveal('char')], ctx)
+      expect(tree).toHaveLength(1)
+      expect(tree[0]?.kind).toBe('leaf')
+    })
+  })
+
   // B3 (07-live-defects.md §B3): Retreat.groupBy is now ['route', 'destAreaIndex'] — a retreat
   // with a cross-route option must show a planet-named first level (route), with the unit-subset
   // combinatorics still collapsing into one editor leaf per route/area combination, exactly the

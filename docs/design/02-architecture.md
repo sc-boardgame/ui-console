@@ -68,6 +68,17 @@ public surface is unchanged by Phase 3. The drift alarm (ch. 8) still protects b
 automatically, with no further action needed here. See `ui-browser/docs/design/ui-design/
 12-live-map.md` for the full as-built detail on the browser side.
 
+**Historical note, now resolved:** the "resolving which planet a face-down `RevealOrder` sits on"
+constraint above described a genuine engine contract limitation — `RevealOrder` named the order by
+`OrderId`, which bakes in the order's type, and a face-down order's type is hidden from every
+viewer including its own owner (`PLAN-BG-060`), so no client (this package or `ui-browser`'s
+bridge) could ever construct that join. Engine commit `bf6039b` (this iteration's follow-up,
+07-live-defects.md §B2) removed it: `RevealOrder` now names only the (public) `planet`, and the
+engine resolves the top-of-stack order itself. `labels.ts`'s `RevealOrder` case and
+`catalogOfCommands.ts`'s spec (`groupBy: ['planet']`) were updated accordingly in this package;
+whatever local reimplementation `ui-browser`'s bridge grew against the old contract is now
+unnecessary — that repo's own follow-up, not tracked here.
+
 ## Module map (every file, one line each)
 
 ```
