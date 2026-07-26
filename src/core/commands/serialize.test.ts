@@ -142,6 +142,61 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
   })
 })
 
+// Iteration 5 Stream 3 (doc 03 §3/§9): `PlayEventCard`'s M11.2–M11.6 shape. Both `cards` and
+// `resolutions` are always emitted; `resolutions` is `[]` (never omitted) when empty.
+describe('toWireJson — PlayEventCard (M11.2–M11.6)', () => {
+  it('a two-card Versatile Strategy play with two resolutions', () => {
+    const cmd: Command = {
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [21, 43],
+      resolutions: [
+        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 } },
+        {
+          key: 43,
+          value: {
+            '@kind': 'UndepleteAreaChoice',
+            area: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+      ],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [21, 43],
+      resolutions: [
+        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 } },
+        {
+          key: 43,
+          value: {
+            '@kind': 'UndepleteAreaChoice',
+            area: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+      ],
+    })
+  })
+
+  it('a one-card play whose design needs no resolution still emits resolutions: []', () => {
+    const cmd: Command = { '@type': 'PlayEventCard', player: 'player1', cards: [60], resolutions: [] }
+    const wire = toWireJson(cmd)
+    expect(wire).toEqual({ '@type': 'PlayEventCard', player: 'player1', cards: [60], resolutions: [] })
+    expect(Object.prototype.hasOwnProperty.call(wire, 'resolutions')).toBe(true)
+  })
+
+  it('a declined UndepleteAreaChoice keeps `area: null` through serialization', () => {
+    const cmd: Command = {
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [43],
+      resolutions: [{ key: 43, value: { '@kind': 'UndepleteAreaChoice', area: null } }],
+    }
+    const resolutions = toWireJson(cmd)['resolutions'] as { key: number; value: Record<string, unknown> }[]
+    expect(resolutions[0]?.value).toEqual({ '@kind': 'UndepleteAreaChoice', area: null })
+  })
+})
+
 function syntheticValue(kind: FieldSpec['kind']): unknown {
   switch (kind) {
     case 'playerId':

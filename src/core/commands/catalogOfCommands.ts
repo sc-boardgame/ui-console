@@ -12,12 +12,22 @@
 // stream past "declare the shape". Stream 2 (docs/agents/tasks/iteration5/02-research-modules-
 // buildings-special-orders.md) then turned the 4 Research-order placeholders and the `special`/
 // `useSpecialDiscount` groupBy/editable wiring into real specs (see docs/design/05-command-layer.md
-// for the summary). `PlayEventCard`'s combinatorial-collapse design remains Stream 3's job — its
-// spec below is still the Stream 1 placeholder.
+// for the summary). Stream 3 (…/03-event-card-effects.md) turned the 13 Event-card placeholders
+// into real specs and reshaped `PlayEventCard` around the new `eventCardResolution` editable
+// aspect + the list-valued `cards` group key (see grouping.ts and resolutionEditor.ts).
 
 import type { CommandType } from '../model/commands.js'
 
-export type EditableAspect = 'payment' | 'cardSet' | 'unitList' | 'areaList'
+/**
+ * Which client-filled degrees of freedom a command has — the spaces `legal-commands`
+ * deliberately does NOT enumerate exhaustively, so the console offers an editor instead of a
+ * menu leaf per variant.
+ *
+ * `eventCardResolution` (iteration 5 Stream 3, doc 03 §5.1) is the odd one out: the engine DOES
+ * enumerate it exhaustively — as a cross product of held cards × candidate resolutions — which is
+ * precisely why it must collapse. Same collapse mechanics as the list aspects; see grouping.ts.
+ */
+export type EditableAspect = 'payment' | 'cardSet' | 'unitList' | 'areaList' | 'eventCardResolution'
 
 export interface FieldSpec {
   name: string
@@ -387,10 +397,16 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
   },
 
   // ── Regrouping steps 8-9 ─────────────────────────────────────────────────────
-  // M11.2–M11.6 (breaking reshape): was a single `card`; the engine's own combinatorial-collapse
-  // problem (a `PlayEventCard` candidate is a cross product of held cards × resolutions × legal
-  // 2-card pairs) is doc 03's design to solve — this placeholder spec declares the wire shape
-  // only, no `editable` aspect yet.
+  // M11.2–M11.6 (breaking reshape): was a single `card`. `legalPlayEventCards` offers the full
+  // cross product of held revealed cards × every candidate `EventCardResolution` for each (× every
+  // legal 2-card pair once Versatile Strategy raises `eventCardExecutionLimit`) — hundreds to
+  // thousands of entries sharing one `@type`. Doc 03 §5's answer, in two halves:
+  //   * `groupBy: ['cards']` — a LIST-valued drill level (grouping.ts keys it order-insensitively,
+  //     `"12"` / `"12+37"`), so the user first picks WHICH card(s) to execute, the decision they
+  //     actually think in;
+  //   * `editable: ['eventCardResolution']` — everything below that level collapses into ONE
+  //     representative leaf that opens resolutionEditor.ts. A card whose effect needs no
+  //     resolution contributes exactly one command, so it stays a plain leaf with no editor.
   PlayEventCard: {
     type: 'PlayEventCard',
     phase: 'regrouping',
@@ -399,7 +415,8 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'cards', kind: 'eventCardIdList', prompt: 'Which event card(s)?', suggestFrom: 'view' }),
       field({ name: 'resolutions', kind: 'eventCardResolutionMap', prompt: 'Resolution for each card?' }),
     ],
-    groupBy: [],
+    editable: ['eventCardResolution'],
+    groupBy: ['cards'],
   },
   DeclineEventCards: {
     type: 'DeclineEventCards',
@@ -681,6 +698,12 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
   },
 
   // ── Strategy family + Adaptive Strategy (M11.2) ───────────────────────────────
+  // PHASE CORRECTION (doc 03 §2.1 vs. Stream 1's placeholders): the four Strategy-choice commands
+  // below are NOT combat commands. `LegalCommandGenerator.legalUse{Industrial,Progressive,
+  // Specialized}Strategy`/`legalDeclineStrategyChoice` all gate on
+  // `Frame.RegroupingFrame.pendingStrategyChoices` — the Regrouping-phase-open cascade — so their
+  // phase is `regrouping`. Adaptive Strategy's two commands really are combat (they gate on a
+  // `Frame.BattleFrame`). The engine code is the authority here, and it agrees with doc 03's table.
   UseAdaptiveStrategy: {
     type: 'UseAdaptiveStrategy',
     phase: 'combat',
@@ -701,45 +724,56 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish index?' }),
       field({ name: 'chosen', kind: 'cardId', prompt: 'Which candidate is played?', suggestFrom: 'view' }),
     ],
-    groupBy: ['skirmishIndex', 'chosen'],
+    // Only `chosen`: the two candidates always come from ONE `pendingAdaptiveDraw`, so
+    // `skirmishIndex` can never have two distinct values here (doc 03 §2.1).
+    groupBy: ['chosen'],
   },
   UseIndustrialStrategy: {
     type: 'UseIndustrialStrategy',
-    phase: 'combat',
+    phase: 'regrouping',
     summary: 'use Industrial Strategy',
     fields: [
       field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
     ],
+    // `EventCardTurnQuery.activeStrategyCard` yields at most ONE card, so `card` is never a real
+    // drill level — the whole choice is "pay the printed cost or not", plus the payment editor.
     editable: ['payment'],
-    groupBy: ['card'],
+    groupBy: [],
   },
   UseProgressiveStrategy: {
     type: 'UseProgressiveStrategy',
-    phase: 'combat',
+    phase: 'regrouping',
     summary: 'use Progressive Strategy',
     fields: [field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' })],
-    groupBy: ['card'],
+    groupBy: [],
   },
   UseSpecializedStrategy: {
     type: 'UseSpecializedStrategy',
-    phase: 'combat',
+    phase: 'regrouping',
     summary: 'use Specialized Strategy',
     fields: [
       field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
       field({ name: 'cards', kind: 'cardIdSet', prompt: 'Which combat card(s) to recover?', suggestFrom: 'view' }),
     ],
-    groupBy: ['card'],
+    // Reuses the `cardSet` aspect but NOT `setEditors.cardSetChoices` — recovery draws from the
+    // player's own discard pile + combat-card draw pile, not his hand (doc 03 §2.2,
+    // `recoverableCardChoices`). The editor picks the builder by command `@type`.
+    editable: ['cardSet'],
+    groupBy: [],
   },
   DeclineStrategyChoice: {
     type: 'DeclineStrategyChoice',
-    phase: 'combat',
+    phase: 'regrouping',
     summary: 'decline a strategy-card choice',
     fields: [field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' })],
-    groupBy: ['card'],
+    groupBy: [],
   },
 
   // ── Planning-phase & pre-execution Event cards (M11.6) ───────────────────────
+  // Both bonus-order grants enumerate the identical `(OrderType, special, PlanetId)` space
+  // `PlaceOrder` does (`LegalCommandGenerator.orderPlacementCandidates`), so they drill the same
+  // way — `card` is never a drill level, since `heldInPlayAreaCardWithEffect` yields at most one.
   UsePreemptiveAction: {
     type: 'UsePreemptiveAction',
     phase: 'planning',
@@ -750,7 +784,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'special', kind: 'bool', prompt: 'Is it a special order?' }),
       field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
     ],
-    groupBy: ['card', 'planet'],
+    groupBy: ['type', 'special', 'planet'],
   },
   DeclinePreemptiveAction: {
     type: 'DeclinePreemptiveAction',
@@ -769,7 +803,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'special', kind: 'bool', prompt: 'Is it a special order?' }),
       field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
     ],
-    groupBy: ['card', 'planet'],
+    groupBy: ['type', 'special', 'planet'],
   },
   DeclineUnexpectedAction: {
     type: 'DeclineUnexpectedAction',
@@ -786,7 +820,8 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
     ],
-    groupBy: ['card'],
+    // One revealed order, one granting card — nothing to drill through.
+    groupBy: [],
   },
 }
 

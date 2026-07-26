@@ -2,9 +2,9 @@
 // type (labelCommand) and one label per distinct grouped field value (labelFieldValue),
 // reusing format/idLabels.ts wherever an id is involved. No ANSI, no Node.
 
-import type { Command, CommandType } from '../model/commands.js'
-import type { NavigationRoute } from '../model/view.js'
-import type { PlanetId, RouteId } from '../model/ids.js'
+import type { Command, CommandType, EventCardResolution } from '../model/commands.js'
+import type { NavigationRoute, PlayerView } from '../model/view.js'
+import type { AreaResourceCardId, EventCardId, PlanetId, RouteId } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { buildCostOf } from './paymentEditor.js'
@@ -30,6 +30,13 @@ export interface LabelCtx {
    * there anyway) or when the caller hasn't threaded it through yet.
    */
   battlePlanet?: PlanetId
+  /**
+   * The current redacted view, when the caller has one (iteration 5 Stream 3). Needed by exactly
+   * one thing: {@link labelEventCardForViewer}, which classifies an `EventCardId` by its wire
+   * location so a `DrawnUnread` card is never rendered by name. Without it, event-card ids in
+   * resolutions render as bare `event card #N` — the safe direction, never the leaky one.
+   */
+  view?: PlayerView
 }
 
 function planetName(id: string, ctx: LabelCtx): string {
@@ -69,6 +76,36 @@ function retreatDestinationPlanetId(route: RouteId | null, ctx: LabelCtx): Plane
   return undefined
 }
 
+/**
+ * Redaction-safe Event-card label (doc 03 §8 — the highest-risk area of iteration 5).
+ *
+ * Three wire facts, three behaviours, all decided from the **presence and shape of the wire
+ * field**, never from comparing the viewer to the owner:
+ *
+ *  * `DrawnUnread` — hidden from EVERYONE, its own owner included, until Regrouping Step 8.
+ *    Never named. Returns `an unread event card (#N)`: the id is on the wire and is not the
+ *    secret; the printed name is.
+ *  * absent from `view.state.eventCards` entirely — another player's `Revealed` cards are
+ *    stripped from your view (only `drawnEventCardCounts` survives), so an id we cannot find is
+ *    an id we must not name.
+ *  * `Revealed` (yours), `InPlayArea` (public to everyone), `InCommonPlayArea`, `Discarded` —
+ *    name it. `InPlayArea` in particular is deliberately public across players: that is what
+ *    lets Saboteur/Informant's `ChooseOpponentsEventCardChoice` list opponents' cards by name.
+ *
+ * Without a `view` we cannot classify the id, so we do not name it — the safe direction.
+ */
+export function labelEventCardForViewer(
+  id: EventCardId,
+  view: PlayerView | undefined,
+  catalog?: CatalogIndex,
+): string {
+  if (!view) return `event card #${id}`
+  const entry = view.state.eventCards.find((e) => e.key === id)
+  if (!entry) return `event card #${id}`
+  if (entry.value.location['@kind'] === 'DrawnUnread') return `an unread event card (#${id})`
+  return labelEventCard(id, catalog)
+}
+
 /** Just the destination's printed name (or the `labelRoute` fallback) — no "stay on" wrapping;
  *  used by `labelCommand`'s Retreat case, which already reads "retreat N unit(s) to <this> area M". */
 function retreatDestinationName(route: RouteId | null, ctx: LabelCtx): string {
@@ -78,6 +115,65 @@ function retreatDestinationName(route: RouteId | null, ctx: LabelCtx): string {
   return routeLabel(route, ctx)
 }
 
+
+function areaName(planet: PlanetId, areaIndex: number, ctx: LabelCtx): string {
+  return `${planetName(planet, ctx)} area ${areaIndex}`
+}
+
+function resourceAreaName(id: AreaResourceCardId, ctx: LabelCtx): string {
+  return areaName(id.planet, id.areaIndex, ctx)
+}
+
+/**
+ * A short phrase for one `EventCardResolution` — the "and where / which / how many" half of a
+ * `PlayEventCard` label, so the confirmation screen states the whole decision rather than just
+ * the card's name. One case per wire variant; no legality claims, only description.
+ */
+export function describeResolution(res: EventCardResolution, ctx: LabelCtx): string {
+  switch (res['@kind']) {
+    case 'GainUnitsChoice':
+      return `gain option ${res.optionIndex + 1} in ${areaName(res.planet, res.areaIndex, ctx)}`
+    case 'GainTransportsChoice':
+      return `gain transports on ${res.routes.map((r) => routeLabel(r, ctx)).join(', ') || 'no route'}`
+    case 'DepleteAreasChoice':
+      return res.areas.length === 0
+        ? 'deplete nothing'
+        : `deplete ${res.areas.map((a) => resourceAreaName(a, ctx)).join(', ')}`
+    case 'UndepleteAreaChoice':
+      return res.area === null ? 'undeplete nothing' : `undeplete ${resourceAreaName(res.area, ctx)}`
+    case 'RelocateTransportsChoice':
+      return res.moves.length === 0
+        ? 'move no transports'
+        : `move ${res.moves.map((m) => `${labelTransport(m.key)} → ${routeLabel(m.value, ctx)}`).join(', ')}`
+    case 'ChooseRouteChoice':
+      return `choose ${routeLabel(res.route, ctx)}`
+    case 'SwapZAxisRouteEndpointsChoice':
+      return `swap ${routeLabel(res.routeA, ctx)}'s ${res.routeAMajorEnd ? 'major' : 'minor'} end with ${routeLabel(res.routeB, ctx)}'s ${res.routeBMajorEnd ? 'major' : 'minor'} end`
+    case 'RelocateUnitsChoice':
+      return res.units.length === 0
+        ? 'move no units'
+        : `move ${res.units.length} unit(s) to ${areaName(res.planet, res.areaIndex, ctx)}`
+    case 'PurchaseBuildingOrModuleChoice': {
+      const u = res.upgrade
+      const what =
+        u['@kind'] === 'Building'
+          ? ctx.catalog?.buildingDef(u.id)?.printedName ?? u.id
+          : `${u.id.race} ${u.id.type} module`
+      return `take ${what}`
+    }
+    case 'PurchaseTechnologyChoice':
+      return `take technology "${res.techName}"${res.addOneToHand ? ' (one copy to hand)' : ''}`
+    case 'ChooseOpponentsEventCardChoice':
+      // An `InPlayArea` card is public — naming it here is correct, not a leak (see
+      // resolutionEditor.ts's `opponentsCards` comment). `labelEventCardForViewer` still gates
+      // the DrawnUnread case when a view is on hand.
+      return `target ${labelEventCardForViewer(res.card, ctx.view, ctx.catalog)}`
+    case 'GainConquestPointChoice':
+      return 'take the conquest point'
+    case 'ExecuteAnotherEventCardChoice':
+      return `execute ${labelEventCardForViewer(res.card, ctx.view, ctx.catalog)} instead`
+  }
+}
 
 /** One readable, past-imperative line describing what submitting `cmd` would do. */
 export function labelCommand(cmd: Command, ctx: LabelCtx): string {
@@ -151,11 +247,15 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'DestroyTransport':
       return `destroy ${labelTransport(cmd.transport)}`
     case 'PlayEventCard': {
-      // M11.2–M11.6 reshape: `cards`/`resolutions` replace the old single `card` field — see
-      // docs/design/05-command-layer.md and doc 03 for the real combinatorial-collapse editor;
-      // this is a placeholder label naming the cards only.
-      const names = cmd.cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')
-      return cmd.cards.length > 0 ? `play ${names}` : 'play event card(s)'
+      // M11.2–M11.6 reshape: `cards`/`resolutions` replace the old single `card` field. The label
+      // leads with the printed card name(s) — the decision the user actually makes — and appends
+      // the resolution(s) so the confirmation screen states the whole thing. Every card here is
+      // one of the viewer's OWN currently-Revealed cards (`EventCardTurnQuery.heldRevealedCards`),
+      // which his own view shows by name; nothing redacted passes through this branch.
+      const names = cmd.cards.map((c) => labelEventCard(c, ctx.catalog)).join(' + ')
+      const head = cmd.cards.length > 0 ? `execute ${names}` : 'execute event card(s)'
+      const how = (cmd.resolutions ?? []).map((e) => describeResolution(e.value, ctx))
+      return how.length > 0 ? `${head} — ${how.join('; ')}` : head
     }
     case 'DeclineEventCards':
       return 'decline event cards'
@@ -230,37 +330,41 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       // `TECH_CARD_TO_HAND` is not a phrase — spell both enum values out.
       return cmd.choice === 'DRAW_EVENT_CARD' ? 'draw an event card' : 'take a purchased tech card to hand'
 
-    // ── Battle-modifier Event cards (M11.1) — placeholder labels; doc 03's job to polish ──
+    // ── Event-card commands (M11.1–M11.6, doc 03 §2.3) ────────────────────────────
+    // Every one of these names an `EventCardId`; the card's PRINTED NAME leads and the effect
+    // follows, so the menu reads `use #15 Preemptive Action: place a BUILD order on Char` rather
+    // than `use event card #15`. All of them refer to a card the acting player holds Revealed or
+    // in his own (public) play area, so naming it leaks nothing.
     case 'UseEventCardStartOfBattleAbility':
-      return `use start-of-battle Event card ${labelEventCard(cmd.card, ctx.catalog)}`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: its start-of-battle ability`
     case 'UseRetreatEventCard':
-      return `use retreat Event card ${labelEventCard(cmd.card, ctx.catalog)} to area ${cmd.destAreaIndex}`
-
-    // ── Strategy family + Adaptive Strategy (M11.2) — placeholder labels ──
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: cancel the battle, retreating to area ${cmd.destAreaIndex}`
     case 'UseAdaptiveStrategy':
-      return `use Adaptive Strategy on skirmish ${cmd.skirmishIndex}`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: draw two, choose one on skirmish ${cmd.skirmishIndex}`
     case 'ChooseAdaptiveStrategyCard':
-      return `choose the Adaptive Strategy card for skirmish ${cmd.skirmishIndex}`
-    case 'UseIndustrialStrategy':
-      return `use Industrial Strategy (${labelEventCard(cmd.card, ctx.catalog)})`
+      return `play ${labelCard(cmd.chosen, ctx.catalog)} of the two drawn (skirmish ${cmd.skirmishIndex})`
+    case 'UseIndustrialStrategy': {
+      // Cost comes from the card's own effect data via `buildCostOf` — never a hard-coded literal.
+      const cost = ctx.catalog ? buildCostOf(cmd, ctx.catalog) : undefined
+      const price = cost ? ` (paying ${cost.mineral} mineral ${cost.gas} gas)` : ''
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: buy a conquest point${price}`
+    }
     case 'UseProgressiveStrategy':
-      return `use Progressive Strategy (${labelEventCard(cmd.card, ctx.catalog)})`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: draw the top event card`
     case 'UseSpecializedStrategy':
-      return `use Specialized Strategy (${labelEventCard(cmd.card, ctx.catalog)}), recovering ${cmd.cards.length} card(s)`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: recover ${cmd.cards.length} combat card(s)`
     case 'DeclineStrategyChoice':
-      return `decline the strategy-card choice (${labelEventCard(cmd.card, ctx.catalog)})`
-
-    // ── Planning-phase & pre-execution Event cards (M11.6) — placeholder labels ──
+      return `decline ${labelEventCard(cmd.card, ctx.catalog)}'s offer this Regrouping phase`
     case 'UsePreemptiveAction':
-      return `use Preemptive Action ${labelEventCard(cmd.card, ctx.catalog)} on ${planetName(cmd.planet, ctx)}`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: place a ${cmd.special ? 'special ' : ''}${cmd.type} order on ${planetName(cmd.planet, ctx)}`
     case 'DeclinePreemptiveAction':
-      return 'decline a Preemptive Action'
+      return 'decline the Preemptive Action bonus order'
     case 'UseUnexpectedAction':
-      return `use Unexpected Action ${labelEventCard(cmd.card, ctx.catalog)} on ${planetName(cmd.planet, ctx)}`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: place a ${cmd.special ? 'special ' : ''}${cmd.type} order on ${planetName(cmd.planet, ctx)}`
     case 'DeclineUnexpectedAction':
-      return 'decline an Unexpected Action'
+      return 'decline the Unexpected Action bonus order'
     case 'UseDoubleTime':
-      return `use Double Time (${labelEventCard(cmd.card, ctx.catalog)})`
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: recall workers before executing ${labelOrder(cmd.order)}`
   }
 }
 
@@ -301,11 +405,23 @@ export function labelFieldValue(
       return labelCard(value as number, ctx.catalog)
     case 'eventCardId':
       return labelEventCard(value as number, ctx.catalog)
+    case 'eventCardIdList':
+      // The list-valued group key of doc 03 §5.2: `PlayEventCard.cards` is a SET on the wire, so
+      // the drill level reads as the cards themselves — `#12 Stalling Tactic + #37 Rich Vein`.
+      // Sorted, so the label matches grouping.ts's order-insensitive key.
+      return (
+        [...((value as EventCardId[]) ?? [])]
+          .sort((a, b) => a - b)
+          .map((c) => labelEventCard(c, ctx.catalog))
+          .join(' + ') || 'no event card'
+      )
     case 'resourceCardId':
       return labelResourceCard(value as Parameters<typeof labelResourceCard>[0], ctx.catalog)
     case 'attachment':
     case 'upgrade':
     case 'payment':
+      return JSON.stringify(value)
+    case 'eventCardResolutionMap':
       return JSON.stringify(value)
     case 'enum':
     case 'int':

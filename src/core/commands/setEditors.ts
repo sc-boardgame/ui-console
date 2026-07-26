@@ -2,8 +2,17 @@
 // combat-card discard sets, retreat unit lists, and starting-forces area assignment
 // (docs/agents/tasks/implementation.md §7.4.2-4). No prompting/IO here — just the data shaping.
 
-import type { Command, DiscardCombatCards, PaymentWire, PlaceStartingForces, Retreat } from '../model/commands.js'
-import type { CardId, UnitId } from '../model/ids.js'
+import type {
+  Command,
+  DiscardCombatCards,
+  EventCardResolution,
+  PaymentWire,
+  PlaceStartingForces,
+  PlayEventCard,
+  Retreat,
+  UseSpecializedStrategy,
+} from '../model/commands.js'
+import type { CardId, EventCardId, MapEntry, UnitId } from '../model/ids.js'
 import { idKey } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
 import { findFrame } from '../model/view.js'
@@ -21,6 +30,36 @@ export function cardSetChoices(view: PlayerView, preselected: CardId[], catalog?
   const own = view.state.players.find((p) => p.key === view.player)?.value.hand ?? []
   const chosen = new Set(preselected)
   return own.map((id) => ({ value: id, label: labelCard(id, catalog), checked: chosen.has(id) }))
+}
+
+/**
+ * `UseSpecializedStrategy.cards` (doc 03 §2.2) — the same `cardSet` editable aspect as
+ * `DiscardCombatCards`, but a different source: Specialized Strategy recovers up to `maxCards`
+ * combat cards from the player's own **discard pile or combat-card draw pile**, never from his
+ * hand. A sibling builder rather than a parameter on {@link cardSetChoices}, so neither can drift
+ * into meaning "some set of cards, from somewhere".
+ *
+ * Redaction: `discardPile` is public (face-up), `combatCardDrawPile` is owner-only — the wire
+ * already encodes that by shipping it populated in your own view and **empty** in everyone
+ * else's. This branches on that emptiness and never compares the viewer to the owner, so it
+ * cannot leak whatever the server chose to withhold. Each row is labeled with its source, so a
+ * player recovering from the draw pile can see he is looking at his own hidden information.
+ */
+export function recoverableCardChoices(
+  view: PlayerView,
+  preselected: readonly CardId[],
+  catalog?: CatalogIndex,
+): CardChoice[] {
+  const own = view.state.players.find((p) => p.key === view.player)?.value
+  const chosen = new Set(preselected)
+  const rows: CardChoice[] = []
+  for (const id of own?.discardPile ?? []) {
+    rows.push({ value: id, label: `${labelCard(id, catalog)} · discard`, checked: chosen.has(id) })
+  }
+  for (const id of own?.combatCardDrawPile ?? []) {
+    rows.push({ value: id, label: `${labelCard(id, catalog)} · draw pile`, checked: chosen.has(id) })
+  }
+  return rows
 }
 
 export interface UnitChoice {
@@ -73,8 +112,26 @@ export function withPayment<T extends Command & { payment: PaymentWire }>(cmd: T
   return { ...cmd, payment }
 }
 
-export function withCards(cmd: DiscardCombatCards, cards: number[]): DiscardCombatCards {
+export function withCards<T extends DiscardCombatCards | UseSpecializedStrategy>(cmd: T, cards: CardId[]): T {
   return { ...cmd, cards }
+}
+
+/**
+ * Return a copy of `cmd` with `card`'s resolution set (or removed, when `resolution` is
+ * `undefined`). `resolutions` is a wire map — `MapEntry[]` — and must always be present, `[]`
+ * when empty; the server's strict decoder rejects a missing field.
+ */
+export function withResolution(
+  cmd: PlayEventCard,
+  card: EventCardId,
+  resolution: EventCardResolution | undefined,
+): PlayEventCard {
+  const rest: MapEntry<EventCardId, EventCardResolution>[] = (cmd.resolutions ?? []).filter((e) => e.key !== card)
+  if (resolution === undefined) return { ...cmd, resolutions: rest }
+  // Keep `cards` order so a two-card command's map reads the way its menu label does.
+  const next = [...rest, { key: card, value: resolution }]
+  next.sort((a, b) => cmd.cards.indexOf(a.key) - cmd.cards.indexOf(b.key))
+  return { ...cmd, resolutions: next }
 }
 
 export function withRetreatUnits(cmd: Retreat, units: UnitId[]): Retreat {

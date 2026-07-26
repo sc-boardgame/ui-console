@@ -4,13 +4,14 @@ import type {
   DrawResearchCombatCards,
   PassResearchStep,
   PlaceOrder,
+  PlayEventCard,
   PurchaseTechnology,
   Retreat,
   RevealOrder,
 } from '../model/commands.js'
-import type { NavigationRoute } from '../model/view.js'
+import type { NavigationRoute, PlayerView } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
-import { labelCommand, labelFieldValue } from './labels.js'
+import { describeResolution, labelCommand, labelEventCardForViewer, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
 // Minimal fake CatalogIndex: nothing on it is touched by labelCommand's RevealOrder case anymore
@@ -175,5 +176,145 @@ describe('labelCommand / labelFieldValue — Retreat destination planet (B3)', (
     expect(labelFieldValue('routeId', 4, ctx, { type: 'BuildTransport', fieldName: 'route' })).toBe(
       'r4 (Char ↔ Tarsonis)',
     )
+  })
+})
+
+// ── Iteration 5 Stream 3 (doc 03 §2.3, §8) — Event-card labels and redaction ──
+
+function eventCatalog(): CatalogIndex {
+  const names: Record<number, string> = { 12: 'Stalling Tactic', 15: 'Preemptive Action', 21: 'Reinforcements', 37: 'Rich Vein' }
+  const planets: Record<string, string> = { char: 'Char' }
+  return {
+    planetName: (id: string) => planets[id] ?? id,
+    eventCardName: (id: number) => (names[id] ? `#${id} ${names[id]}` : `event card #${id}`),
+    unitName: (id: string) => id,
+  } as unknown as CatalogIndex
+}
+
+function viewWithCards(cards: { id: number; kind: 'DrawnUnread' | 'Revealed' | 'InPlayArea'; player: string }[]): PlayerView {
+  return {
+    player: 'player1',
+    state: { eventCards: cards.map((c) => ({ key: c.id, value: { id: c.id, location: { '@kind': c.kind, player: c.player } } })) },
+  } as unknown as PlayerView
+}
+
+describe('labelEventCardForViewer — redaction (doc 03 §8)', () => {
+  const catalog = eventCatalog()
+
+  // The load-bearing one: a DrawnUnread card is hidden from EVERYONE, including its owner,
+  // until Regrouping Step 8. Never named.
+  it("never names a DrawnUnread card, not even the viewer's own", () => {
+    const view = viewWithCards([{ id: 12, kind: 'DrawnUnread', player: 'player1' }])
+    const label = labelEventCardForViewer(12, view, catalog)
+    expect(label).toBe('an unread event card (#12)')
+    expect(label).not.toContain('Stalling Tactic')
+  })
+
+  it('names a card the viewer holds Revealed', () => {
+    const view = viewWithCards([{ id: 12, kind: 'Revealed', player: 'player1' }])
+    expect(labelEventCardForViewer(12, view, catalog)).toBe('#12 Stalling Tactic')
+  })
+
+  // InPlayArea is PUBLIC across players — that is exactly what lets Saboteur/Informant name an
+  // opponent's card. Correct and intended; do not "fix" it.
+  it("names another player's InPlayArea card — public by design", () => {
+    const view = viewWithCards([{ id: 12, kind: 'InPlayArea', player: 'player2' }])
+    expect(labelEventCardForViewer(12, view, catalog)).toBe('#12 Stalling Tactic')
+  })
+
+  // Another player's Revealed cards are stripped from the view entirely (only
+  // drawnEventCardCounts survives) — an id we cannot find is an id we must not name. Branching
+  // on presence of the wire field, never on comparing viewer to owner.
+  it('does not name an id the view does not carry at all', () => {
+    const view = viewWithCards([])
+    expect(labelEventCardForViewer(12, view, catalog)).toBe('event card #12')
+  })
+
+  it('does not name anything without a view to classify against', () => {
+    expect(labelEventCardForViewer(12, undefined, catalog)).toBe('event card #12')
+  })
+})
+
+describe('describeResolution', () => {
+  const ctx: LabelCtx = { catalog: eventCatalog() }
+
+  it('names the where/which/how-many half of each resolution', () => {
+    expect(describeResolution({ '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 }, ctx)).toBe(
+      'gain option 2 in Char area 2',
+    )
+    expect(describeResolution({ '@kind': 'UndepleteAreaChoice', area: null }, ctx)).toBe('undeplete nothing')
+    expect(
+      describeResolution(
+        { '@kind': 'UndepleteAreaChoice', area: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 1 } },
+        ctx,
+      ),
+    ).toBe('undeplete Char area 1')
+    expect(describeResolution({ '@kind': 'GainConquestPointChoice' }, ctx)).toBe('take the conquest point')
+    expect(describeResolution({ '@kind': 'DepleteAreasChoice', areas: [] }, ctx)).toBe('deplete nothing')
+    expect(describeResolution({ '@kind': 'RelocateTransportsChoice', moves: [] }, ctx)).toBe('move no transports')
+  })
+
+  it('routes an event-card id in a resolution through the redaction-safe labeler', () => {
+    const view = viewWithCards([{ id: 12, kind: 'DrawnUnread', player: 'player1' }])
+    const label = describeResolution({ '@kind': 'ExecuteAnotherEventCardChoice', card: 12 }, { catalog: eventCatalog(), view })
+    expect(label).not.toContain('Stalling Tactic')
+    expect(label).toBe('execute an unread event card (#12) instead')
+  })
+})
+
+describe('labelCommand — PlayEventCard and the 13 Event-card commands (doc 03 §2.3)', () => {
+  const ctx: LabelCtx = { catalog: eventCatalog() }
+
+  it('leads with the printed card name(s) and appends the resolution', () => {
+    const cmd: PlayEventCard = {
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [21],
+      resolutions: [{ key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 0, planet: 'char', areaIndex: 3 } }],
+    }
+    expect(labelCommand(cmd, ctx)).toBe('execute #21 Reinforcements — gain option 1 in Char area 3')
+  })
+
+  it('joins a two-card Versatile Strategy play with " + "', () => {
+    const cmd: PlayEventCard = { '@type': 'PlayEventCard', player: 'player1', cards: [12, 37], resolutions: [] }
+    expect(labelCommand(cmd, ctx)).toBe('execute #12 Stalling Tactic + #37 Rich Vein')
+  })
+
+  it('the printed name leads every one of the 13 Event-card commands', () => {
+    const commands = [
+      { '@type': 'UsePreemptiveAction', player: 'p', card: 15, type: 'BUILD', special: false, planet: 'char' },
+      { '@type': 'UseUnexpectedAction', player: 'p', card: 15, type: 'BUILD', special: true, planet: 'char' },
+      { '@type': 'UseProgressiveStrategy', player: 'p', card: 12 },
+      { '@type': 'DeclineStrategyChoice', player: 'p', card: 12 },
+      { '@type': 'UseSpecializedStrategy', player: 'p', card: 12, cards: [1, 2] },
+      { '@type': 'UseEventCardStartOfBattleAbility', player: 'p', order: { owner: 'p', type: 'MOBILIZE', special: false, index: 0 }, card: 12 },
+    ] as const
+    for (const cmd of commands) {
+      const label = labelCommand(cmd as never, ctx)
+      expect(label, cmd['@type']).toMatch(/#\d+ [A-Z]/)
+    }
+    expect(
+      labelCommand(
+        { '@type': 'UsePreemptiveAction', player: 'p', card: 15, type: 'BUILD', special: false, planet: 'char' } as never,
+        ctx,
+      ),
+    ).toBe('use #15 Preemptive Action: place a BUILD order on Char')
+  })
+})
+
+describe('labelFieldValue — the list-valued cards key (doc 03 §5.2)', () => {
+  const ctx: LabelCtx = { catalog: eventCatalog() }
+
+  it('renders a cards list as sorted, " + "-joined printed names', () => {
+    expect(labelFieldValue('eventCardIdList', [37, 12], ctx)).toBe('#12 Stalling Tactic + #37 Rich Vein')
+    expect(labelFieldValue('eventCardIdList', [12], ctx)).toBe('#12 Stalling Tactic')
+  })
+
+  it('is order-insensitive, matching grouping.ts\'s own key', () => {
+    expect(labelFieldValue('eventCardIdList', [12, 37], ctx)).toBe(labelFieldValue('eventCardIdList', [37, 12], ctx))
+  })
+
+  it('degrades to a phrase rather than "undefined" for an empty list', () => {
+    expect(labelFieldValue('eventCardIdList', [], ctx)).toBe('no event card')
   })
 })

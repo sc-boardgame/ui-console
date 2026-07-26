@@ -250,4 +250,89 @@ describe('COMMAND_SPECS', () => {
       expect(COMMAND_SPECS.Retreat.groupBy).toEqual(['route', 'destAreaIndex'])
     })
   })
+
+  // Iteration 5 Stream 3 (doc 03 §2/§3) — the 13 Event-card commands + PlayEventCard's reshape.
+  describe('M11 — Event-card commands (doc 03)', () => {
+    it('the 13 straightforward specs match doc 03 §2.1 field-for-field', () => {
+      const expected: Record<string, { phase: string; fields: string[]; groupBy: string[] }> = {
+        UseEventCardStartOfBattleAbility: { phase: 'combat', fields: ['order', 'card'], groupBy: ['card'] },
+        UseRetreatEventCard: {
+          phase: 'combat',
+          fields: ['order', 'card', 'destAreaIndex'],
+          groupBy: ['card', 'destAreaIndex'],
+        },
+        UseAdaptiveStrategy: {
+          phase: 'combat',
+          fields: ['order', 'skirmishIndex', 'card'],
+          groupBy: ['skirmishIndex'],
+        },
+        ChooseAdaptiveStrategyCard: {
+          phase: 'combat',
+          fields: ['order', 'skirmishIndex', 'chosen'],
+          groupBy: ['chosen'],
+        },
+        UseIndustrialStrategy: { phase: 'regrouping', fields: ['card', 'payment'], groupBy: [] },
+        UseProgressiveStrategy: { phase: 'regrouping', fields: ['card'], groupBy: [] },
+        UseSpecializedStrategy: { phase: 'regrouping', fields: ['card', 'cards'], groupBy: [] },
+        DeclineStrategyChoice: { phase: 'regrouping', fields: ['card'], groupBy: [] },
+        UsePreemptiveAction: {
+          phase: 'planning',
+          fields: ['card', 'type', 'special', 'planet'],
+          groupBy: ['type', 'special', 'planet'],
+        },
+        DeclinePreemptiveAction: { phase: 'planning', fields: [], groupBy: [] },
+        UseUnexpectedAction: {
+          phase: 'planning',
+          fields: ['card', 'type', 'special', 'planet'],
+          groupBy: ['type', 'special', 'planet'],
+        },
+        DeclineUnexpectedAction: { phase: 'planning', fields: [], groupBy: [] },
+        UseDoubleTime: { phase: 'execution', fields: ['order', 'card'], groupBy: [] },
+      }
+      expect(Object.keys(expected)).toHaveLength(13)
+      for (const [type, want] of Object.entries(expected)) {
+        const spec = COMMAND_SPECS[type as keyof typeof COMMAND_SPECS]
+        expect(spec.phase, type).toBe(want.phase)
+        expect(
+          spec.fields.map((f) => f.name),
+          type,
+        ).toEqual(want.fields)
+        expect(spec.groupBy, type).toEqual(want.groupBy)
+      }
+    })
+
+    // The engine's `legalUse{Industrial,Progressive,Specialized}Strategy`/
+    // `legalDeclineStrategyChoice` all gate on `Frame.RegroupingFrame.pendingStrategyChoices` —
+    // Stream 1's placeholder said `combat`, and the code wins.
+    it('the four Strategy-choice commands sit in the regrouping phase, not combat', () => {
+      for (const type of [
+        'UseIndustrialStrategy',
+        'UseProgressiveStrategy',
+        'UseSpecializedStrategy',
+        'DeclineStrategyChoice',
+      ] as const) {
+        expect(COMMAND_SPECS[type].phase, type).toBe('regrouping')
+      }
+    })
+
+    it('UseIndustrialStrategy is payment-editable; UseSpecializedStrategy reuses the cardSet aspect', () => {
+      expect(COMMAND_SPECS.UseIndustrialStrategy.editable).toEqual(['payment'])
+      expect(COMMAND_SPECS.UseSpecializedStrategy.editable).toEqual(['cardSet'])
+    })
+
+    it('PlayEventCard carries cards + resolutions, collapses on eventCardResolution, groups by cards', () => {
+      const spec = COMMAND_SPECS.PlayEventCard
+      expect(spec.fields.map((f) => f.name)).toEqual(['cards', 'resolutions'])
+      expect(spec.fields[0]?.kind).toBe('eventCardIdList')
+      expect(spec.fields[1]?.kind).toBe('eventCardResolutionMap')
+      expect(spec.editable).toEqual(['eventCardResolution'])
+      expect(spec.groupBy).toEqual(['cards'])
+    })
+
+    it('DeclineEventCards is unchanged — no fields, no groupBy (§5.3)', () => {
+      expect(COMMAND_SPECS.DeclineEventCards.fields).toEqual([])
+      expect(COMMAND_SPECS.DeclineEventCards.groupBy).toEqual([])
+      expect(COMMAND_SPECS.DeclineEventCards.editable).toBeUndefined()
+    })
+  })
 })
