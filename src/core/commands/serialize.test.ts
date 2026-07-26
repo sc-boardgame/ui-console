@@ -104,6 +104,24 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
     expect(commandFromWire(wire)).toEqual(wire)
   })
 
+  // doc 02 §1/§7 — PurchaseTechnology: a payment map alongside a bare `techName` string field.
+  it('PurchaseTechnology with a techName string + payment entries', () => {
+    const cmd: Command = {
+      '@type': 'PurchaseTechnology',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      techName: 'Siege Tech',
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PurchaseTechnology',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      techName: 'Siege Tech',
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }],
+    })
+  })
+
   it('PurchaseBuildingOrModule with @kind upgrade + payment entries', () => {
     const cmd: Command = {
       '@type': 'PurchaseBuildingOrModule',

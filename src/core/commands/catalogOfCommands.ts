@@ -6,11 +6,14 @@
 // always injected from the active seat) — serialize.ts relies on this order to build strict
 // wire objects.
 //
-// Iteration 5 (M10.2–M10.5/M11.1–M11.6) added the 17 new `@type`s below with placeholder specs —
-// summary/groupBy only, deliberately no new `editable` aspect wiring (the combinatorial-collapse
-// design for `PlayEventCard`'s resolutions and the Research/Strategy-card editors are docs 02/03's
-// job, not this stream's) — so the roster/field-list alarm and the chained exhaustiveness tests
-// go green without widening this stream past "declare the shape".
+// Iteration 5 Stream 1 (M10.2–M10.5/M11.1–M11.6) added the 17 new `@type`s below with placeholder
+// specs — summary/groupBy only, deliberately no new `editable` aspect wiring — so the
+// roster/field-list alarm and the chained exhaustiveness tests went green without widening that
+// stream past "declare the shape". Stream 2 (docs/agents/tasks/iteration5/02-research-modules-
+// buildings-special-orders.md) then turned the 4 Research-order placeholders and the `special`/
+// `useSpecialDiscount` groupBy/editable wiring into real specs (see docs/design/05-command-layer.md
+// for the summary). `PlayEventCard`'s combinatorial-collapse design remains Stream 3's job — its
+// spec below is still the Stream 1 placeholder.
 
 import type { CommandType } from '../model/commands.js'
 
@@ -153,11 +156,15 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [
       field({ name: 'type', kind: 'enum', enumValues: ORDER_TYPES, prompt: 'Which order type?' }),
       field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
-      // M10.4 (`SPO-BG-*`): not editable/groupBy here — carried verbatim from whichever
-      // legal-commands candidate (ordinary or special) the player picked.
+      // M10.4 (`SPO-BG-*`): a real drill choice, not carried verbatim — the player picks between
+      // whichever ordinary/special candidates `legal-commands` offers for this type+planet, so it
+      // belongs in groupBy (below), unlike the five build commands' trailing `useSpecialDiscount`.
       field({ name: 'special', kind: 'bool', prompt: 'Is this a special order?' }),
     ],
-    groupBy: ['type', 'planet'],
+    // 'special' sits between 'type' and 'planet': normal/special is a drill level of its own
+    // ("normal or special RESEARCH order?"), skipped silently by grouping.ts when only one is on
+    // offer — same "elide the single-value level" rule as everywhere else.
+    groupBy: ['type', 'special', 'planet'],
   },
 
   // ── Execution reveal/resolve ─────────────────────────────────────────────────
@@ -265,20 +272,24 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     groupBy: ['upgrade'],
   },
 
-  // ── Research order sub-steps (M10.2 / special-order M10.4) ───────────────────
+  // ── Research order sub-steps (M10.2 / special-order M10.4) — doc 02 §1.2 ─────
+  // A single Research order is open at a time (its own `ResearchFrame`, one per player), so
+  // unlike the per-order build/mobilize sub-steps there is never more than one candidate to
+  // drill through here — `groupBy: []` (grouping.ts's own "single distinct value" elision would
+  // produce the same menu either way, but doc 02's table says so explicitly).
   DrawResearchCombatCards: {
     type: 'DrawResearchCombatCards',
     phase: 'research',
-    summary: 'draw research combat cards',
+    summary: 'draw 3 combat cards',
     fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
-    groupBy: ['order'],
+    groupBy: [],
   },
   PassResearchStep: {
     type: 'PassResearchStep',
     phase: 'research',
-    summary: 'pass the current research step',
+    summary: 'pass this research step',
     fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
-    groupBy: ['order'],
+    groupBy: [],
   },
   PurchaseTechnology: {
     type: 'PurchaseTechnology',
@@ -286,17 +297,22 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     summary: 'purchase a technology',
     fields: [
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
-      // Catalog-driven bare string, same convention as BuildUnit.unit (labels.ts's deviation
-      // note) — not a small closed enum, so no enumValues.
-      field({ name: 'techName', kind: 'string', prompt: 'Which technology (by name)?', suggestFrom: 'catalog' }),
+      // `techName` names a *design*, not an id — buying it buys every copy in the player's
+      // technology deck (RCH-BG-050). No `FieldSpec.kind` fits exactly; per doc 02 §1.2 this is
+      // 'enum' with `suggestFrom: 'catalog'` and no closed `enumValues` (composer.ts's
+      // `suggestionsFor` supplies the real candidates from the viewer's own `technologyDeck`) —
+      // same catalog-driven-enum-without-values convention as `BuildUnit.unit`
+      // (05-command-layer.md's "Deviations from the plan"). Do NOT invent a `techNameId` kind.
+      field({ name: 'techName', kind: 'enum', prompt: 'Which technology (by name)?', suggestFrom: 'catalog' }),
       field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
     ],
+    editable: ['payment'],
     groupBy: ['techName'],
   },
   ChooseSpecialResearchCapability: {
     type: 'ChooseSpecialResearchCapability',
     phase: 'research',
-    summary: 'choose a special research capability',
+    summary: 'special order: choose a capability',
     fields: [
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'choice', kind: 'enum', enumValues: SPECIAL_RESEARCH_CAPABILITIES, prompt: 'Which capability?' }),

@@ -70,6 +70,7 @@ export {
   toWire,
   tallyLine,
   buildCostOf,
+  costHintLine,
   workerAvailabilityLine,
 } from './commands/paymentEditor.js'
 export type { PaymentOption, PaymentState, BuildCommand } from './commands/paymentEditor.js'

@@ -39,6 +39,43 @@ combinatorial-collapse design for `PlayEventCard`'s cross product of held cards 
 (that is a follow-on stream's job; see `08-drift-alarm.md`'s closing paragraph for the exact
 before/after roster counts).
 
+**Iteration 5 Stream 2** (`docs/agents/tasks/iteration5/02-research-modules-buildings-special-orders.md`)
+turned Stream 1's Research/special-order placeholders into the real specs: a new `phase: 'research'`
+(a Research order's sub-step commands are no more "build" than a Mobilize order's are), and —
+
+- `DrawResearchCombatCards` / `PassResearchStep`: `order` only, `groupBy: []` — a Research order's
+  own `ResearchFrame` is one-per-player, so there's never more than one candidate to drill through.
+- `PurchaseTechnology`: `order`, `techName`, `payment`; `editable: ['payment']`, `groupBy:
+  ['techName']`. `techName` names a *design* on the wire, not an id (buying it buys every copy in
+  the player's `technologyDeck`, `RCH-BG-050`) — no `FieldSpec.kind` fits exactly, so it's `'enum'`
+  with `suggestFrom: 'catalog'` and no closed `enumValues`, the same catalog-driven-open-enum
+  convention as `BuildUnit.unit` (see "Deviations from the plan" below) — extended into the
+  `enumValues` roster test as a second named exception rather than a blanket skip.
+- `ChooseSpecialResearchCapability`: `order`, `choice` (`DRAW_EVENT_CARD` / `TECH_CARD_TO_HAND`),
+  `groupBy: ['choice']`.
+- `PlaceOrder.groupBy` gained `special` as a genuine drill level — `['type', 'special', 'planet']`
+  — because unlike the five build commands' trailing `useSpecialDiscount` (still carried verbatim,
+  still absent from both `editable` and `groupBy`), `special` is a real choice between whichever
+  ordinary/special candidates `legal-commands` offers for a type+planet; grouping's usual
+  single-value elision means it never surfaces an extra menu level when only one is on offer.
+
+`labelCommand` picked up matching real labels (a quoted, cost-annotated `purchase technology
+"Siege Tech" (paying 2 mineral 1 gas)`, the two capability phrases spelled out, `special` named on
+`PlaceOrder`, and a ` (−1 resource, special order discount)` suffix distinguishing the
+`useSpecialDiscount` sibling leaves). `paymentEditor.ts`'s `buildCostOf` grew two more cases —
+`PurchaseTechnology` (a single catalog lookup by `techName` against `catalog.raw.cards`, since
+every copy of a design shares one printed cost) and `UseIndustrialStrategy` (Stream 3's command,
+but its cost hint lives here: read from `EventCardDef.effects`' `OffersConquestPointForResourceCostAtRegroupingOpen.cost`,
+never a hard-coded literal) — plus a new `costHintLine(cost, useSpecialDiscount)` that renders the
+special-order discount as an either-or (`need 2 mineral 1 gas, or 1 of either less (special
+discount)`) rather than guessing which resource the player will drop; the hint is a hint, the
+server's `IncorrectResourcePayment` remains the authority. `composer.ts`'s `suggestionsFor` special-
+cases two field *names* (not kinds) ahead of the normal `kind` switch: `techName` sources
+candidates from the viewer's own `technologyDeck` via `catalog.techNamesInDeck` (owner-only in the
+view, so it's empty for any other seat — no redaction leak), and `choice` annotates
+`TECH_CARD_TO_HAND` with its precondition. No new editable aspect, no new editor — every one of
+these commands' parameter spaces was already a small enumerable the existing machinery handles.
+
 ## Grouping (`core/commands/grouping.ts`)
 
 `buildMenuTree(commands, ctx) → MenuNode[]` — pure, lazy, unit-tested. Level 1 groups by
@@ -112,11 +149,11 @@ impersonation guard).
 - `BuildUnit.unit` is a bare catalog `UnitDefId` string on the wire (not a composite
   `UnitId`); it is spec'd as a catalog-driven enum-like field rather than one of the listed id
   kinds, and labeled via `catalog.unitName`.
-- `labelCommand` receives `{catalog, routes, orderStacks?}` — the last one added so a
-  `RevealOrder` label can name the order's (public) planet without decoding the still-face-down
-  `OrderId`: it recovers the planet by flattening the viewer's `PlayerView.orderStacks`,
-  filtering to the order owner's entries, and indexing into that list the same way
-  `LegalCommandGenerator` orders its `RevealOrder` candidates, falling back to the bare `(#N)`
-  form when it can't resolve. Otherwise labels still name only what the command itself carries
-  (a `BuildUnit` label names unit + area, not the active planet — which the §7.3 context banner
-  supplies instead).
+- `labelCommand` receives `{catalog, routes}` (per the measured code, not the plan's original
+  `{catalog, routes, orderStacks?}` — `RevealOrder`'s label ended up NOT naming the order's planet
+  at all: PLAN-BG-060 keeps a face-down order's type/planet binding hidden even from its own
+  owner, and the redacted `orderStacks` (owner + stack position only) can't recover which specific
+  `OrderId` sits where without guessing. The label is the bare `(#N)` form; see the long comment
+  on `labelCommand`'s `RevealOrder` case). Otherwise labels still name only what the command
+  itself carries (a `BuildUnit` label names unit + area, not the active planet — which the §7.3
+  context banner supplies instead).

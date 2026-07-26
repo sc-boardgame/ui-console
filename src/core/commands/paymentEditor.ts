@@ -10,6 +10,8 @@ import type {
   BuildWorkers,
   PaymentWire,
   PurchaseBuildingOrModule,
+  PurchaseTechnology,
+  UseIndustrialStrategy,
 } from '../model/commands.js'
 import { idKey } from '../model/ids.js'
 import type { PermanentResourceId, PlayerId, ResourceCardId } from '../model/ids.js'
@@ -162,8 +164,18 @@ export function tallyLine(state: PaymentState, cost?: Cost): string {
   ].join(' · ')
 }
 
-/** The build/purchase command kinds that carry a `payment` — the ones {@link buildCostOf} handles. */
-export type BuildCommand = BuildUnit | BuildBase | BuildTransport | BuildWorkers | PurchaseBuildingOrModule
+/** The build/purchase/research command kinds that carry a `payment` — the ones {@link buildCostOf}
+ *  handles. `PurchaseTechnology`/`UseIndustrialStrategy` (doc 02 §3) join the five construction
+ *  commands here; `UseIndustrialStrategy` is Stream 3's command, but its cost hint is this
+ *  module's job since it's the same "printed Cost, one lookup" shape as everything else here. */
+export type BuildCommand =
+  | BuildUnit
+  | BuildBase
+  | BuildTransport
+  | BuildWorkers
+  | PurchaseBuildingOrModule
+  | PurchaseTechnology
+  | UseIndustrialStrategy
 
 /** The command's player's race, via their faction on `view` — undefined if either is missing. */
 function raceOf(player: PlayerId, view?: PlayerView): Race | undefined {
@@ -201,7 +213,35 @@ export function buildCostOf(command: BuildCommand, catalog: CatalogIndex, view?:
       if (!perWorker) return undefined
       return { mineral: perWorker.mineral * command.count, gas: perWorker.gas * command.count }
     }
+    case 'PurchaseTechnology': {
+      // Every copy of a named design shares one printed cost, and the purchase pays it once
+      // (RCH-BG-050) — a single catalog lookup, not a sum over copies.
+      for (const c of catalog.raw.cards) {
+        if (c.kind === 'TechnologyCard' && c.techName === command.techName) return c.cost
+      }
+      return undefined
+    }
+    case 'UseIndustrialStrategy': {
+      // Cost lives on the card's own effect data, not a hard-coded literal — Industrial Strategy
+      // prints `Cost(1, 1)`, but that's the catalog's fact to state, not this module's.
+      const effect = catalog
+        .eventCardDef(command.card)
+        ?.effects.find((e) => e.kind === 'OffersConquestPointForResourceCostAtRegroupingOpen')
+      return effect?.cost
+    }
   }
+}
+
+/**
+ * The printed-cost "need" hint for a build/purchase command, accounting for the M10.4
+ * special-order discount: the engine accepts a payment totalling exactly one mineral OR one gas
+ * less than printed (the player's implicit choice) — there is no single correct discounted
+ * number, so the hint reads as a range/either-or rather than silently subtracting from one side.
+ * The hint is a hint; `IncorrectResourcePayment` remains the authority.
+ */
+export function costHintLine(cost: Cost, useSpecialDiscount: boolean): string {
+  const base = `need ${cost.mineral} mineral ${cost.gas} gas`
+  return useSpecialDiscount ? `${base}, or 1 of either less (special discount)` : base
 }
 
 /** A one-line worker-availability hint, e.g. `workers: 3 available · 2 unavailable`. */

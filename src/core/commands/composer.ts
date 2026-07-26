@@ -26,6 +26,27 @@ const SIDES = ['NORTH', 'EAST', 'SOUTH', 'WEST']
 export function suggestionsFor(field: FieldSpec, ctx: ComposerCtx): Suggestion[] {
   const { view, catalog, seat } = ctx
 
+  // `PurchaseTechnology.techName` (doc 02 §4): a catalog-driven open 'enum' (no `enumValues`,
+  // see catalogOfCommands.ts) — the real candidates are the distinct technology names in the
+  // viewer's OWN `technologyDeck` (owner-only in the view, so this yields nothing for other
+  // seats — correct, no redaction leak; buying a name buys every copy, RCH-BG-050).
+  if (field.kind === 'enum' && field.name === 'techName') {
+    if (!view || !seat || !catalog) return []
+    const deck = view.state.players.find((p) => p.key === seat)?.value.technologyDeck ?? []
+    return catalog.techNamesInDeck(deck).map((name) => ({ value: name, label: name }))
+  }
+
+  // `ChooseSpecialResearchCapability.choice` (doc 02 §4): the two `SpecialResearchCapability`
+  // values, with `TECH_CARD_TO_HAND` annotated — it's only a legal choice after a combat-deck
+  // technology purchase this Research order (the engine, not the console, gates that; this is
+  // just an explanatory label on the composer's suggestion).
+  if (field.kind === 'enum' && field.name === 'choice') {
+    return (field.enumValues ?? []).map((v) => ({
+      value: v,
+      label: v === 'TECH_CARD_TO_HAND' ? `${v} (only after a combat-deck technology purchase this order)` : v,
+    }))
+  }
+
   switch (field.kind) {
     case 'planetId': {
       if (!view) return []

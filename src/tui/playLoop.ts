@@ -14,6 +14,7 @@ import { formatEvent } from '../core/format/event.js'
 import { formatStatusLine } from '../core/format/status.js'
 import { buildBoard } from '../core/format/board.js'
 import { buildBattle } from '../core/format/battle.js'
+import { buildHand } from '../core/format/hand.js'
 import { ServerUnreachableError } from '../core/transport/errors.js'
 import type { GameStatus } from '../core/model/view.js'
 import { bold, dim, red } from './ansi.js'
@@ -144,7 +145,10 @@ async function renderFrame(ctx: ReplContext, status: GameStatus, footer: string 
   try {
     const { view } = await ctx.session.view()
     const battle = findFrame(view, 'BattleFrame')
-    body = battle ? buildBattle(view, catalog(ctx)) : buildBoard(view, catalog(ctx))
+    // M10.2: a ResearchFrame has no useful board rendering — the hand screen is where the
+    // technology cards you can buy actually live (doc 04 §3.2).
+    const research = findFrame(view, 'ResearchFrame')
+    body = battle ? buildBattle(view, catalog(ctx)) : research ? buildHand(view, catalog(ctx)) : buildBoard(view, catalog(ctx))
   } catch {
     body = [dim('(view unavailable)')]
   }

@@ -109,10 +109,11 @@ describe('COMMAND_SPECS', () => {
     }
   })
 
-  it('enum fields declare enumValues', () => {
+  it('enum fields declare enumValues, except the catalog-driven open ones (BuildUnit.unit, PurchaseTechnology.techName)', () => {
+    const CATALOG_DRIVEN_OPEN_ENUMS = new Set(['unit', 'techName'])
     for (const spec of Object.values(COMMAND_SPECS)) {
       for (const f of spec.fields) {
-        if (f.kind === 'enum' && f.name !== 'unit') {
+        if (f.kind === 'enum' && !CATALOG_DRIVEN_OPEN_ENUMS.has(f.name)) {
           expect(f.enumValues, `${spec.type}.${f.name}`).toBeDefined()
         }
       }
@@ -188,5 +189,57 @@ describe('COMMAND_SPECS', () => {
 
   it('ChooseSplashCasualty fields match the model (order, target)', () => {
     expect(COMMAND_SPECS.ChooseSplashCasualty.fields.map((f) => f.name)).toEqual(['order', 'target'])
+  })
+
+  // Iteration 5 Stream 2 (doc 02 §1) — Research order sub-steps + M10.4's `special`/
+  // `useSpecialDiscount` drill-down wiring.
+  describe('M10 — Research order sub-steps and special orders (doc 02)', () => {
+    it('PlaceOrder adds `special` as a real drill level, between type and planet', () => {
+      expect(COMMAND_SPECS.PlaceOrder.groupBy).toEqual(['type', 'special', 'planet'])
+    })
+
+    it('DrawResearchCombatCards / PassResearchStep have just an order field and no groupBy', () => {
+      expect(COMMAND_SPECS.DrawResearchCombatCards.fields.map((f) => f.name)).toEqual(['order'])
+      expect(COMMAND_SPECS.DrawResearchCombatCards.groupBy).toEqual([])
+      expect(COMMAND_SPECS.PassResearchStep.fields.map((f) => f.name)).toEqual(['order'])
+      expect(COMMAND_SPECS.PassResearchStep.groupBy).toEqual([])
+    })
+
+    it('PurchaseTechnology fields match the model (order, techName, payment), is payment-editable, groups by techName', () => {
+      expect(COMMAND_SPECS.PurchaseTechnology.fields.map((f) => f.name)).toEqual(['order', 'techName', 'payment'])
+      expect(COMMAND_SPECS.PurchaseTechnology.editable).toEqual(['payment'])
+      expect(COMMAND_SPECS.PurchaseTechnology.groupBy).toEqual(['techName'])
+      const techName = COMMAND_SPECS.PurchaseTechnology.fields.find((f) => f.name === 'techName')
+      expect(techName?.kind).toBe('enum')
+      expect(techName?.enumValues).toBeUndefined()
+      expect(techName?.suggestFrom).toBe('catalog')
+    })
+
+    it('ChooseSpecialResearchCapability fields match the model (order, choice) with the two capability values', () => {
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.map((f) => f.name)).toEqual(['order', 'choice'])
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.find((f) => f.name === 'choice')?.enumValues).toEqual([
+        'DRAW_EVENT_CARD',
+        'TECH_CARD_TO_HAND',
+      ])
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.groupBy).toEqual(['choice'])
+    })
+
+    it('all four Research commands use the research phase', () => {
+      for (const type of [
+        'DrawResearchCombatCards',
+        'PassResearchStep',
+        'PurchaseTechnology',
+        'ChooseSpecialResearchCapability',
+      ] as const) {
+        expect(COMMAND_SPECS[type].phase).toBe('research')
+      }
+    })
+
+    it('useSpecialDiscount on the five build/purchase commands is carried verbatim: not editable, not groupBy', () => {
+      for (const type of ['BuildWorkers', 'BuildTransport', 'BuildUnit', 'BuildBase', 'PurchaseBuildingOrModule'] as const) {
+        expect(COMMAND_SPECS[type].fields.map((f) => f.name)).toContain('useSpecialDiscount')
+        expect(COMMAND_SPECS[type].groupBy).not.toContain('useSpecialDiscount')
+      }
+    })
   })
 })

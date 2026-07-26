@@ -6,6 +6,7 @@ import type { Command } from '../model/commands.js'
 import type { NavigationRoute } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
+import { buildCostOf } from './paymentEditor.js'
 import {
   labelBase,
   labelCard,
@@ -35,6 +36,12 @@ function routeLabel(id: number, ctx: LabelCtx): string {
   return labelRoute(id, ctx.routes, ctx.catalog)
 }
 
+/** ` (−1 resource, special order discount)` when a build/purchase command used its M10.4
+ *  special-order discount — the only thing that distinguishes two otherwise-identical sibling
+ *  menu leaves offered for the same build (one with the discount applied, one without). */
+function discountSuffix(useSpecialDiscount: boolean): string {
+  return useSpecialDiscount ? ' (−1 resource, special order discount)' : ''
+}
 
 /** One readable, past-imperative line describing what submitting `cmd` would do. */
 export function labelCommand(cmd: Command, ctx: LabelCtx): string {
@@ -54,8 +61,12 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `place a z-axis route ${labelEndpoint(cmd.majorEnd, ctx.catalog)} ↔ ${labelEndpoint(cmd.minorEnd, ctx.catalog)}`
     case 'PlaceStartingForces':
       return `place starting forces (transport via ${routeLabel(cmd.transportRoute, ctx)})`
-    case 'PlaceOrder':
-      return `place a ${cmd.type} order on ${planetName(cmd.planet, ctx)}`
+    case 'PlaceOrder': {
+      // M10.4 (`SPO-BG-*`): the label must now show `special` — placing your OWN order is not a
+      // reveal, so unlike `labelOrder`'s face-down redaction rule, showing it here leaks nothing.
+      const kind = cmd.special ? 'special ' : ''
+      return `place a ${kind}${cmd.type} order on ${planetName(cmd.planet, ctx)}`
+    }
     case 'RevealOrder':
       // The wire OrderId unavoidably carries type/special (identity, per the engine contract) —
       // but the order is still FACE-DOWN here (PLAN-BG-060: hidden even from its owner), so the
@@ -74,20 +85,20 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'PassBuildStep':
       return `pass the current build step (${labelOrder(cmd.order)})`
     case 'BuildWorkers':
-      return `build ${cmd.count} worker(s) (${labelOrder(cmd.order)})`
+      return `build ${cmd.count} worker(s) (${labelOrder(cmd.order)})${discountSuffix(cmd.useSpecialDiscount)}`
     case 'BuildTransport':
-      return `build a transport on ${routeLabel(cmd.route, ctx)} (${labelOrder(cmd.order)})`
+      return `build a transport on ${routeLabel(cmd.route, ctx)} (${labelOrder(cmd.order)})${discountSuffix(cmd.useSpecialDiscount)}`
     case 'BuildUnit':
-      return `build ${unitName(cmd.unit, ctx)} in area ${cmd.areaIndex}`
+      return `build ${unitName(cmd.unit, ctx)} in area ${cmd.areaIndex}${discountSuffix(cmd.useSpecialDiscount)}`
     case 'BuildBase':
-      return `build a base in area ${cmd.areaIndex}`
+      return `build a base in area ${cmd.areaIndex}${discountSuffix(cmd.useSpecialDiscount)}`
     case 'PurchaseBuildingOrModule': {
       const u = cmd.upgrade
       const what =
         u['@kind'] === 'Building'
           ? ctx.catalog?.building(u.id)?.printedName ?? u.id
           : `${u.id.race} ${u.id.type} module`
-      return `purchase ${what}`
+      return `purchase ${what}${discountSuffix(cmd.useSpecialDiscount)}`
     }
     case 'MoveUnit':
       return `move ${labelUnit(cmd.unit, ctx.catalog)} to area ${cmd.destAreaIndex}`
@@ -163,15 +174,22 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'ChooseSplashCasualty':
       return `choose ${labelUnit(cmd.target, ctx.catalog)} as the splash casualty`
 
-    // ── Research order sub-steps (M10.2/M10.4) — placeholder labels; doc 02's job to polish ──
+    // ── Research order sub-steps (M10.2/M10.4, doc 02 §2) ─────────────────────────
     case 'DrawResearchCombatCards':
-      return `draw research combat cards (${labelOrder(cmd.order)})`
+      return 'draw 3 combat cards'
     case 'PassResearchStep':
-      return `pass the current research step (${labelOrder(cmd.order)})`
-    case 'PurchaseTechnology':
-      return `purchase technology ${cmd.techName}`
+      return 'pass (research step)'
+    case 'PurchaseTechnology': {
+      // Cost resolved from the catalog by tech name (every copy of a design shares one printed
+      // cost, paid once) — falls back to the bare name on a catalog miss rather than a false cost.
+      const cost = ctx.catalog ? buildCostOf(cmd, ctx.catalog) : undefined
+      return cost
+        ? `purchase technology "${cmd.techName}" (paying ${cost.mineral} mineral ${cost.gas} gas)`
+        : `purchase technology "${cmd.techName}"`
+    }
     case 'ChooseSpecialResearchCapability':
-      return `choose special research capability ${cmd.choice}`
+      // `TECH_CARD_TO_HAND` is not a phrase — spell both enum values out.
+      return cmd.choice === 'DRAW_EVENT_CARD' ? 'draw an event card' : 'take a purchased tech card to hand'
 
     // ── Battle-modifier Event cards (M11.1) — placeholder labels; doc 03's job to polish ──
     case 'UseEventCardStartOfBattleAbility':
