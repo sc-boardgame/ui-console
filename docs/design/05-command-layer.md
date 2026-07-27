@@ -150,13 +150,38 @@ every friendly-or-empty area. The measured expectation is **thousands of entries
    and `[12, 37]` are one drill choice rather than two. `labelFieldValue` renders the same value
    as `#12 Stalling Tactic + #37 Rich Vein`. The user picks **which card(s) to execute** first —
    the decision he actually thinks in — and only then meets an editor for *where/which*.
-2. **Collapse on a nested sealed union.** `eventCardResolution` joins `areaList`/`unitList`/
-   `cardSet` in the collapsible set. Same mechanics, different key shape: everything below the
-   `cards` level becomes ONE representative leaf with `collapsedCount`, and the editor is the
-   selection step. A card whose design needs no resolution contributes exactly one command, so it
-   stays a **plain** leaf with no editor at all — the common case. The collapsed label stays
+2. **Collapse on a nested sealed union — but only for the designs that are a cross product.**
+   `eventCardResolution` joins `areaList`/`unitList`/`cardSet` in the collapsible set. Same
+   mechanics, different key shape: everything below the `cards` level becomes ONE representative
+   leaf with `collapsedCount`, and the editor is the selection step. The collapsed label stays
    honest about what it stands for: `execute #21 Reinforcements — 84 legal placements (opens
    editor)`, with the noun taken from the representative resolution's own `@kind`.
+
+   The other three aspects are one shape per command TYPE; this one is not. `EventCardResolution`
+   is a sealed union, so the resolution's shape is a property of the **card**, and `spec.editable`
+   alone is the wrong thing to decide on. `grouping.ts`'s `collapseIsAnEditor` therefore asks
+   `needsResolutionEditor(def)` — **form or pick**:
+
+   * a **form** has two or more independently chosen components, so the engine's candidates really
+     are a cross product: `GainUnitsChoice` (printed option × planet × area),
+     `RelocateUnitsChoice` (unit subset × destination), the two purchase variants (upgrade/tech ×
+     payment), `SwapZAxisRouteEndpointsChoice`, and the set/map-valued ones (a multi-area
+     `DepleteAreasChoice`, `GainTransportsChoice`, `RelocateTransportsChoice`). These collapse.
+   * a **pick** has one component, so each candidate is already a complete answer with a good
+     `describeResolution` label: a single-area `DepleteAreasChoice`, `UndepleteAreaChoice`,
+     `ChooseRouteChoice`, `ChooseOpponentsEventCardChoice`, The End Draws Near's branches. These
+     become one ordinary leaf per offered command — the drill-down menu IS their editor.
+
+   A card whose design needs no resolution at all contributes exactly one command, so it stays a
+   plain leaf either way — the common case. A `cards` group naming **two** cards always collapses:
+   two cards' resolutions multiply by construction.
+
+   *This distinction was a live defect, not a design from the start.* Refinery Bombardement
+   (`DepleteAreas(maxAreas: 1, optional: false)`) put eight commands in its bucket, the type-level
+   flag collapsed them into `8 legal area choices (opens editor)`, and the editor then re-derived
+   the same eight areas the menu had just hidden. The count was honest and the noun was right; the
+   *editor* had no reason to exist. Pinned by `commands/eventCardCollapse.test.ts`, whose fixtures
+   are the engine's own `catalog.golden.json` rows (and are diffed against that file).
 3. **Laziness, as a mitigation rather than an optimisation.** `bucket()` now makes a single
    counting pass — distinct keys, counts, and one representative value each — and returns the
    per-bucket candidate array behind a memoised thunk. Nothing in the grouping pass ever reads a

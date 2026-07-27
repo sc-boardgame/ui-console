@@ -9,7 +9,7 @@ import { idKey } from '../model/ids.js'
 import type { EventCardId } from '../model/ids.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { CommandSpec, FieldSpec } from './catalogOfCommands.js'
-import { cardsGroupKey, resolutionNoun } from './resolutionEditor.js'
+import { cardsGroupKey, needsResolutionEditor, resolutionNoun } from './resolutionEditor.js'
 import { labelCommand, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
@@ -36,6 +36,40 @@ export type MenuNode =
  * out of the leaf — are identical.
  */
 const COLLAPSIBLE_ASPECTS = new Set(['areaList', 'unitList', 'cardSet', 'eventCardResolution'])
+
+/**
+ * Whether the surviving commands really do need an editor, or are just several commands.
+ *
+ * `spec.editable` marks a whole command TYPE as collapsible, and until this check existed that
+ * flag alone (plus `items.length > 1`) decided it. For the three list aspects that is right: every
+ * `PlaceStartingForces` fills in the same `unitAreaIndexes` list, every `Retreat` the same unit
+ * list, every `DiscardCombatCards` the same card set — one shape per type. `eventCardResolution`
+ * is the odd one out: it is a **nested sealed union**, so the shape is chosen per CARD, not per
+ * type, and thirteen very different shapes hide behind the one flag.
+ *
+ * The live defect: Refinery Bombardement (`DepleteAreas(maxAreas: 1, optional: false)`) put 8
+ * commands in its `cards` bucket, so the type flag collapsed them into
+ * `8 legal area choices (opens editor)` — an editor for a card whose resolution is a single area
+ * and whose eight candidates are already eight complete, ready-to-submit answers. The count was
+ * honest and the noun was right; the *editor* was the thing that had no reason to exist.
+ * {@link needsResolutionEditor} asks the card's own catalog design instead — form or pick — and
+ * only a form still collapses.
+ *
+ * A group naming **more than one card** always collapses regardless: two cards' resolutions are a
+ * cross product by construction, and `runResolutionEditor` walking card by card is exactly the
+ * right shape for it.
+ *
+ * Cost: one `eventCardDef` map lookup per card of ONE representative command, inside `children()`.
+ * Doc 03 §7.2.1's laziness is untouched — no candidate's `resolutions` is read here, and nothing
+ * beyond the representative is touched.
+ */
+function collapseIsAnEditor(representative: Command, spec: CommandSpec, ctx: LabelCtx): boolean {
+  if (!(spec.editable ?? []).some((a) => COLLAPSIBLE_ASPECTS.has(a))) return false
+  if (representative['@type'] !== 'PlayEventCard') return true
+  const cards = (representative as PlayEventCard).cards ?? []
+  if (cards.length !== 1) return true
+  return needsResolutionEditor(ctx.catalog?.eventCardDef(cards[0]!))
+}
 
 /**
  * The group key for one field value.
@@ -130,7 +164,13 @@ function buildWithinType(items: readonly Command[], type: CommandType, ctx: Labe
     // editor. A single surviving command is always a PLAIN leaf with no editor, which is the
     // common Event-card case: a card whose effect needs no resolution contributes exactly one
     // `PlayEventCard` command (doc 03 §5.2).
-    if (items.length > 1 && (spec.editable ?? []).some((a) => COLLAPSIBLE_ASPECTS.has(a))) {
+    //
+    // "Many commands remain" is necessary but NOT sufficient — see `collapseIsAnEditor`. Several
+    // Event-card designs enumerate a flat list of complete, mutually-exclusive resolutions rather
+    // than a cross product, and for those every command is its own honest leaf (`execute #16
+    // Refinery Bombardement — deplete Torus/a1`). Collapsing them was the live "opened a
+    // resolution editor for a card that needs none" defect.
+    if (items.length > 1 && collapseIsAnEditor(items[0]!, spec, ctx)) {
       const representative = items[0]!
       return [
         {

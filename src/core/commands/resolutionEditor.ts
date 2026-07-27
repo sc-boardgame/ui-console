@@ -441,6 +441,70 @@ export function needsResolution(def: EventCardDefJson | undefined): boolean {
   return (def?.effects ?? []).some((e) => RESOLUTION_BEARING_EFFECTS.has(e.kind))
 }
 
+/**
+ * Whether this design's resolution is a **form** — something the user fills in — as opposed to a
+ * **pick** from a flat list of complete, mutually-exclusive resolutions.
+ *
+ * This is the question `grouping.ts` must ask before collapsing a `PlayEventCard` bucket into an
+ * `(opens editor)` leaf, and it is strictly narrower than {@link needsResolution}. Getting the two
+ * confused is what produced the live defect: **Refinery Bombardement** (`DepleteAreas(maxAreas: 1,
+ * optional: false)`) needs a resolution, so the bucket held 8 commands, so the collapse fired and
+ * offered an editor — but its resolution has exactly ONE component to choose, and the eight
+ * commands the engine already enumerated *are* the eight answers. The drill-down menu is that
+ * card's editor; opening a second one to re-derive the same eight areas is the "resolution editor
+ * for a card that needs no editor" the user reported.
+ *
+ * The line is the resolution's own shape, not its size:
+ *
+ * * **form** — two or more independently chosen components, so the enumerated candidates are a
+ *   cross product and listing them floods the menu: `GainUnitsChoice` (printed option × planet ×
+ *   area), `RelocateUnitsChoice` (unit subset × planet × area), the two purchase variants (upgrade
+ *   /tech × payment), `SwapZAxisRouteEndpointsChoice` (two ordered route/end pairs), and every
+ *   set-or-map-valued one (`GainTransportsChoice`'s route set, `RelocateTransportsChoice`'s
+ *   transport→route map, a multi-area `DepleteAreasChoice`). These keep the collapse.
+ * * **pick** — one component, so each candidate is already a complete answer with a perfectly
+ *   good `describeResolution` label (`deplete Torus/a1`, `choose r4 (Char ↔ Torus)`, `take the
+ *   conquest point`): a single-area `DepleteAreasChoice`, `UndepleteAreaChoice`,
+ *   `ChooseRouteChoice`, `ChooseOpponentsEventCardChoice`, and The End Draws Near's two branches.
+ *   These become ordinary leaves — one per command the engine offered, submitted verbatim.
+ *
+ * `undefined` (no catalog, or a card the catalog does not know) answers **true**: without the
+ * design we cannot tell a 4-entry pick from a 3,000-entry cross product, and flooding the menu is
+ * the worse failure. Same safe-direction rule the redaction labels use.
+ */
+export function needsResolutionEditor(def: EventCardDefJson | undefined): boolean {
+  if (!def) return true
+  for (const effect of def.effects ?? []) {
+    switch (effect.kind) {
+      case 'GainUnits':
+      case 'GainUnitsOrTransports':
+      case 'RelocatesOrGrantsTransports':
+      case 'SwapsZAxisRouteEndpoints':
+      case 'RelocatesUpToNUnitsToAnyPlanet':
+      case 'GrantsBuildingOrModule':
+      case 'GrantsTechnology':
+        return true
+      case 'DepleteAreas':
+        // `Refinery Bombardement (1, false)` names exactly one area — a pick. `Refinery Sabotage
+        // (2, true)` / `Materials Shortage (3, true)` name a SET, and "up to N" makes the empty
+        // set a legal answer too: a form, and the engine's own candidate list is deliberately a
+        // non-exhaustive sample of that set's space (see `LegalCommandGenerator
+        // .depleteAreasChoices`), so the editor is the only way to reach the rest.
+        return num(effect, 'maxAreas', 1) > 1 || bool(effect, 'optional')
+      case 'GrantsWorkersAndOptionallyUndepletesArea':
+      case 'DestroysTransportsOnChosenRoute':
+      case 'DiscardsOpponentsEventCard':
+      case 'StealsAndExecutesOpponentsEventCard':
+      case 'OffersConquestPointOrExecutesAnotherEventCard':
+        return false
+      default:
+        continue
+    }
+  }
+  // No resolution-bearing effect at all: nothing to edit, and `needsResolution` is false too.
+  return false
+}
+
 /** `EventCardEffectJson` keeps an index signature for the fields no console reads; narrow safely. */
 function num(effect: EventCardEffectJson, field: string, fallback: number): number {
   const v = effect[field]

@@ -93,6 +93,7 @@ export {
   capNoticeLine,
   freeNoticeLine,
   needsResolution,
+  needsResolutionEditor,
   resolutionModelsFor,
   resolutionNoun,
   cardsGroupKey,
