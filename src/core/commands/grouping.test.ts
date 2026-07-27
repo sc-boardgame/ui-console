@@ -190,7 +190,7 @@ describe('buildMenuTree', () => {
       '@type': 'Retreat',
       player: 'player1',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
-      units: [{ type: 'terran_marine', index: unitIndex }],
+      units: [{ owner: 'player1', type: 'terran_marine', index: unitIndex }],
       route,
       destAreaIndex,
     })
@@ -233,7 +233,7 @@ describe('buildMenuTree', () => {
       '@type': 'Retreat',
       player: 'player1',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
-      units: [{ type: 'terran_marine', index: unitIndex }],
+      units: [{ owner: 'player1', type: 'terran_marine', index: unitIndex }],
       route: null,
       destAreaIndex: 0,
     })
@@ -264,7 +264,7 @@ describe('buildMenuTree', () => {
     })
     const relocate = (index: number, areaIndex: number): EventCardResolution => ({
       '@kind': 'RelocateUnitsChoice',
-      units: [{ type: 'terran_marine', index }],
+      units: [{ owner: 'player1', type: 'terran_marine', index }],
       planet: 'char',
       areaIndex,
     })

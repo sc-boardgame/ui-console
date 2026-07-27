@@ -85,10 +85,10 @@ export function sampleMidGameView(): PlayerView {
   ]
 
   const units: Unit[] = [
-    { id: { type: 'terran_marine', index: 2 }, controller: 'raynor', planet: 'char', areaIndex: 0 },
-    { id: { type: 'zerg_zergling', index: 1 }, controller: 'kerrigan', planet: 'char', areaIndex: 1 },
-    { id: { type: 'zerg_zergling', index: 2 }, controller: 'kerrigan', planet: 'char', areaIndex: 1 },
-    { id: { type: 'zerg_zergling', index: 3 }, controller: 'kerrigan', planet: 'char', areaIndex: 1 },
+    { id: { owner: 'raynor', type: 'terran_marine', index: 2 }, planet: 'char', areaIndex: 0 },
+    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, planet: 'char', areaIndex: 1 },
+    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 2 }, planet: 'char', areaIndex: 1 },
+    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 3 }, planet: 'char', areaIndex: 1 },
   ]
 
   const bases: BaseEntity[] = [{ id: { owner: 'raynor', index: 0 }, planet: 'char', areaIndex: 0 }]
@@ -155,31 +155,31 @@ export function sampleBattleView(): PlayerView {
   )
   unitEntries.push(
     entry(
-      { type: 'terran_firebat', index: 1 },
-      { id: { type: 'terran_firebat', index: 1 }, controller: 'raynor', planet: 'char', areaIndex: 1 },
+      { owner: 'raynor', type: 'terran_firebat', index: 1 },
+      { id: { owner: 'raynor', type: 'terran_firebat', index: 1 }, planet: 'char', areaIndex: 1 },
     ),
     entry(
-      { type: 'terran_ghost', index: 1 },
-      { id: { type: 'terran_ghost', index: 1 }, controller: 'raynor', planet: 'char', areaIndex: 1 },
+      { owner: 'raynor', type: 'terran_ghost', index: 1 },
+      { id: { owner: 'raynor', type: 'terran_ghost', index: 1 }, planet: 'char', areaIndex: 1 },
     ),
     entry(
-      { type: 'zerg_hydralisk', index: 2 },
-      { id: { type: 'zerg_hydralisk', index: 2 }, controller: 'kerrigan', planet: 'char', areaIndex: 1 },
+      { owner: 'kerrigan', type: 'zerg_hydralisk', index: 2 },
+      { id: { owner: 'kerrigan', type: 'zerg_hydralisk', index: 2 }, planet: 'char', areaIndex: 1 },
     ),
   )
 
   const skirmishes: Skirmish[] = [
     {
-      attackerUnit: { type: 'terran_marine', index: 2 },
-      defenderUnit: { type: 'zerg_zergling', index: 1 },
-      supportingUnits: [{ type: 'terran_ghost', index: 1 }],
+      attackerUnit: { owner: 'raynor', type: 'terran_marine', index: 2 },
+      defenderUnit: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 },
+      supportingUnits: [{ owner: 'raynor', type: 'terran_ghost', index: 1 }],
       attackerCards: { standard: 47, reinforcement: null, standardFromDeck: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },
       splashTriggeredBy: [],
     },
     {
-      attackerUnit: { type: 'terran_firebat', index: 1 },
-      defenderUnit: { type: 'zerg_hydralisk', index: 2 },
+      attackerUnit: { owner: 'raynor', type: 'terran_firebat', index: 1 },
+      defenderUnit: { owner: 'kerrigan', type: 'zerg_hydralisk', index: 2 },
       supportingUnits: [],
       attackerCards: { standard: 12, reinforcement: null, standardFromDeck: true },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },

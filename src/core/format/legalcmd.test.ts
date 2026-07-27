@@ -54,13 +54,13 @@ function moveUnit(index: number, destAreaIndex: number): MoveUnit {
     '@type': 'MoveUnit',
     player: 'raynor',
     order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
-    unit: { type: 'terran_marine', index },
+    unit: { owner: 'raynor', type: 'terran_marine', index },
     destAreaIndex,
   }
 }
 
 function destroyUnit(index: number): DestroyUnit {
-  return { '@type': 'DestroyUnit', player: 'raynor', unit: { type: 'terran_marine', index } }
+  return { '@type': 'DestroyUnit', player: 'raynor', unit: { owner: 'raynor', type: 'terran_marine', index } }
 }
 
 function playEventCard(cards: number[]): PlayEventCard {

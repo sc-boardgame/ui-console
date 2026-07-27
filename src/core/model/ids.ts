@@ -11,6 +11,7 @@ export type CardId = number
 export type EventCardId = number
 
 export interface UnitId {
+  owner: PlayerId
   type: string
   index: number
 }

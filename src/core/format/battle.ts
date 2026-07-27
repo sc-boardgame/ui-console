@@ -73,8 +73,8 @@ export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] 
   frame.skirmishes.forEach((sk, i) => {
     const attackerUnit = mapGet(view.state.units, sk.attackerUnit)
     const defenderUnit = mapGet(view.state.units, sk.defenderUnit)
-    const attackerLabel = `${labelUnit(sk.attackerUnit, catalog)}${attackerUnit ? ` (${attackerUnit.controller})` : ''}`
-    const defenderLabel = `${labelUnit(sk.defenderUnit, catalog)}${defenderUnit ? ` (${defenderUnit.controller})` : ''}`
+    const attackerLabel = `${labelUnit(sk.attackerUnit, catalog)}${attackerUnit ? ` (${attackerUnit.id.owner})` : ''}`
+    const defenderLabel = `${labelUnit(sk.defenderUnit, catalog)}${defenderUnit ? ` (${defenderUnit.id.owner})` : ''}`
     const support =
       sk.supportingUnits.length > 0 ? sk.supportingUnits.map((u) => `+${labelUnit(u, catalog)}`).join(', ') : '—'
     const splash = sk.splashTriggeredBy.length > 0 ? sk.splashTriggeredBy.join(', ') : '—'
