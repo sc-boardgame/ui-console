@@ -11,6 +11,9 @@ import type {
 } from '../model/commands.js'
 import type { NavigationRoute, PlayerView } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
+import { CatalogIndex as RealCatalogIndex } from '../catalogIndex.js'
+import { COMMAND_SPECS } from './catalogOfCommands.js'
+import type { FieldSpec } from './catalogOfCommands.js'
 import { describeResolution, labelCommand, labelEventCardForViewer, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
@@ -314,5 +317,194 @@ describe('labelFieldValue — the list-valued cards key (doc 03 §5.2)', () => {
 
   it('degrades to a phrase rather than "undefined" for an empty list', () => {
     expect(labelFieldValue('eventCardIdList', [], ctx)).toBe('no event card')
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Live defect 1a — `place planet Abaddon, attached to Vyctor V/undefined (via its EAST side)`
+//
+// Root cause: engine commit `b7d2bc8` renamed the nested `Command.PlacePlanet.Attachment`
+// component `existingSide` → `existingPlanetPrintedSide`, and this module kept reading the old
+// name. The wire-manifest drift alarm could not see it — the engine's manifest records only each
+// command's TOP-LEVEL component names, so nested-record renames pass through it silently.
+//
+// The specific fix is one label. The test that would have CAUGHT it — and that catches the next
+// one — is the sweep below: no user-visible label may ever contain the text `undefined`, driven
+// over a synthetic-but-realistic instance of every command spec.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('PlacePlanet — the attachment side, under either engine spelling', () => {
+  const ctx: LabelCtx = { catalog: fakeCatalog() }
+  const place = (attachment: unknown) =>
+    labelCommand({ '@type': 'PlacePlanet', player: 'raynor', planet: 'char', attachment } as never, ctx)
+
+  it("reads the engine's current component name (`existingPlanetPrintedSide`)", () => {
+    expect(place({ existingPlanet: 'vyctor', existingPlanetPrintedSide: 'NORTH', newPlanetPrintedSide: 'EAST' })).toBe(
+      'place planet Char, attached to Vyctor V/NORTH (via its EAST side)',
+    )
+  })
+
+  it('still reads the pre-rename `existingSide` — servers pinned to an older engine send it', () => {
+    expect(place({ existingPlanet: 'vyctor', existingSide: 'NORTH', newPlanetPrintedSide: 'EAST' })).toBe(
+      'place planet Char, attached to Vyctor V/NORTH (via its EAST side)',
+    )
+  })
+
+  it('omits the component cleanly when the wire carries NEITHER name — never `Vyctor V/undefined`', () => {
+    const label = place({ existingPlanet: 'vyctor', newPlanetPrintedSide: 'EAST' })
+    expect(label).not.toContain('undefined')
+    expect(label).toBe('place planet Char, attached to Vyctor V (via its EAST side)')
+  })
+
+  it('the center placement is unaffected', () => {
+    expect(place(null)).toBe('place planet Char (center)')
+  })
+})
+
+describe('no user-visible label ever contains the text `undefined`', () => {
+  /** A REAL `CatalogIndex` (not a stub) so every catalog-backed branch of the labels runs. */
+  function sweepCatalog(): CatalogIndex {
+    return new RealCatalogIndex({
+      units: [{ id: 'terran_marine', printedName: 'Marine' }],
+      cards: [{ id: 47, printedName: 'Assault' }, { kind: 'TechnologyCard', id: 90, printedName: 'Tech', techName: 'some_tech', cost: { mineral: 1, gas: 0 } }],
+      planets: [{ id: 'char', printedName: 'Char' }, { id: 'tarsonis', printedName: 'Tarsonis' }, { id: 'vyctor', printedName: 'Vyctor V' }],
+      buildings: [{ id: 'terran_barracks', printedName: 'Barracks', cost: { mineral: 1, gas: 0 } }],
+      eventCards: [{ id: 5, printedName: 'Preemptive Action', effects: [] }],
+      modules: [{ id: { race: 'TERRAN', type: 'SUPPLY' }, cost: { mineral: 1, gas: 0 } }],
+      resourceCards: [{ id: { planet: 'char', areaIndex: 0 }, type: 'MINERAL' }],
+    } as never)
+  }
+
+  const ctx: LabelCtx = {
+    catalog: sweepCatalog(),
+    routes: [{ '@kind': 'NormalRoute', id: 4, a: { planet: 'char', side: 'EAST' }, b: { planet: 'tarsonis', side: 'WEST' } } as never],
+    battlePlanet: 'char',
+  }
+
+  /**
+   * One realistic value per field kind — the same driver `serialize.test.ts` uses for its exact-
+   * key-set property, so the two stay in step. `attachment` is deliberately produced in BOTH wire
+   * spellings, because that difference is exactly what the live defect was.
+   */
+  function syntheticValue(kind: FieldSpec['kind'], attachmentSpelling: 'new' | 'legacy'): unknown {
+    switch (kind) {
+      case 'playerId':
+        return 'kerrigan'
+      case 'planetId':
+        return 'char'
+      case 'unitId':
+        return { type: 'terran_marine', index: 3 }
+      case 'orderId':
+        return { owner: 'raynor', type: 'BUILD', special: false, index: 0 }
+      case 'baseId':
+        return { owner: 'raynor', index: 0 }
+      case 'transportId':
+        return { owner: 'raynor', index: 0 }
+      case 'routeId':
+        return 4
+      case 'cardId':
+        return 47
+      case 'eventCardId':
+        return 5
+      case 'eventCardIdList':
+        return [5]
+      case 'eventCardResolutionMap':
+        return [{ key: 5, value: { '@kind': 'GainConquestPointChoice' } }]
+      case 'resourceCardId':
+        return { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }
+      case 'routeEndpoint':
+        return { planet: 'char', side: 'EAST' }
+      case 'attachment':
+        return attachmentSpelling === 'new'
+          ? { existingPlanet: 'vyctor', existingPlanetPrintedSide: 'NORTH', newPlanetPrintedSide: 'WEST' }
+          : { existingPlanet: 'vyctor', existingSide: 'NORTH', newPlanetPrintedSide: 'WEST' }
+      case 'upgrade':
+        return { '@kind': 'Building', id: 'terran_barracks' }
+      case 'payment':
+        return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+      case 'enum':
+        return 'BUILD'
+      case 'string':
+        return 'some_tech'
+      case 'int':
+        return 1
+      case 'intList':
+        return [0, 1, 2]
+      case 'unitIdList':
+        return [{ type: 'terran_marine', index: 3 }]
+      case 'cardIdSet':
+        return [47]
+      case 'bool':
+        return true
+    }
+  }
+
+  for (const spelling of ['new', 'legacy'] as const) {
+    for (const [type, spec] of Object.entries(COMMAND_SPECS)) {
+      it(`${type} (${spelling} attachment spelling) labels cleanly`, () => {
+        const record: Record<string, unknown> = { '@type': type, player: 'raynor' }
+        for (const f of spec.fields) record[f.name] = syntheticValue(f.kind, spelling)
+        const label = labelCommand(record as never, ctx)
+        expect(label, `${type} label: ${label}`).not.toContain('undefined')
+        expect(label, `${type} label: ${label}`).not.toContain('NaN')
+        expect(label.length).toBeGreaterThan(0)
+      })
+    }
+  }
+
+  it('every optional field, absent, still labels cleanly', () => {
+    // The shape the defect actually had: the field the label wanted simply was not on the wire.
+    for (const [type, spec] of Object.entries(COMMAND_SPECS)) {
+      const record: Record<string, unknown> = { '@type': type, player: 'raynor' }
+      for (const f of spec.fields) {
+        if (f.optional) continue
+        record[f.name] = syntheticValue(f.kind, 'new')
+      }
+      for (const f of spec.fields) if (f.optional) record[f.name] = null
+      const label = labelCommand(record as never, ctx)
+      expect(label, `${type} label: ${label}`).not.toContain('undefined')
+    }
+  })
+
+  it('every groupBy drill level labels cleanly, present or absent', () => {
+    for (const [type, spec] of Object.entries(COMMAND_SPECS)) {
+      for (const fieldName of spec.groupBy) {
+        const field = spec.fields.find((f) => f.name === fieldName)
+        if (!field) continue
+        const present = labelFieldValue(field.kind, syntheticValue(field.kind, 'new'), ctx, { type: type as never, fieldName })
+        expect(present, `${type}.${fieldName}`).not.toContain('undefined')
+        // A drill level whose field the wire did not carry must name the gap, not render it.
+        const absent = labelFieldValue(field.kind, undefined, ctx, { type: type as never, fieldName })
+        expect(absent, `${type}.${fieldName} (absent)`).not.toContain('undefined')
+      }
+    }
+  })
+
+  it('every EventCardResolution variant describes cleanly', () => {
+    const resolutions = [
+      { '@kind': 'GainUnitsChoice', optionIndex: 0, planet: 'char', areaIndex: 1 },
+      { '@kind': 'GainTransportsChoice', routes: [4] },
+      { '@kind': 'DepleteAreasChoice', areas: [] },
+      { '@kind': 'DepleteAreasChoice', areas: [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }] },
+      { '@kind': 'UndepleteAreaChoice', area: null },
+      { '@kind': 'UndepleteAreaChoice', area: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 } },
+      { '@kind': 'RelocateTransportsChoice', moves: [] },
+      { '@kind': 'RelocateTransportsChoice', moves: [{ key: { owner: 'raynor', index: 0 }, value: 4 }] },
+      { '@kind': 'ChooseRouteChoice', route: 4 },
+      { '@kind': 'SwapZAxisRouteEndpointsChoice', routeA: 4, routeAMajorEnd: true, routeB: 5, routeBMajorEnd: false },
+      { '@kind': 'RelocateUnitsChoice', units: [], planet: 'char', areaIndex: 0 },
+      { '@kind': 'RelocateUnitsChoice', units: [{ type: 'terran_marine', index: 3 }], planet: 'char', areaIndex: 0 },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: [] },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: [] },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: [], addOneToHand: false },
+      { '@kind': 'ChooseOpponentsEventCardChoice', card: 5 },
+      { '@kind': 'GainConquestPointChoice' },
+      { '@kind': 'ExecuteAnotherEventCardChoice', card: 5 },
+    ] as const
+    for (const res of resolutions) {
+      const text = describeResolution(res as never, ctx)
+      expect(text, res['@kind']).not.toContain('undefined')
+      expect(text, res['@kind']).not.toContain('NaN')
+    }
   })
 })

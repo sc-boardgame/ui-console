@@ -109,3 +109,31 @@ This run also reaffirmed the loop's core promise: the alarm named every drifted 
 list exactly, in both directions, so nothing was caught by surprise later — the only surprises
 were the un-alarmed frame/enum/catalog items above, all of which the manifest explicitly
 disclaims covering.
+
+## What the alarm explicitly does NOT cover: nested record components
+
+The engine's manifest is deliberately name-level and **top-level only** — each variant's own
+record components, not the shapes those components refer to. `PlacePlanet` is
+`['player', 'planet', 'attachment']` in the manifest, and nothing there describes what an
+`Attachment` looks like.
+
+That gap has now cost us once. Engine commit `b7d2bc8` renamed
+`Command.PlacePlanet.Attachment`'s middle component `existingSide` → `existingPlanetPrintedSide`
+(both sides of the join are now named in their own tile's printed frame). The manifest was
+unchanged, the alarm stayed green, and `labels.ts` — still reading `existingSide` — printed
+`place planet Abaddon, attached to Vyctor V/undefined (via its EAST side)` in live play.
+
+The same exposure applies to every other nested wire shape the console mirrors by hand:
+`Attachment`, `RouteEndpoint`, `Upgrade`, `ResourceCardId`, the `PaymentWire` entry, and the
+thirteen `EventCardResolution` variants.
+
+Two mitigations, neither of which is "extend the manifest" (that is the engine's call, not ours):
+
+1. **`labels.test.ts`'s `undefined` sweep** — every command spec, instantiated with realistic
+   values, must produce a label containing neither `undefined` nor `NaN`, and the same for every
+   optional field left absent, every `groupBy` drill level, and every `EventCardResolution`
+   variant. A nested rename now shows up as a failing label rather than as prose in production.
+2. **Tolerate both spellings where a rename is known**, and never interpolate a value the wire
+   may not carry: `labels.ts`'s `optionalText`/`suffix` helpers drop the whole component instead
+   of rendering a hole, and `attachmentPrintedSide` reads whichever of the two names is present so
+   the console stays readable against a server pinned to either engine.

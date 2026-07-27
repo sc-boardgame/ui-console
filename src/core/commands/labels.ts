@@ -2,9 +2,10 @@
 // type (labelCommand) and one label per distinct grouped field value (labelFieldValue),
 // reusing format/idLabels.ts wherever an id is involved. No ANSI, no Node.
 
-import type { Command, CommandType, EventCardResolution } from '../model/commands.js'
+import type { Attachment, Command, CommandType, EventCardResolution } from '../model/commands.js'
+import type { Side } from '../model/enums.js'
 import type { NavigationRoute, PlayerView } from '../model/view.js'
-import type { AreaResourceCardId, EventCardId, PlanetId, RouteId } from '../model/ids.js'
+import type { AreaResourceCardId, EventCardId, PlanetId, RouteId, UnitId } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { buildCostOf } from './paymentEditor.js'
@@ -41,6 +42,42 @@ export interface LabelCtx {
 
 function planetName(id: string, ctx: LabelCtx): string {
   return ctx.catalog ? ctx.catalog.planetName(id) : id
+}
+
+/**
+ * `undefined` reaching a user-visible label is a CLASS of bug, not a one-off: every
+ * `${maybeAbsent}` in a template string renders the literal text `undefined` (or `null`), and the
+ * result looks like data rather than like a gap. These two helpers are the only sanctioned way to
+ * interpolate a value this module is not certain the wire carries.
+ *
+ * `optionalText` returns the value's text or `undefined`; `suffix` wraps it with a separator so
+ * the whole component disappears cleanly when the value is absent — `Vyctor V/NORTH` when the
+ * side is on the wire, plain `Vyctor V` when it is not. Never `Vyctor V/undefined`.
+ */
+function optionalText(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  const text = String(value)
+  return text.length > 0 ? text : undefined
+}
+
+function suffix(separator: string, value: unknown, trailer = ''): string {
+  const text = optionalText(value)
+  return text === undefined ? '' : `${separator}${text}${trailer}`
+}
+
+/**
+ * The `Attachment` component naming the ALREADY-PLACED planet's connector side, under whichever
+ * name the server that sent it uses — `existingPlanetPrintedSide` (engine ≥ `b7d2bc8`) or the
+ * pre-rename `existingSide` (engine ≤ `bf6039b`). See the doc comment on `Attachment` in
+ * `model/commands.ts`: the rename is invisible to the wire-manifest drift alarm, which pins only
+ * top-level command components, and reading the stale name is what produced the live
+ * `attached to Vyctor V/undefined` label.
+ *
+ * `undefined` (never the string `"undefined"`) when neither name is present, so the caller can
+ * omit the component instead of printing a hole.
+ */
+export function attachmentPrintedSide(attachment: Attachment): Side | undefined {
+  return attachment.existingPlanetPrintedSide ?? attachment.existingSide
 }
 
 function unitName(id: string, ctx: LabelCtx): string {
@@ -108,13 +145,20 @@ export function labelEventCardForViewer(
 
 /** Just the destination's printed name (or the `labelRoute` fallback) — no "stay on" wrapping;
  *  used by `labelCommand`'s Retreat case, which already reads "retreat N unit(s) to <this> area M". */
-function retreatDestinationName(route: RouteId | null, ctx: LabelCtx): string {
-  const planetId = retreatDestinationPlanetId(route, ctx)
+function retreatDestinationName(route: RouteId | null | undefined, ctx: LabelCtx): string {
+  const planetId = retreatDestinationPlanetId(route ?? null, ctx)
   if (planetId !== undefined) return planetName(planetId, ctx)
-  if (route === null) return 'the battle planet'
+  // Absent and `null` mean the same thing (see `labelFieldValue`'s Retreat branch) — and a route
+  // id we cannot render must not become `r${undefined}`.
+  if (route == null) return 'the battle planet'
   return routeLabel(route, ctx)
 }
 
+
+/** The one way this module names a unit. */
+function unitLabel(id: UnitId, ctx: LabelCtx): string {
+  return labelUnit(id, ctx.catalog)
+}
 
 function areaName(planet: PlanetId, areaIndex: number, ctx: LabelCtx): string {
   return `${planetName(planet, ctx)} area ${areaIndex}`
@@ -183,7 +227,11 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'PlacePlanet': {
       if (!cmd.attachment) return `place planet ${planetName(cmd.planet, ctx)} (center)`
       const a = cmd.attachment
-      return `place planet ${planetName(cmd.planet, ctx)}, attached to ${planetName(a.existingPlanet, ctx)}/${a.existingSide} (via its ${a.newPlanetPrintedSide} side)`
+      // Both sides are optional-on-the-wire as far as THIS module is concerned (see
+      // `attachmentPrintedSide`), so both go through `suffix` — an absent component drops out of
+      // the sentence entirely rather than printing `undefined`.
+      const anchor = `${planetName(a.existingPlanet, ctx)}${suffix('/', attachmentPrintedSide(a))}`
+      return `place planet ${planetName(cmd.planet, ctx)}, attached to ${anchor}${suffix(' (via its ', a.newPlanetPrintedSide, ' side)')}`
     }
     case 'PlaceBase':
       return `place a base on ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}`
@@ -231,15 +279,15 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `purchase ${what}${discountSuffix(cmd.useSpecialDiscount)}`
     }
     case 'MoveUnit':
-      return `move ${labelUnit(cmd.unit, ctx.catalog)} to area ${cmd.destAreaIndex}`
+      return `move ${unitLabel(cmd.unit, ctx)} to area ${cmd.destAreaIndex}`
     case 'TransportUnit':
-      return `transport ${labelUnit(cmd.unit, ctx.catalog)} via ${routeLabel(cmd.route, ctx)} to area ${cmd.destAreaIndex}`
+      return `transport ${unitLabel(cmd.unit, ctx)} via ${routeLabel(cmd.route, ctx)} to area ${cmd.destAreaIndex}`
     case 'LiftBase':
       return `lift ${labelBase(cmd.base)} to area ${cmd.destAreaIndex}`
     case 'PassMobilizeStep':
       return `pass the mobilize step (${labelOrder(cmd.order)})`
     case 'DestroyUnit':
-      return `destroy ${labelUnit(cmd.unit, ctx.catalog)}`
+      return `destroy ${unitLabel(cmd.unit, ctx)}`
     case 'DestroyBase':
       return `destroy ${labelBase(cmd.base)}`
     case 'DestroyTransport':
@@ -260,15 +308,15 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'DiscardCombatCards':
       return `discard ${cmd.cards.length} card(s)`
     case 'PairSkirmish':
-      return `pair ${labelUnit(cmd.attackerUnit, ctx.catalog)} vs ${labelUnit(cmd.defenderUnit, ctx.catalog)}`
+      return `pair ${unitLabel(cmd.attackerUnit, ctx)} vs ${unitLabel(cmd.defenderUnit, ctx)}`
     case 'UnpairSkirmish':
       return `unpair skirmish ${cmd.skirmishIndex}`
     case 'ConfirmArrangement':
       return 'confirm skirmish arrangement'
     case 'AssignSupport':
-      return `assign ${labelUnit(cmd.supportingUnit, ctx.catalog)} to support skirmish ${cmd.skirmishIndex}`
+      return `assign ${unitLabel(cmd.supportingUnit, ctx)} to support skirmish ${cmd.skirmishIndex}`
     case 'UnassignSupport':
-      return `unassign ${labelUnit(cmd.supportingUnit, ctx.catalog)} from support`
+      return `unassign ${unitLabel(cmd.supportingUnit, ctx)} from support`
     case 'ConfirmSupport':
       return 'confirm support assignments'
     case 'PlaceStandardCard':
@@ -284,7 +332,7 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'ResolveSkirmish':
       return `resolve skirmish ${cmd.skirmishIndex}`
     case 'ChooseSkirmishTarget':
-      return `choose ${labelUnit(cmd.target, ctx.catalog)} as the skirmish ${cmd.skirmishIndex} target`
+      return `choose ${unitLabel(cmd.target, ctx)} as the skirmish ${cmd.skirmishIndex} target`
     case 'Retreat': {
       // B3 (07-live-defects.md §B3): name the destination PLANET, not just the bare area index —
       // two different planets' "area 1" are otherwise indistinguishable and the choice is
@@ -298,18 +346,18 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `use start-of-battle ability ${labelCard(cmd.ability, ctx.catalog)}`
     case 'UseConsume':
       return cmd.unitToDestroy != null
-        ? `use Consume, destroying ${labelUnit(cmd.unitToDestroy, ctx.catalog)}`
+        ? `use Consume, destroying ${unitLabel(cmd.unitToDestroy, ctx)}`
         : 'use Consume, destroying a worker'
     case 'WithdrawCloakedUnit':
       return `withdraw the cloaked unit from skirmish ${cmd.skirmishIndex} to area ${cmd.destAreaIndex}`
     case 'DeclineCloakWithdrawal':
       return `decline the cloaked withdrawal on skirmish ${cmd.skirmishIndex}`
     case 'ChooseEndOfDestroyUnitsCasualty':
-      return `choose ${labelUnit(cmd.target, ctx.catalog)} as the skirmish ${cmd.skirmishIndex} casualty`
+      return `choose ${unitLabel(cmd.target, ctx)} as the skirmish ${cmd.skirmishIndex} casualty`
     case 'UseRecall':
-      return `recall ${labelUnit(cmd.unit, ctx.catalog)} to area ${cmd.destAreaIndex}`
+      return `recall ${unitLabel(cmd.unit, ctx)} to area ${cmd.destAreaIndex}`
     case 'ChooseSplashCasualty':
-      return `choose ${labelUnit(cmd.target, ctx.catalog)} as the splash casualty`
+      return `choose ${unitLabel(cmd.target, ctx)} as the splash casualty`
 
     // ── Research order sub-steps (M10.2/M10.4, doc 02 §2) ─────────────────────────
     case 'DrawResearchCombatCards':
@@ -381,14 +429,24 @@ export function labelFieldValue(
   meta?: { type?: CommandType; fieldName?: string },
 ): string {
   if (meta?.type === 'Retreat' && meta.fieldName === 'route') {
-    const route = value as RouteId | null
-    return route === null ? `stay on ${retreatDestinationName(null, ctx)}` : retreatDestinationName(route, ctx)
+    // `== null` on purpose: the codec's Optional convention is value-or-`null`, but a command
+    // rebuilt by the composer (or an older/newer server) can leave the key off entirely, and
+    // "absent" means exactly what `null` means here. Reading only `=== null` sent `undefined`
+    // down the present-route path and produced the drill level `rundefined`.
+    const route = value as RouteId | null | undefined
+    return route == null ? `stay on ${retreatDestinationName(null, ctx)}` : retreatDestinationName(route, ctx)
   }
+  // Same class of bug as `PlacePlanet`'s attachment side: a groupBy field the wire does not carry
+  // (an optional the engine sent as null, or one whose component the engine renamed under us)
+  // would otherwise fall through to `String(value)` — a menu level literally labelled `undefined`
+  // — or to `JSON.stringify(undefined)`, which returns the VALUE `undefined` typed as `string`
+  // and prints the same way one interpolation later. Name the gap instead of rendering it.
+  if (value === undefined || value === null) return '(none)'
   switch (kind) {
     case 'planetId':
       return planetName(value as string, ctx)
     case 'unitId':
-      return labelUnit(value as Parameters<typeof labelUnit>[0], ctx.catalog)
+      return unitLabel(value as Parameters<typeof labelUnit>[0], ctx)
     case 'orderId':
       return labelOrder(value as Parameters<typeof labelOrder>[0])
     case 'baseId':

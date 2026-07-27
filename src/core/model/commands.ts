@@ -29,9 +29,29 @@ import type {
 
 export type PaymentWire = MapEntry<ResourceCardId, number>[]
 
+/**
+ * `Command.PlacePlanet.Attachment` — the one nested record on the inbound wire whose component
+ * names have already drifted once.
+ *
+ * Engine commit `b7d2bc8` ("PlacePlanet.Attachment's existing-planet side now printed, not
+ * compass") renamed the middle component **`existingSide` → `existingPlanetPrintedSide`**, so
+ * that both sides of the join are named in their own tile's printed frame. Servers built from an
+ * engine at or before `bf6039b` still send `existingSide`; servers at `b7d2bc8` or later send
+ * `existingPlanetPrintedSide`. Both are therefore declared optional and **every reader must go
+ * through `labels.ts`'s `attachmentPrintedSide`**, which prefers the current name, accepts the
+ * legacy one, and returns `undefined` rather than letting either reach a template string.
+ *
+ * `wireManifest.test.ts` cannot catch this class on its own: the engine's manifest records only
+ * each command's TOP-LEVEL component names (`['player', 'planet', 'attachment']`), so a rename
+ * inside a nested record is invisible to the drift alarm. `labels.test.ts`'s "no user-visible
+ * label ever contains `undefined`" sweep is the net that does catch it.
+ */
 export interface Attachment {
   existingPlanet: PlanetId
-  existingSide: Side
+  /** Engine ≥ `b7d2bc8`. A printed connector side of the ALREADY-PLACED planet's own tile. */
+  existingPlanetPrintedSide?: Side
+  /** Engine ≤ `bf6039b` (pre-rename): the same component, in the compass frame. */
+  existingSide?: Side
   newPlanetPrintedSide: Side
 }
 
