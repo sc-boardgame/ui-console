@@ -184,6 +184,76 @@ function raceOf(player: PlayerId, view?: PlayerView): Race | undefined {
 }
 
 /**
+ * `player`'s own technology deck off the view, or `undefined` when the wire field carries nothing.
+ *
+ * **Expect `undefined` against a real server.** `engine.view.PlayerView.withoutHiddenCards` zeroes
+ * `technologyDeck` "for *every* player including {@code viewer} himself — both are face-down piles
+ * whose identity is never exposed to anyone"; only the opaque `technologyDeckSizes` survives. This
+ * exists because the deck is the engine's OWN pricing key, so it is the right thing to ask when it
+ * can be asked (fixtures, and any future view that publishes it) — but production must not depend
+ * on it. Branches on the wire field's content, never on comparing the viewer to the owner.
+ */
+export function playerTechnologyDeck(view: PlayerView | undefined, player: PlayerId): number[] | undefined {
+  const deck = view?.state.players.find((p) => p.key === player)?.value.technologyDeck
+  return Array.isArray(deck) && deck.length > 0 ? deck : undefined
+}
+
+/** Where {@link technologyCostFor} may look, in order of authority. */
+export interface TechnologyCostSources {
+  /**
+   * The payment the engine itself offered for THIS purchase. Only pass it for a command whose
+   * payment is necessarily the exact printed cost — i.e. the ordinary `PurchaseTechnology`, which
+   * carries no discount of any kind (`ResearchDecider` calls `classifyPayment` with no discount
+   * flag, and `LegalCommandGenerator.legalPurchaseTechnology` builds it from `canonicalPayment`,
+   * the exact-cost assignment). Never pass a card-funded purchase's payment: that one may already
+   * be one resource short, and reading a cost off it would understate the price.
+   */
+  offeredPayment?: PaymentWire
+  /** The player's own technology deck, if the view ever publishes it. See {@link playerTechnologyDeck}. */
+  deck?: readonly number[]
+}
+
+/**
+ * What `techName` costs this player — the console's single answer to a question it used to get
+ * wrong, and the fix for a reported rejection.
+ *
+ * **A technology NAME does not determine a cost.** The shipped catalog carries six cards named
+ * `Cloaking Field`: four at `0m 2g` and two at `0m 1g` — two distinct designs, one name. The
+ * engine prices a purchase from the lowest-`CardId` copy in the player's own `technologyDeck`
+ * (`ResearchDecider.classifyTechnologyPurchase`, reused verbatim by `EventCardDecider`). This
+ * function used to take the first catalog row with a matching name. For a player holding the cheap
+ * design the console therefore announced `0 mineral 2 gas` for a 1-gas technology — and paying
+ * that is `IncorrectResourcePayment`/`RES_BG_020`, because `paysCost` is an EQUALITY: overpaying
+ * is refused exactly as underpaying is.
+ *
+ * Three sources, most authoritative first:
+ *
+ *   1. **The offered payment.** For an ordinary `PurchaseTechnology` the engine has already done
+ *      the lookup and published the answer as the candidate's own payment. Using it needs no
+ *      catalog reasoning at all, and it is right for every design including the ambiguous one.
+ *   2. **The player's deck**, applying the engine's rule directly — dead in production (the view
+ *      redacts it from everyone), kept because it is the real rule and it is what fixtures use.
+ *   3. **The catalog**, and only when every copy of the name agrees on a price. A name the catalog
+ *      prices two ways yields `undefined` — callers then show NO cost rather than a wrong one,
+ *      which is `buildCostOf`'s standing rule: a false cost reads as fact.
+ */
+export function technologyCostFor(
+  techName: string,
+  catalog: CatalogIndex,
+  sources: TechnologyCostSources = {},
+): Cost | undefined {
+  const offered = sources.offeredPayment
+  // Only trust the offer when the catalog can type every entry — a partial split would understate
+  // the cost, which is precisely the failure mode being fixed. An empty payment carries no
+  // information (it is equally "free" and "not filled in yet"), so it falls through.
+  if (offered && offered.length > 0 && offered.every((e) => resourceTypeOf(e.key, catalog) !== undefined)) {
+    return paymentTotals(offered, catalog)
+  }
+  const fromDeck = sources.deck ? catalog.technologyCostInDeck(techName, sources.deck) : undefined
+  return fromDeck ?? catalog.technologyCostIfUnambiguous(techName)
+}
+
+/**
  * Derive the `Cost` of a build/purchase command from the catalog (and, for base/transport/worker
  * builds, the player's race via `view`). Returns `undefined` when the cost can't be resolved
  * cleanly — callers should omit "(need N)" hints rather than show a false (e.g. zero) cost, which
@@ -213,14 +283,15 @@ export function buildCostOf(command: BuildCommand, catalog: CatalogIndex, view?:
       if (!perWorker) return undefined
       return { mineral: perWorker.mineral * command.count, gas: perWorker.gas * command.count }
     }
-    case 'PurchaseTechnology': {
-      // Every copy of a named design shares one printed cost, and the purchase pays it once
-      // (RCH-BG-050) — a single catalog lookup, not a sum over copies.
-      for (const c of catalog.raw.cards) {
-        if (c.kind === 'TechnologyCard' && c.techName === command.techName) return c.cost
-      }
-      return undefined
-    }
+    case 'PurchaseTechnology':
+      // NOT "the first catalog row with this name" — see `technologyCostFor`. The engine's own
+      // offered payment IS the cost for this command (it never carries a discount), so the label
+      // it feeds — `purchase technology "X" (paying N mineral M gas)` — now states what will
+      // actually be paid instead of a name-guessed price the engine would refuse.
+      return technologyCostFor(command.techName, catalog, {
+        offeredPayment: command.payment,
+        deck: playerTechnologyDeck(view, command.player),
+      })
     case 'UseIndustrialStrategy': {
       // Cost lives on the card's own effect data, not a hard-coded literal — Industrial Strategy
       // prints `Cost(1, 1)`, but that's the catalog's fact to state, not this module's.

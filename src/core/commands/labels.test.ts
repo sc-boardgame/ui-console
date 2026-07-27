@@ -11,6 +11,7 @@ import type {
 } from '../model/commands.js'
 import type { NavigationRoute, PlayerView } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
+import type { CatalogJson } from '../model/catalog.js'
 import { CatalogIndex as RealCatalogIndex } from '../catalogIndex.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { FieldSpec } from './catalogOfCommands.js'
@@ -90,12 +91,12 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
     expect(labelCommand(techToHand, ctx)).toBe('take a purchased tech card to hand')
   })
 
+  // A real `CatalogIndex`, not a duck-typed stub: pricing a technology is a real lookup now
+  // (`technologyCostFor`), because a tech NAME does not determine a cost — see paymentEditor.ts.
   function techCatalog(): CatalogIndex {
-    return {
-      raw: {
-        cards: [{ kind: 'TechnologyCard', id: 1, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' }],
-      },
-    } as unknown as CatalogIndex
+    return new RealCatalogIndex({
+      cards: [{ kind: 'TechnologyCard', id: 1, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' }],
+    } as unknown as CatalogJson)
   }
 
   it('PurchaseTechnology resolves cost from the catalog by tech name', () => {

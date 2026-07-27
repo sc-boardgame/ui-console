@@ -382,7 +382,7 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'PurchaseTechnology': {
       // Cost resolved from the catalog by tech name (every copy of a design shares one printed
       // cost, paid once) — falls back to the bare name on a catalog miss rather than a false cost.
-      const cost = ctx.catalog ? buildCostOf(cmd, ctx.catalog) : undefined
+      const cost = ctx.catalog ? buildCostOf(cmd, ctx.catalog, ctx.view) : undefined
       return cost
         ? `purchase technology "${cmd.techName}" (paying ${cost.mineral} mineral ${cost.gas} gas)`
         : `purchase technology "${cmd.techName}"`

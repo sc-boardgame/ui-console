@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { sampleMidGameView } from '../format/fixtures.js'
 import { idKey } from '../model/ids.js'
-import type { CatalogIndex } from '../catalogIndex.js'
+import { CatalogIndex } from '../catalogIndex.js'
+import type { CatalogJson } from '../model/catalog.js'
 import {
   buildCostOf,
   buildPaymentOptions,
@@ -292,35 +293,32 @@ describe('buildCostOf', () => {
   // once) and `UseIndustrialStrategy` (Stream 3's command; its cost lives on the card's own
   // `EventCardEffect` data, not a hard-coded literal — see catalogIndex's `eventCardDef`).
   function fakeTechAndEventCatalog(): CatalogIndex {
-    return {
-      raw: {
-        cards: [
-          {
-            kind: 'TechnologyCard',
-            id: 1,
-            printedName: 'Siege Tech',
-            techName: 'Siege Tech',
-            cost: { mineral: 2, gas: 1 },
-            outcome: { kind: 'PermanentPlayAreaEffect' },
-            cardText: '',
-          },
-        ],
-      },
-      eventCardDef: (id: number) =>
-        id === 30
-          ? {
-              id: 30,
-              printedName: 'Industrial Strategy',
-              kind: 'STRATEGY',
-              stage: 'REGROUPING',
-              keepInPlayArea: false,
-              cardText: '',
-              abilities: [],
-              strategy: true,
-              effects: [{ kind: 'OffersConquestPointForResourceCostAtRegroupingOpen', cost: { mineral: 1, gas: 1 }, conquestPoints: 1 }],
-            }
-          : undefined,
-    } as unknown as CatalogIndex
+    return new CatalogIndex({
+      cards: [
+        {
+          kind: 'TechnologyCard',
+          id: 1,
+          printedName: 'Siege Tech',
+          techName: 'Siege Tech',
+          cost: { mineral: 2, gas: 1 },
+          outcome: { kind: 'PermanentPlayAreaEffect' },
+          cardText: '',
+        },
+      ],
+      eventCards: [
+        {
+          id: 30,
+          printedName: 'Industrial Strategy',
+          kind: 'STRATEGY',
+          stage: 'REGROUPING',
+          keepInPlayArea: false,
+          cardText: '',
+          abilities: [],
+          strategy: true,
+          effects: [{ kind: 'OffersConquestPointForResourceCostAtRegroupingOpen', cost: { mineral: 1, gas: 1 }, conquestPoints: 1 }],
+        },
+      ],
+    } as unknown as CatalogJson)
   }
 
   it('PurchaseTechnology: resolves the printed cost of the named technology (paid once, not per copy)', () => {

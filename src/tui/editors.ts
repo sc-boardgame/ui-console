@@ -15,10 +15,9 @@ import type {
 import type { PaymentWire } from '../core/model/commands.js'
 import type { CardId, EventCardId, PlanetId, RouteId, TransportId, UnitId } from '../core/model/ids.js'
 import type { PlayerView } from '../core/model/view.js'
-import { FACTION_RACE } from '../core/model/enums.js'
-import type { ModuleType, Race } from '../core/model/enums.js'
 import type { Cost } from '../core/model/catalog.js'
 import {
+  buildCostOf,
   buildPaymentOptions,
   clearAll,
   costHintLine,
@@ -30,7 +29,7 @@ import {
   tallyLine,
   toWire,
 } from '../core/commands/paymentEditor.js'
-import type { PaymentState } from '../core/commands/paymentEditor.js'
+import type { BuildCommand, PaymentState } from '../core/commands/paymentEditor.js'
 import {
   candidateResolutionsFor,
   capNoticeLine,
@@ -186,44 +185,29 @@ async function adjustCard(
   void ctx
 }
 
-function costFor(
-  ctx: ReplContext,
-  cmd: Editable,
-  view: PlayerView,
-): { mineral: number; gas: number } | undefined {
+/**
+ * The printed cost behind the payment editor's "(need N)" hint.
+ *
+ * Delegates to `buildCostOf` rather than restating the catalog lookups: this used to be a second,
+ * slightly different copy of them, and a cost the console computes twice is a cost the console can
+ * disagree with itself about — which is exactly how it came to quote a price the engine refused.
+ * One lookup, one answer. Types outside `BuildCommand` carry no printed cost and get no hint (a
+ * false "need 0" reads as "this is free").
+ */
+const COSTED_COMMANDS: ReadonlySet<string> = new Set([
+  'BuildUnit',
+  'BuildBase',
+  'BuildTransport',
+  'BuildWorkers',
+  'PurchaseBuildingOrModule',
+  'PurchaseTechnology',
+  'UseIndustrialStrategy',
+])
+
+function costFor(ctx: ReplContext, cmd: Editable, view: PlayerView): Cost | undefined {
   const cat = ctx.session.catalog
-  if (!cat) return undefined
-  const race = (() => {
-    const faction = view.state.players.find((p) => p.key === cmd.player)?.value.faction
-    return faction ? FACTION_RACE[faction] : undefined
-  })()
-  switch (cmd['@type']) {
-    case 'PurchaseBuildingOrModule': {
-      const u = (cmd as { upgrade?: { '@kind': string; id: unknown } }).upgrade
-      if (u?.['@kind'] === 'Building' && typeof u.id === 'string') return cat.building(u.id)?.cost
-      if (u?.['@kind'] === 'Module' && u.id && typeof u.id === 'object') {
-        const id = u.id as { race: Race; type: ModuleType }
-        return cat.module(id.race, id.type)?.cost
-      }
-      return undefined
-    }
-    case 'BuildUnit': {
-      const unit = (cmd as { unit?: string }).unit
-      return unit ? cat.unit(unit)?.cost : undefined
-    }
-    case 'BuildWorkers': {
-      if (!race) return undefined
-      const per = cat.workerDef(race)?.cost
-      const count = (cmd as { count?: number }).count ?? 1
-      return per ? { mineral: per.mineral * count, gas: per.gas * count } : undefined
-    }
-    case 'BuildTransport':
-      return race ? cat.transportDef(race)?.cost : undefined
-    case 'BuildBase':
-      return race ? cat.baseDef(race)?.cost : undefined
-    default:
-      return undefined
-  }
+  if (!cat || !COSTED_COMMANDS.has(cmd['@type'])) return undefined
+  return buildCostOf(cmd as BuildCommand, cat, view)
 }
 
 type CardSetCommand = DiscardCombatCards | UseSpecializedStrategy
@@ -655,7 +639,7 @@ export async function runResolutionEditor(ctx: ReplContext, cmd: PlayEventCard):
 
   for (const card of cmd.cards) {
     const candidates: EventCardResolution[] = candidateResolutionsFor(legal, cmd.cards, card)
-    const models = resolutionModelsFor(card, catalog?.eventCardDef(card), candidates, { view, catalog })
+    const models = resolutionModelsFor(card, catalog?.eventCardDef(card), candidates, { view, catalog, player: cmd.player })
     if (models.length === 1 && models[0]!.kind === 'none') continue
 
     let model = models[0]!

@@ -72,6 +72,8 @@ export {
   buildCostOf,
   costHintLine,
   grantedPurchaseDiscount,
+  technologyCostFor,
+  playerTechnologyDeck,
   resourceTypeOf,
   paymentTotals,
   discountPayment,

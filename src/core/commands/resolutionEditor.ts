@@ -29,6 +29,7 @@ import type {
   AreaResourceCardId,
   EventCardId,
   PlanetId,
+  PlayerId,
   RouteId,
   TransportId,
   UnitId,
@@ -39,7 +40,13 @@ import type { CatalogIndex } from '../catalogIndex.js'
 import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
 import { labelCost, labelRoute, labelUnit } from '../format/idLabels.js'
 import { labelEventCardForViewer } from './labels.js'
-import { costHintLine, discountPayment, grantedPurchaseDiscount } from './paymentEditor.js'
+import {
+  costHintLine,
+  discountPayment,
+  grantedPurchaseDiscount,
+  playerTechnologyDeck,
+  technologyCostFor,
+} from './paymentEditor.js'
 import type { GrantedDiscount } from './paymentEditor.js'
 
 /** How many entries an editor lists before it starts saying "showing N of M" (doc 03 §7.2.2). */
@@ -432,6 +439,13 @@ export function resolutionNoun(kind: EventCardResolution['@kind'] | undefined): 
 export interface ResolutionCtx {
   view?: PlayerView
   catalog?: CatalogIndex
+  /**
+   * The seat this resolution is being composed for. Needed by exactly one thing: pricing a
+   * card-funded technology purchase against that player's OWN technology deck, the way the engine
+   * prices it (see {@link technologyCostFor}). Absent → the catalog answers, and only when it can
+   * do so unambiguously.
+   */
+  player?: PlayerId
 }
 
 /**
@@ -815,12 +829,19 @@ function upgradeCost(upgrade: Upgrade, ctx: ResolutionCtx): Cost | undefined {
     : ctx.catalog?.module(upgrade.id.race, upgrade.id.type)?.cost
 }
 
-/** A technology design's printed cost. Every copy of a design shares one, paid once (`RCH-BG-050`). */
+/**
+ * What this technology costs the acting player. NOT "the first catalog row with that name" — the
+ * catalog prices `Cloaking Field` two different ways, so the name alone cannot answer. See
+ * {@link technologyCostFor}.
+ */
 function techCost(techName: string, ctx: ResolutionCtx): Cost | undefined {
-  for (const c of ctx.catalog?.raw.cards ?? []) {
-    if (c.kind === 'TechnologyCard' && c.techName === techName) return c.cost
-  }
-  return undefined
+  if (!ctx.catalog) return undefined
+  // Deliberately NOT seeded from the offered payment the way `buildCostOf` is: a card-funded
+  // purchase's offer may ALREADY be one resource short (`canonicalDiscountedPayment`), so reading
+  // a printed cost off it would understate the price and make `discountPayment` subtract from an
+  // amount that was never the full price. Deck, else an unambiguous catalog answer, else nothing.
+  const deck = ctx.player === undefined ? undefined : playerTechnologyDeck(ctx.view, ctx.player)
+  return technologyCostFor(techName, ctx.catalog, { deck })
 }
 
 function upgradeLabel(upgrade: Upgrade, ctx: ResolutionCtx): string {
