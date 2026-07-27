@@ -3,13 +3,16 @@
 // Printer, honouring a `--raw` JSON variant (FR-4.10).
 
 import type { StreamState } from '../core/sse/stream.js'
-import { formatStatusLine } from '../core/format/status.js'
+import { formatStatusLine, subFrameLabel } from '../core/format/status.js'
 import { buildBoard } from '../core/format/board.js'
 import { buildPlanetDetail } from '../core/format/planet.js'
 import { buildPlayer } from '../core/format/player.js'
 import { buildHand } from '../core/format/hand.js'
 import { buildBattle } from '../core/format/battle.js'
 import { buildSetup } from '../core/format/setup.js'
+import { buildResearch } from '../core/format/research.js'
+import { buildEventCards } from '../core/format/eventcards.js'
+import { buildLegalCommands } from '../core/format/legalcmd.js'
 import { formatEvent } from '../core/format/event.js'
 import { labelCommand } from '../core/commands/labels.js'
 import { toWireJson } from '../core/commands/serialize.js'
@@ -39,11 +42,24 @@ function raw(ctx: ReplContext, value: unknown): void {
 
 export async function showStatus(ctx: ReplContext): Promise<void> {
   const status = await ctx.session.status()
+  // The sub-frame suffix (`EXECUTION · research`) needs the full view, which only exists
+  // once a seat is held — `status` itself must keep working seatless (it's `handleEmpty`'s
+  // own fallback before any seat is added), so this is best-effort.
+  let subFrame: string | undefined
+  if (ctx.session.activeSeat) {
+    try {
+      const { view } = await ctx.session.view()
+      subFrame = subFrameLabel(view)
+    } catch {
+      subFrame = undefined
+    }
+  }
   const line = formatStatusLine(status, {
     activeSeat: ctx.session.activeSeat,
     hotseat: ctx.session.hotseatEnabled,
     connection: ctx.session.activeSeat ? connectionLabel(ctx.session.connectionState) : undefined,
     lastSeq: ctx.session.lastSeq,
+    subFrame,
   })
   ctx.printer.println(line)
 }
@@ -86,6 +102,18 @@ export async function showSetup(ctx: ReplContext, isRaw: boolean): Promise<void>
   ctx.printer.printLines(buildSetup(view, ctx.session.catalog))
 }
 
+export async function showResearch(ctx: ReplContext, isRaw: boolean): Promise<void> {
+  const { view } = await ctx.session.view()
+  if (isRaw) return raw(ctx, view)
+  ctx.printer.printLines(buildResearch(view, ctx.session.catalog))
+}
+
+export async function showEventCards(ctx: ReplContext, isRaw: boolean): Promise<void> {
+  const { view } = await ctx.session.view()
+  if (isRaw) return raw(ctx, view)
+  ctx.printer.printLines(buildEventCards(view, ctx.session.catalog))
+}
+
 export async function showView(ctx: ReplContext): Promise<void> {
   const { view } = await ctx.session.view()
   raw(ctx, view)
@@ -113,8 +141,23 @@ export async function showLegal(ctx: ReplContext, isRaw: boolean): Promise<void>
     return
   }
   const { view } = await ctx.session.view().catch(() => ({ view: undefined }))
-  const lc = labelCtx(ctx, view?.state.routes.map((r) => r.value))
+  const lc = labelCtx(ctx, view?.state.routes.map((r) => r.value), view)
   for (const cmd of commands) ctx.printer.println(`· ${labelCommand(cmd, lc)}`)
+}
+
+/**
+ * The `legalcmd` Overview screen: legal commands grouped by `@type` with counts, capped per
+ * group (never silently truncated). `buildLegalCommands` needs a `CatalogIndex` unconditionally
+ * (unlike the other screen builders, which take it as optional) — `loadCatalog()` guarantees one
+ * rather than falling back to a degraded no-catalog render, since a legal-commands listing
+ * without id→name resolution would be far less useful than the other screens' raw-id fallback.
+ */
+export async function showLegalCmd(ctx: ReplContext, isRaw: boolean): Promise<void> {
+  const commands = await ctx.session.legalCommands()
+  if (isRaw) return raw(ctx, commands.map((c) => toWireJson(c)))
+  const { view } = await ctx.session.view().catch(() => ({ view: undefined }))
+  const catalog = await ctx.session.loadCatalog()
+  ctx.printer.printLines(buildLegalCommands(commands, view ?? null, catalog))
 }
 
 // ── catalog browser (§8.9) ─────────────────────────────────────────────────────

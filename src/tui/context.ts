@@ -6,7 +6,8 @@ import type { WriteStream } from 'node:fs'
 import type { GameSession } from '../core/session/session.js'
 import type { ServerClient } from '../core/transport/http.js'
 import type { CatalogIndex } from '../core/catalogIndex.js'
-import type { NavigationRoute } from '../core/model/view.js'
+import type { NavigationRoute, PlayerView } from '../core/model/view.js'
+import { findFrame } from '../core/model/view.js'
 import type { LabelCtx } from '../core/commands/labels.js'
 import type { FmtCtx } from '../core/format/event.js'
 import type { Printer } from './printer.js'
@@ -91,10 +92,27 @@ export function catalog(ctx: ReplContext): CatalogIndex | undefined {
 }
 
 /**
- * A LabelCtx for command labels/menus, carrying the current view's routes when supplied.
+ * A LabelCtx for command labels/menus, carrying the current view's routes when supplied, plus
+ * (B3, 07-live-defects.md §B3) the open `BattleFrame`'s planet — the reference point a Retreat's
+ * `route` field is read against ("stay here" vs. "cross to the OTHER end of that route"). Pass
+ * `view` (not just `routes`) whenever it's on hand so the Retreat destination-planet label can
+ * resolve; the bare-`routes` overload still works for callers with no `view` in scope.
  */
-export function labelCtx(ctx: ReplContext, routes?: NavigationRoute[]): LabelCtx {
-  return { catalog: ctx.session.catalog, routes }
+export function labelCtx(ctx: ReplContext, routes?: NavigationRoute[], view?: PlayerView): LabelCtx {
+  return {
+    catalog: ctx.session.catalog,
+    routes,
+    battlePlanet: view ? findFrame(view, 'BattleFrame')?.planet : undefined,
+    // The view itself, not just what we derive from it. `LabelCtx.view` had been declared and
+    // documented since iteration 5 Stream 3 but never populated here, so every menu label that
+    // needs the view silently took its no-view branch: unit labels could not name the area the
+    // unit stands in, and `labelEventCardForViewer` fell back to the bare `event card #N` for
+    // every id. Threading it through changes nothing about redaction — that function still
+    // branches purely on the wire location's `@kind` (a `DrawnUnread` card stays unnamed for
+    // everyone, an id missing from the view stays unnamed) — it only lets it reach the branches
+    // it was written for.
+    view,
+  }
 }
 
 /** A formatter context (viewer = active seat) for events/rejections. */

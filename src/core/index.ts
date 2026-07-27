@@ -53,7 +53,7 @@ export type { EditableAspect, FieldSpec, CommandSpec } from './commands/catalogO
 export { buildMenuTree } from './commands/grouping.js'
 export type { MenuNode } from './commands/grouping.js'
 export { toWireJson, wireForDisplay, commandFromWire } from './commands/serialize.js'
-export { labelCommand, labelFieldValue } from './commands/labels.js'
+export { labelCommand, labelFieldValue, describeResolution, labelEventCardForViewer } from './commands/labels.js'
 export type { LabelCtx } from './commands/labels.js'
 export { suggestionsFor, parseScalar, subFieldsOf } from './commands/composer.js'
 export type { Suggestion, ComposerCtx, SubField } from './commands/composer.js'
@@ -70,19 +70,67 @@ export {
   toWire,
   tallyLine,
   buildCostOf,
+  costHintLine,
+  grantedPurchaseDiscount,
+  technologyCostFor,
+  playerTechnologyDeck,
+  resourceTypeOf,
+  paymentTotals,
+  discountPayment,
   workerAvailabilityLine,
 } from './commands/paymentEditor.js'
-export type { PaymentOption, PaymentState, BuildCommand } from './commands/paymentEditor.js'
+export type {
+  PaymentOption,
+  PaymentState,
+  BuildCommand,
+  GrantedDiscount,
+  PurchaseTarget,
+} from './commands/paymentEditor.js'
 export {
   cardSetChoices,
+  recoverableCardChoices,
   retreatUnitChoices,
   withRetreatUnits,
   startingForcesRows,
   withAreaAssignment,
   withPayment,
   withCards,
+  withResolution,
 } from './commands/setEditors.js'
 export type { CardChoice, UnitChoice, StartingForcesRow } from './commands/setEditors.js'
+
+// -- Editor: Event-card resolutions (M11.3-M11.6, pure) ---------------------------------------
+export {
+  RESOLUTION_LIST_CAP,
+  capNoticeLine,
+  freeNoticeLine,
+  purchaseCostHint,
+  needsResolution,
+  needsResolutionEditor,
+  resolutionModelsFor,
+  resolutionNoun,
+  cardsGroupKey,
+  candidateResolutionsFor,
+  selectionFrom,
+  seedSelection,
+  toResolution,
+} from './commands/resolutionEditor.js'
+export type {
+  AreaChoice,
+  EventCardChoice,
+  OptionList,
+  ResolutionCtx,
+  ResolutionModel,
+  ResolutionSelection,
+  ResourceAreaChoice,
+  RouteChoice,
+  RouteEndChoice,
+  TechChoice,
+  TransportChoice,
+  UnitGiftChoice,
+  UnitRowChoice,
+  UpgradeChoice,
+} from './commands/resolutionEditor.js'
 
 // -- Screens (each returns string[]) ----------------------------------------------------------
 export { planetName, buildPlanetBlock, buildBoard } from './format/board.js'
@@ -91,15 +139,26 @@ export { buildPlayer } from './format/player.js'
 export { buildPlanetDetail } from './format/planet.js'
 export { buildBattle } from './format/battle.js'
 export { buildSetup } from './format/setup.js'
+// New in iteration 5 (doc 04 §4.4/§4.5) — the `research`/`eventcards` screens. The
+// `ui-browser` panel's `ScreenKey` (doc 05, a later stream) dispatches to these two directly.
+export { buildResearch } from './format/research.js'
+export { buildEventCards } from './format/eventcards.js'
+// `legalcmd` — the currently legal commands, grouped/capped. Unlike the two above, its legal
+// array does not live on `PlayerView`: `buildLegalCommands(legal, view, catalog)` takes it as
+// its own first argument (see format/legalcmd.ts's header comment for why).
+export { buildLegalCommands } from './format/legalcmd.js'
 
 // -- Formatters (status line, events, rejections) ---------------------------------------------
-export { formatStatusLine } from './format/status.js'
+export { formatStatusLine, subFrameLabel } from './format/status.js'
 export type { StatusExtra } from './format/status.js'
 export { EVENT_FORMATTERS, missingEventFormatters, formatEvent } from './format/event.js'
 // FmtCtx is DECLARED in format/event.ts (rejection.ts only re-exports it) — export it from the
 // one declaring module to avoid a duplicate-symbol conflict.
 export type { FmtCtx } from './format/event.js'
 export { REJECTION_MESSAGES, rejectionMessageKeyDiff, formatRejection } from './format/rejection.js'
+// The one place a typed `EventCardEffect` becomes a sentence (doc 04 §5) — shared by the
+// `eventcards` screen above and doc 03's resolution editor (a sibling stream).
+export { describeEffect } from './format/eventCardEffect.js'
 
 // -- Id/label + view-index + table helpers ----------------------------------------------------
 export {
@@ -113,6 +172,7 @@ export {
   labelCard,
   labelEventCard,
   labelCost,
+  describeBattleWideBonus,
 } from './format/idLabels.js'
 export { indexView } from './format/viewIndex.js'
 export type { ViewIndex } from './format/viewIndex.js'

@@ -1,7 +1,7 @@
 // The static rules catalog as served by GET /api/catalog — the engine's own
-// CatalogExporter JSON (schemaVersion 16). NOTE: this exporter uses plain `"kind"` tags
-// (not `@kind`) and merges map keys in as `"id"` (scalar values become `{id, value}`).
-// See rulesEngine/docs/api-reference.md §9.4.
+// CatalogExporter JSON (schemaVersion 31, up from 16 — iteration 5's M10.3/M11.x/gap-fix
+// catch-up). NOTE: this exporter uses plain `"kind"` tags (not `@kind`) and merges map keys in
+// as `"id"` (scalar values become `{id, value}`). See rulesEngine/docs/api-reference.md §9.4.
 
 import type {
   EventCardKind,
@@ -28,6 +28,33 @@ export interface IdValue<K, V> {
 
 export type UnitIconSetJson = { kind: 'Specific'; units: string[] } | { kind: 'Any' }
 
+/**
+ * `engine.catalog.TechRequiredUnitUnlock` (M10.1) — a `TechnologyOutcome.PermanentPlayAreaEffect`
+ * whose technology unlocks a unit that itself costs destroying friendly units as part of its
+ * build cost (`BLG-BG-090`). Field order per the Java record: `unit`, `cost`, `destroys`,
+ * `destroyCount`.
+ */
+export interface TechRequiredUnitUnlock {
+  unit: string
+  cost: Cost
+  destroys: string
+  destroyCount: number
+}
+
+/**
+ * A `TechnologyCard`'s `outcome` — the engine's sealed `TechnologyOutcome` has three kinds
+ * (`JoinsCombatDeckAsStandard`/`AsReinforcement`/`PermanentPlayAreaEffect`); kept loose (a `kind`
+ * tag plus an index signature) rather than a fully-typed union, per this catalog module's own
+ * tolerant-typing convention (a running server may serve a partial/stub catalog). `unlock`
+ * (M10.1) is `PermanentPlayAreaEffect`-only — present (a {@link TechRequiredUnitUnlock}) when the
+ * unlocked unit has a tech-required destroy cost, `null` otherwise, absent for the other two kinds.
+ */
+export interface TechnologyOutcomeJson {
+  kind: string
+  unlock?: TechRequiredUnitUnlock | null
+  [field: string]: unknown
+}
+
 export type CardDefJson =
   | {
       kind: 'Standard'
@@ -39,6 +66,10 @@ export type CardDefJson =
       minorHealth: number
       matchingUnits: UnitIconSetJson
       cardText: string
+      /** M9 — already on the wire and already missing here; the M9 catch-up mirrored
+       *  commands/events/rejections but not the catalog. Battle-modifier/keyword ability data;
+       *  catalog-internal, no console feature reads it — kept as `unknown[]`. */
+      abilities: unknown[]
     }
   | {
       kind: 'Reinforcement'
@@ -47,6 +78,7 @@ export type CardDefJson =
       matchingUnits: UnitIconSetJson
       matchesSupportUnits: boolean
       cardText: string
+      abilities: unknown[]
     }
   | {
       kind: 'TechnologyCard'
@@ -54,7 +86,7 @@ export type CardDefJson =
       printedName: string
       techName: string
       cost: Cost
-      outcome: { kind: string; [field: string]: unknown }
+      outcome: TechnologyOutcomeJson
       cardText: string
     }
 
@@ -93,6 +125,9 @@ export interface ModuleDefJson {
   id: { race: Race; type: ModuleType }
   cost: Cost
   componentCount: number
+  /** M10.3 — module-granted abilities; catalog-internal, kept as `unknown[]` (see CardDefJson's
+   *  note). */
+  abilities: unknown[]
 }
 
 export interface RaceDefJson {
@@ -113,6 +148,75 @@ export interface PermanentResourceDefJson {
   capacity: number
 }
 
+/**
+ * `engine.catalog.EventCardEffect`'s `kind` tags (27 variants) — the M11.2–M11.6 one-shot
+ * command-shaped effect data an `EventCardDefJson.effects` entry carries (empty for the 4 M11.1
+ * battle-modifier designs, which use `abilities` instead). Named so a switch over `.kind` can at
+ * least narrow the *name*, even though the body below is intentionally permissive (a single
+ * shape with every field this console actually reads, plus an index signature) rather than a
+ * fully-typed per-variant union — deciding how to display each beautifully is doc 04's rendering
+ * nicety, not this stream's job (see `08-drift-alarm.md`'s closing note on this run).
+ */
+export type EventCardEffectKind =
+  | 'IncreasesCombatCardHandLimit'
+  | 'GrantsBonusCombatCardDrawWhenStartingBattle'
+  | 'GrantsBonusCombatCardDrawWhenBattledAgainst'
+  | 'IncreasesEventCardsExecutedPerRegroupingPhase'
+  | 'OffersDrawTwoChooseOneFromDeck'
+  | 'OffersConquestPointForResourceCostAtRegroupingOpen'
+  | 'OffersEventCardDrawAtRegroupingOpen'
+  | 'OffersCombatCardRecoveryAtRegroupingOpen'
+  | 'IgnoresResearchModuleCapForSpecialOrders'
+  | 'GainUnits'
+  | 'GainUnitsOrTransports'
+  | 'DepleteAreas'
+  | 'GrantsWorkersAndOptionallyUndepletesArea'
+  | 'RelocatesOrGrantsTransports'
+  | 'DestroysTransportsOnChosenRoute'
+  | 'SwapsZAxisRouteEndpoints'
+  | 'RelocatesUpToNUnitsToAnyPlanet'
+  | 'GrantsBuildingOrModule'
+  | 'GrantsTechnology'
+  | 'GrantsBonusOrderAtPlanningPhaseOpen'
+  | 'GrantsBonusOrderAtPlanningPhaseClose'
+  | 'AllowsWorkersRecalledBeforeOrderExecution'
+  | 'DiscardsOpponentsEventCard'
+  | 'StealsAndExecutesOpponentsEventCard'
+  | 'DrawsAndExecutesTopEventCard'
+  | 'GrantsConquestPointAndReshufflesIntoDeck'
+  | 'OffersConquestPointOrExecutesAnotherEventCard'
+
+/** `EventCardEffect.GainUnits.options` / `GainUnitsOrTransports.unitOptions` element — shape not
+ *  confirmed against exported JSON yet, kept fully permissive. */
+export interface UnitGiftOptionJson {
+  [field: string]: unknown
+}
+
+export interface EventCardEffectJson {
+  kind: EventCardEffectKind
+  /** `IncreasesCombatCardHandLimit.amount` / `IncreasesEventCardsExecutedPerRegroupingPhase.amount` */
+  amount?: number
+  /** `OffersConquestPointForResourceCostAtRegroupingOpen.cost` */
+  cost?: Cost
+  /** `OffersConquestPointForResourceCostAtRegroupingOpen.conquestPoints` */
+  conquestPoints?: number
+  /** `OffersCombatCardRecoveryAtRegroupingOpen.maxCards` */
+  maxCards?: number
+  /** `GainUnits.options` */
+  options?: UnitGiftOptionJson[]
+  /** `GainUnitsOrTransports.unitOptions` */
+  unitOptions?: UnitGiftOptionJson[]
+  /** `GainUnitsOrTransports.transportRouteCount` */
+  transportRouteCount?: number
+  /** `DepleteAreas.maxAreas` */
+  maxAreas?: number
+  /** `RelocatesUpToNUnitsToAnyPlanet.maxUnits` */
+  maxUnits?: number
+  /** `RelocatesOrGrantsTransports.maxTransportsToRelocate` */
+  maxTransportsToRelocate?: number
+  [field: string]: unknown
+}
+
 export interface EventCardDefJson {
   id: number
   printedName: string
@@ -120,7 +224,30 @@ export interface EventCardDefJson {
   stage: Stage
   keepInPlayArea: boolean
   cardText: string
+  /** M11.1 — battle-modifier designs only (Advanced Reconnaissance, Flawless Defense/Attack Plan,
+   *  Retreat); empty otherwise. Catalog-internal, kept as `unknown[]`. */
+  abilities: unknown[]
+  /** M11.2 — true for exactly the 8 Strategy designs. */
+  strategy: boolean
+  /** M11.2–M11.6 — the one-shot command-shaped effect data; empty for the 4 M11.1
+   *  battle-modifier designs (which carry `abilities` instead). */
+  effects: EventCardEffectJson[]
 }
+
+/**
+ * `engine.catalog.SpecialVictoryObjective` (gap-fix) — 4 sealed variants, plain `"kind"` tag per
+ * this exporter's convention. `AreasControlledAtLeast(count, areaKind)` — Raynor's normal-victory
+ * gap-fill. The two single-`int`-field variants (`BasesOnDistinctPlanetsAtLeast`,
+ * `FullyControlsDistinctPlanetsAtLeast`) do NOT unwrap to a bare scalar despite being 1-component
+ * records — the exporter's `sealedKindOf` check runs before its id-unwrap rule, so every sealed
+ * variant keeps its `{kind, ...}` object shape. Aldaris has no entry in `specialVictoryObjectives`
+ * at all (by design — no faction-specific special objective).
+ */
+export type SpecialVictoryObjectiveJson =
+  | { kind: 'AreasControlledAtLeast'; count: number; areaKind: 'RESOURCE' | 'CONQUEST_POINT' }
+  | { kind: 'BasesOnDistinctPlanetsAtLeast'; count: number }
+  | { kind: 'FullyControlsDistinctPlanetsAtLeast'; count: number }
+  | { kind: 'ControlsMoreAreasThanEveryOpponent' }
 
 export interface CatalogJson {
   schemaVersion: number
@@ -144,4 +271,9 @@ export interface CatalogJson {
   startingWorkers: IdValue<Faction, number>[]
   startingTransports: IdValue<Faction, number>[]
   eventDeckRemovalCounts: IdValue<number, number>[]
+  /** M10.3 — each race's own combined Faction-Sheet module-space cap (Protoss 5, Terran 5, Zerg
+   *  3), checked against the sum of a `Player.moduleCounts` player's module counts. */
+  moduleSpaceLimit: IdValue<Race, number>[]
+  /** Gap-fix — per-faction Special Victory objective; Aldaris deliberately has no entry. */
+  specialVictoryObjectives: IdValue<Faction, SpecialVictoryObjectiveJson>[]
 }

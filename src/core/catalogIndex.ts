@@ -5,6 +5,7 @@
 import type {
   BuildingDefJson,
   CardDefJson,
+  Cost,
   CatalogJson,
   EventCardDefJson,
   ModuleDefJson,
@@ -12,6 +13,7 @@ import type {
   PlanetDefJson,
   RaceDefJson,
   ResourceCardDefJson,
+  TechnologyOutcomeJson,
   UnitDefJson,
 } from './model/catalog.js'
 import type { Faction, ModuleType, Race } from './model/enums.js'
@@ -71,8 +73,87 @@ export class CatalogIndex {
   eventCard(id: number): EventCardDefJson | undefined {
     return this.eventCardsById.get(id)
   }
+  /** Alias for {@link eventCard} — printed name, `cardText`, `strategy`, and `effects` (iteration 5
+   *  consumers read it under this name). */
+  eventCardDef(id: number): EventCardDefJson | undefined {
+    return this.eventCardsById.get(id)
+  }
   module(race: Race, type: ModuleType): ModuleDefJson | undefined {
     return this.modulesByKey.get(`${race}|${type}`)
+  }
+  /** Alias for {@link building} (iteration 5 consumers read it under this name). */
+  buildingDef(id: string): BuildingDefJson | undefined {
+    return this.buildingsById.get(id)
+  }
+  /** M10.3: each race's combined module-space cap, or `undefined` if the catalog omits it. */
+  moduleSpaceLimit(race: Race): number | undefined {
+    return (this.raw.moduleSpaceLimit ?? []).find((e) => e.id === race)?.value
+  }
+  /** A `TechnologyCard`'s `outcome`, or `undefined` when `cardId` isn't a technology card. */
+  technologyOutcome(cardId: number): TechnologyOutcomeJson | undefined {
+    const def = this.cardsById.get(cardId)
+    return def && def.kind === 'TechnologyCard' ? def.outcome : undefined
+  }
+  /**
+   * Distinct technology names represented in `deck` (a player's `Player.technologyDeck`, a list
+   * of `CardId`s), in first-seen order — the console's "which named technology can I purchase"
+   * enumeration (`PurchaseTechnology.techName` buys every copy of one name at once, per
+   * `RCH-BG-050`). Non-technology or unknown ids are silently skipped rather than thrown on.
+   */
+  techNamesInDeck(deck: readonly number[]): string[] {
+    const seen = new Set<string>()
+    const names: string[] = []
+    for (const id of deck) {
+      const def = this.cardsById.get(id)
+      if (def?.kind === 'TechnologyCard' && !seen.has(def.techName)) {
+        seen.add(def.techName)
+        names.push(def.techName)
+      }
+    }
+    return names
+  }
+
+  /**
+   * What `techName` costs THIS player, resolved exactly the way the engine resolves it.
+   *
+   * **A technology name is not a unique key for a cost.** The shipped catalog contains two
+   * `Cloaking Field` designs at different prices (`0m 1g` and `0m 2g`), so "the first catalog row
+   * with that name" is a coin flip. `ResearchDecider.classifyTechnologyPurchase` — reused verbatim
+   * by `EventCardDecider` for a card-funded purchase — takes the copies in the player's OWN
+   * `technologyDeck`, sorts them by `CardId::index`, and charges `matching.get(0).cost()`. `CardId`
+   * is a bare int on the wire, so numeric order over `deck` is that same order.
+   *
+   * `undefined` when the deck holds no copy of `techName` (nothing to price) — callers must then
+   * fall back to {@link technologyCostIfUnambiguous}, never to a first-row guess.
+   */
+  technologyCostInDeck(techName: string, deck: readonly number[]): Cost | undefined {
+    let bestId: number | undefined
+    let bestCost: Cost | undefined
+    for (const id of deck) {
+      const def = this.cardsById.get(id)
+      if (def?.kind !== 'TechnologyCard' || def.techName !== techName) continue
+      if (bestId === undefined || id < bestId) {
+        bestId = id
+        bestCost = def.cost
+      }
+    }
+    return bestCost
+  }
+
+  /**
+   * `techName`'s cost from the catalog alone — but ONLY when every copy in the catalog agrees on
+   * it. For the 35 designs that ship at one price this is exactly as good as asking the deck; for
+   * `Cloaking Field` it returns `undefined` rather than guessing, so the caller shows no cost at
+   * all instead of a wrong one (`buildCostOf`'s standing rule: a false cost reads as fact).
+   */
+  technologyCostIfUnambiguous(techName: string): Cost | undefined {
+    let found: Cost | undefined
+    for (const def of this.cardsById.values()) {
+      if (def.kind !== 'TechnologyCard' || def.techName !== techName) continue
+      if (found && (found.mineral !== def.cost.mineral || found.gas !== def.cost.gas)) return undefined
+      found = def.cost
+    }
+    return found
   }
   resourceDef(planet: string, areaIndex: number): ResourceCardDefJson | undefined {
     return this.resourceDefsByKey.get(`${planet}|${areaIndex}`)

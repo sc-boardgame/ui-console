@@ -29,14 +29,14 @@ This is **Phase 1** of the three-phase hookup plan
   seat, and re-bootstraps (view + SSE) on every seat switch. Formatters branch on field
   *presence* (the wire already encodes visibility), never on "am I the owner".
 - **Tolerant by design.** Unknown event/rejection kinds render as raw JSON instead of
-  crashing; missing catalog entries degrade to raw ids. The engine is still growing (M9's
-  combat abilities/keywords and M10.1's building progression / tech-required units are now
-  supported; the rest of M10 — research, modules — and M12 Brood War still ahead) — the
-  console must survive contract growth
-  gracefully, and the drift alarm (ch. 8) turns silent growth into a named test failure.
+  crashing; missing catalog entries degrade to raw ids. The engine is still growing — M8
+  combat, M9 combat abilities/keywords, M10 research/special orders, and M11 event-card
+  effects are all supported as of Iteration 5's engine catch-up (M12 Brood War still ahead) —
+  the console must survive contract growth gracefully, and the drift alarm (ch. 8) turns
+  silent growth into a named test failure.
 - **Everything important is pure and tested.** Terminal I/O is a thin shell; parsing,
   grouping, serialization, formatting, session logic are pure modules with colocated vitest
-  suites (311 tests, ch. 9).
+  suites (545 tests across 23 files as of Iteration 5, ch. 9).
 
 ## Status
 
@@ -45,5 +45,9 @@ entire Setup phase (factions, planet placement with attachments, base decisions,
 routes with a forced bounce, starting forces, deck split, starting hands) into Round 1
 Planning; rejections (`422`), impersonation (`403`), SSE resume-from-zero replay, and hotseat
 switching all exercised for real. `npm run build` clean, `npm run lint` silent, `npm test`
-311/311 (M9 combat abilities/keywords and M10.1 building/tech-required units now mirrored — the
-drift alarm is green at 48/83/96).
+545/545 across 23 files (M9 combat abilities/keywords, M10 research/special orders, and M11
+event-card effects all mirrored as of Iteration 5 — the drift alarm is green at 65/115/118; see
+ch. 8). Iteration 5's own live end-to-end verification (a real two-seat game driven over HTTP
+from Setup to `GAME_OVER`, `ui-browser/docs/agents/tasks/iteration5/live-verification.md`)
+additionally exercised `PassResearchStep`, `PlayEventCard` with a `GainUnitsChoice` resolution,
+and the planet-scoped `RevealOrder` for real, against the server this console talks to.

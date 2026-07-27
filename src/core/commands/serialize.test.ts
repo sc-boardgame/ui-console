@@ -8,8 +8,15 @@ import { commandFromWire, toWireJson, wireForDisplay } from './serialize.js'
 
 describe('toWireJson — golden examples from server/docs/api-reference.md §4', () => {
   it('PlaceOrder', () => {
-    const cmd: Command = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' }
-    expect(toWireJson(cmd)).toEqual({ '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char' })
+    // M10.4: `special` is a new, non-optional trailing field.
+    const cmd: Command = { '@type': 'PlaceOrder', player: 'player1', type: 'BUILD', planet: 'char', special: false }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PlaceOrder',
+      player: 'player1',
+      type: 'BUILD',
+      planet: 'char',
+      special: false,
+    })
   })
 
   it('DeclineEventCards (single-field)', () => {
@@ -49,6 +56,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
   // cost). Carried verbatim from the engine's legalCommands offer — empty for an ordinary unit,
   // a canonical destroy-set for a tech-required one (Archon/Guardian).
   it('BuildUnit with empty destroys (ordinary unit) emits []', () => {
+    // M10.4: `useSpecialDiscount` is a new, non-optional trailing field.
     const cmd: Command = {
       '@type': 'BuildUnit',
       player: 'player1',
@@ -57,6 +65,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       areaIndex: 0,
       payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
       destroys: [],
+      useSpecialDiscount: false,
     }
     const wire = toWireJson(cmd)
     expect(wire['destroys']).toEqual([])
@@ -74,15 +83,43 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
         { type: 'protoss_high_templar', index: 0 },
         { type: 'protoss_high_templar', index: 1 },
       ],
+      useSpecialDiscount: false,
     }
     const wire = toWireJson(cmd)
     expect(wire['destroys']).toEqual([
       { type: 'protoss_high_templar', index: 0 },
       { type: 'protoss_high_templar', index: 1 },
     ])
-    expect(Object.keys(wire)).toEqual(['@type', 'player', 'order', 'unit', 'areaIndex', 'payment', 'destroys'])
+    expect(Object.keys(wire)).toEqual([
+      '@type',
+      'player',
+      'order',
+      'unit',
+      'areaIndex',
+      'payment',
+      'destroys',
+      'useSpecialDiscount',
+    ])
     // round-trip through commandFromWire (light-touch accept path for offered commands)
     expect(commandFromWire(wire)).toEqual(wire)
+  })
+
+  // doc 02 §1/§7 — PurchaseTechnology: a payment map alongside a bare `techName` string field.
+  it('PurchaseTechnology with a techName string + payment entries', () => {
+    const cmd: Command = {
+      '@type': 'PurchaseTechnology',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      techName: 'Siege Tech',
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PurchaseTechnology',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
+      techName: 'Siege Tech',
+      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }],
+    })
   })
 
   it('PurchaseBuildingOrModule with @kind upgrade + payment entries', () => {
@@ -92,6 +129,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       upgrade: { '@kind': 'Building', id: 'terran_barracks' },
       payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      useSpecialDiscount: false,
     }
     expect(toWireJson(cmd)).toEqual({
       '@type': 'PurchaseBuildingOrModule',
@@ -99,7 +137,63 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       upgrade: { '@kind': 'Building', id: 'terran_barracks' },
       payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      useSpecialDiscount: false,
     })
+  })
+})
+
+// Iteration 5 Stream 3 (doc 03 §3/§9): `PlayEventCard`'s M11.2–M11.6 shape. Both `cards` and
+// `resolutions` are always emitted; `resolutions` is `[]` (never omitted) when empty.
+describe('toWireJson — PlayEventCard (M11.2–M11.6)', () => {
+  it('a two-card Versatile Strategy play with two resolutions', () => {
+    const cmd: Command = {
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [21, 43],
+      resolutions: [
+        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 } },
+        {
+          key: 43,
+          value: {
+            '@kind': 'UndepleteAreaChoice',
+            area: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+      ],
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [21, 43],
+      resolutions: [
+        { key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 } },
+        {
+          key: 43,
+          value: {
+            '@kind': 'UndepleteAreaChoice',
+            area: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 },
+          },
+        },
+      ],
+    })
+  })
+
+  it('a one-card play whose design needs no resolution still emits resolutions: []', () => {
+    const cmd: Command = { '@type': 'PlayEventCard', player: 'player1', cards: [60], resolutions: [] }
+    const wire = toWireJson(cmd)
+    expect(wire).toEqual({ '@type': 'PlayEventCard', player: 'player1', cards: [60], resolutions: [] })
+    expect(Object.prototype.hasOwnProperty.call(wire, 'resolutions')).toBe(true)
+  })
+
+  it('a declined UndepleteAreaChoice keeps `area: null` through serialization', () => {
+    const cmd: Command = {
+      '@type': 'PlayEventCard',
+      player: 'player1',
+      cards: [43],
+      resolutions: [{ key: 43, value: { '@kind': 'UndepleteAreaChoice', area: null } }],
+    }
+    const resolutions = toWireJson(cmd)['resolutions'] as { key: number; value: Record<string, unknown> }[]
+    expect(resolutions[0]?.value).toEqual({ '@kind': 'UndepleteAreaChoice', area: null })
   })
 })
 
@@ -123,6 +217,10 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return 47
     case 'eventCardId':
       return 5
+    case 'eventCardIdList':
+      return [5]
+    case 'eventCardResolutionMap':
+      return [{ key: 5, value: { '@kind': 'GainConquestPointChoice' } }]
     case 'resourceCardId':
       return { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }
     case 'routeEndpoint':
@@ -135,6 +233,8 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
     case 'enum':
       return 'BUILD'
+    case 'string':
+      return 'some_tech'
     case 'int':
       return 1
     case 'intList':
@@ -206,19 +306,14 @@ describe('commandFromWire', () => {
 })
 
 describe('wireForDisplay', () => {
-  it('masks the face-down type/special of a RevealOrder preview, leaving the wire alone', () => {
-    const wire = {
-      '@type': 'RevealOrder',
-      player: 'player1',
-      order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
-    }
+  // Engine commit bf6039b removed the one case this ever masked: `RevealOrder` no longer carries
+  // an `OrderId` (it names only the public `planet`), so there is nothing left to hide from the
+  // command's own confirmation preview.
+  it('no longer masks RevealOrder — it carries only the public planet, nothing secret', () => {
+    const wire = { '@type': 'RevealOrder', player: 'player1', planet: 'char' }
     const { display, masked } = wireForDisplay(wire)
-    expect(masked).toBe(true)
-    expect((display['order'] as Record<string, unknown>)['type']).toBe('▮▮')
-    expect((display['order'] as Record<string, unknown>)['special']).toBe('▮▮')
-    expect((display['order'] as Record<string, unknown>)['index']).toBe(0)
-    // the original wire object is untouched — the real send stays exact
-    expect((wire.order as Record<string, unknown>)['type']).toBe('BUILD')
+    expect(masked).toBe(false)
+    expect(display).toBe(wire)
   })
 
   it('passes every other command through unmasked', () => {

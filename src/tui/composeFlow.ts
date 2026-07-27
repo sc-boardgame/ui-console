@@ -5,7 +5,7 @@
 
 import type { Command } from '../core/model/commands.js'
 import type { CommandType } from '../core/model/commands.js'
-import type { NavigationRoute } from '../core/model/view.js'
+import type { NavigationRoute, PlayerView } from '../core/model/view.js'
 import { COMMAND_SPECS } from '../core/commands/catalogOfCommands.js'
 import type { FieldSpec } from '../core/commands/catalogOfCommands.js'
 import { labelCommand } from '../core/commands/labels.js'
@@ -15,10 +15,16 @@ import type { ComposerCtx, SubField } from '../core/commands/composer.js'
 import { formatRejection } from '../core/format/rejection.js'
 import { CANCEL, confirm, input, select } from './prompts.js'
 import type { Cancelable } from './prompts.js'
-import { dim, green, red } from './ansi.js'
+import { green, red } from './ansi.js'
 import { fmtCtx, labelCtx } from './context.js'
 import type { ReplContext } from './context.js'
-import { runAreaListEditor, runCardSetEditor, runPaymentEditor, runUnitListEditor } from './editors.js'
+import {
+  runAreaListEditor,
+  runCardSetEditor,
+  runPaymentEditor,
+  runResolutionEditor,
+  runUnitListEditor,
+} from './editors.js'
 import { logSent } from './logger.js'
 
 type SendOutcome = 'sent' | 'back'
@@ -45,8 +51,8 @@ export async function confirmAndSend(
   for (;;) {
     if (ctx.frameRedraw) await ctx.frameRedraw()
     ctx.printer.printLines(stickyLines)
-    const { routes } = await currentLabelInputs(ctx)
-    ctx.printer.println(labelCommand(current, labelCtx(ctx, routes)))
+    const { routes, view } = await currentLabelInputs(ctx)
+    ctx.printer.println(labelCommand(current, labelCtx(ctx, routes, view)))
     let wire: Record<string, unknown>
     try {
       wire = toWireJson(current)
@@ -54,13 +60,12 @@ export async function confirmAndSend(
       ctx.printer.println(red(`✗ cannot serialize command: ${(err as Error).message}`))
       return 'back'
     }
-    const { display, masked } = wireForDisplay(wire)
+    // No current command carries a secret value on its wire (RevealOrder's `order` id — the last
+    // such case — was replaced by a plain public `planet` in engine commit bf6039b), so
+    // `wireForDisplay` never masks today; the call stays as the one seam a future secret-bearing
+    // field would need.
+    const { display } = wireForDisplay(wire)
     ctx.printer.println(JSON.stringify(display, null, 2))
-    if (masked) {
-      ctx.printer.println(
-        dim('(face-down order details are masked in this preview — the wire id must carry them)'),
-      )
-    }
 
     let send = ctx.yes
     if (!ctx.yes) {
@@ -124,6 +129,8 @@ async function runEditor(ctx: ReplContext, cmd: Command, editable: readonly stri
       return runUnitListEditor(ctx, cmd as Parameters<typeof runUnitListEditor>[1])
     case 'areaList':
       return runAreaListEditor(ctx, cmd as Parameters<typeof runAreaListEditor>[1])
+    case 'eventCardResolution':
+      return runResolutionEditor(ctx, cmd as Parameters<typeof runResolutionEditor>[1])
     default:
       return CANCEL
   }
@@ -184,9 +191,29 @@ async function promptFieldValue(
     case 'cardIdSet':
     case 'unitIdList':
       return []
+    // `PlayEventCard.resolutions`: a map of `@kind`-tagged 13-variant unions. Prompting it
+    // sub-field-wise would be a strictly worse experience than the editor the confirmation
+    // screen already offers for the `eventCardResolution` aspect — so it starts empty
+    // (`[]`, never a missing field: the strict decoder rejects that) and the editor fills it.
+    case 'eventCardResolutionMap':
+      return []
     case 'intList': {
       const raw = await input(field.prompt, '')
       return raw === CANCEL ? CANCEL : parseScalar('intList', raw)
+    }
+    case 'eventCardIdList': {
+      const suggestions = suggestionsFor(field, composerCtx)
+      if (suggestions.length > 0) {
+        type CardsPick = { pick: unknown } | { manual: true }
+        const sel = await select<CardsPick>(field.prompt, [
+          ...suggestions.map((s) => ({ name: s.label, value: { pick: s.value } as CardsPick })),
+          { name: '[enter manually — comma-separated ids]', value: { manual: true } as CardsPick },
+        ])
+        if (sel === CANCEL) return CANCEL
+        if ('pick' in sel) return sel.pick
+      }
+      const raw = await input(`${field.prompt} (comma-separated ids)`, '')
+      return raw === CANCEL ? CANCEL : parseScalar('eventCardIdList', raw)
     }
     default:
       break
@@ -223,12 +250,12 @@ async function buildFromSubFields(ctx: ReplContext, subs: SubField[]): Promise<C
   const out: Record<string, unknown> = {}
   for (const sub of subs) {
     if (sub.enumValues) {
-      const sel = await select(sub.name, sub.enumValues.map((v) => ({ name: v, value: v })))
+      const sel = await select(sub.prompt ?? sub.name, sub.enumValues.map((v) => ({ name: v, value: v })))
       if (sel === CANCEL) return CANCEL
       out[sub.name] = sel
       continue
     }
-    const raw = await input(sub.name, '')
+    const raw = await input(sub.prompt ?? sub.name, '')
     if (raw === CANCEL) return CANCEL
     out[sub.name] = sub.kind === 'int' ? Number(raw) : sub.kind === 'bool' ? raw === 'true' : raw
   }
@@ -261,11 +288,12 @@ export async function runSend(ctx: ReplContext, jsonText: string): Promise<void>
   }
 }
 
-/** Routes off the current view, for `labelCtx` — `undefined` if unreachable. */
-async function currentLabelInputs(ctx: ReplContext): Promise<{ routes?: NavigationRoute[] }> {
+/** Routes + the view itself, for `labelCtx` (the view resolves B3's battle-planet reference
+ *  point) — both `undefined` if the view is unreachable. */
+async function currentLabelInputs(ctx: ReplContext): Promise<{ routes?: NavigationRoute[]; view?: PlayerView }> {
   try {
     const { view } = await ctx.session.view()
-    return { routes: view.state.routes.map((r) => r.value) }
+    return { routes: view.state.routes.map((r) => r.value), view }
   } catch {
     return {}
   }

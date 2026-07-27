@@ -16,7 +16,18 @@ export type Side = 'NORTH' | 'EAST' | 'SOUTH' | 'WEST'
 export type Race = 'ZERG' | 'TERRAN' | 'PROTOSS'
 export type BuildingType = 'FIRST' | 'SECOND' | 'THIRD'
 export type ModuleType = 'SUPPLY' | 'RESEARCH_AND_DEVELOPMENT' | 'AIR_SUPPORT'
-export type VictoryKind = 'NORMAL' | 'END_GAME' | 'ELIMINATION'
+// `SPECIAL` (Special-Victory gap-fix, M10.x) is a real `VictoryKind` engine-side (api-reference.md
+// §8.5) even though it was missing here before iteration 5 — a `GameEnded(kind: 'SPECIAL')` would
+// have type-errored or rendered wrong.
+export type VictoryKind = 'NORMAL' | 'SPECIAL' | 'END_GAME' | 'ELIMINATION'
+
+// `ResearchStep` (M10.2) / `SpecialResearchCapability` (M10.4) — `Command.PurchaseTechnology` §3.6.
+// The engine's own api-reference §8.5 lists only COMBAT_CARDS/TECHNOLOGY; the actual
+// `engine/state/ResearchStep.java` (and §3.6 of the same doc) has a third value,
+// SPECIAL_CAPABILITY, reached only by a special (`SPO-BG-*`) Research order. The code wins.
+export type ResearchStep = 'COMBAT_CARDS' | 'TECHNOLOGY' | 'SPECIAL_CAPABILITY'
+export type SpecialResearchCapability = 'DRAW_EVENT_CARD' | 'TECH_CARD_TO_HAND'
+export type TechnologyDestination = 'COMBAT_DECK' | 'PLAY_AREA'
 
 export type Faction =
   | 'OVERMIND'

@@ -14,9 +14,23 @@ import type { NavigationRoute } from '../model/view.js'
 import type { Cost } from '../model/catalog.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 
-export function labelUnit(id: UnitId, catalog?: CatalogIndex): string {
+/**
+ * `Marine #3`, or `Marine #3 a2` when the caller can say which area the unit is standing in.
+ *
+ * The area suffix follows the board's own house style for an area — `a0`/`a1`/… , the same form
+ * `buildPlanetBlock` prints per area line and `labelResourceCard` uses (`Char/a1 (MINERAL)`) — so
+ * a unit named in a menu and the same unit read off the board screen agree on sight.
+ *
+ * `areaIndex` is the unit's CURRENT area, resolved from the unit's own state in the view
+ * (`labels.ts`'s `unitAreaIndex`), never from the command being labelled: `MoveUnit.destAreaIndex`
+ * is where it is going, and printing that as if it were where it is would be worse than printing
+ * nothing. Absent when the view has no entry for the unit — the suffix then disappears cleanly
+ * rather than printing a hole.
+ */
+export function labelUnit(id: UnitId, catalog?: CatalogIndex, areaIndex?: number): string {
   const name = catalog ? catalog.unitName(id.type) : id.type
-  return `${name} #${id.index}`
+  const where = areaIndex === undefined || areaIndex === null ? '' : ` a${areaIndex}`
+  return `${name} #${id.index}${where}`
 }
 
 export function labelOrder(id: OrderId): string {
@@ -75,4 +89,27 @@ export function labelCost(cost: Cost): string {
   if (cost.mineral) parts.push(`${cost.mineral} mineral`)
   if (cost.gas) parts.push(`${cost.gas} gas`)
   return parts.length ? parts.join(' + ') : 'free'
+}
+
+/**
+ * `Ability.GrantsBattleWideBonus` (M11.1, Flawless Defense/Attack Plan), read defensively.
+ * `Frame.BattleFrame.battleWideBonus`'s value type is `unknown` on the wire — the ability is
+ * catalog-internal and the exported JSON shape isn't independently pinned by the wire
+ * manifest — but the engine source (`engine.catalog.Ability.GrantsBattleWideBonus(int
+ * attackBonus, int healthBonus)`) confirms the field names, and the server's outbound codec
+ * tags every embedded sealed value with `@kind` (see rulesEngine api-reference.md §9.4's
+ * server-vs-standalone-exporter note). Falls back to raw JSON on an unrecognized shape
+ * rather than guessing — shared by `format/event.ts` (`BattleWideBonusGranted`) and
+ * `format/battle.ts` (the persistent `BattleFrame.battleWideBonus` map) so the two never
+ * drift apart on wording.
+ */
+export function describeBattleWideBonus(bonus: unknown): string {
+  if (bonus && typeof bonus === 'object') {
+    const b = bonus as { attackBonus?: number; healthBonus?: number }
+    const parts: string[] = []
+    if (b.attackBonus) parts.push(`+${b.attackBonus} attack`)
+    if (b.healthBonus) parts.push(`+${b.healthBonus} health`)
+    if (parts.length > 0) return parts.join(', ')
+  }
+  return JSON.stringify(bonus)
 }

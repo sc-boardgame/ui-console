@@ -5,8 +5,8 @@
 import { REJECTION_KINDS } from '../model/rejections.js'
 import type { Rejection } from '../model/rejections.js'
 import type { FmtCtx } from './event.js'
-import { labelBase, labelResourceCard, labelUnit } from './idLabels.js'
-import type { BaseId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
+import { labelBase, labelOrder, labelResourceCard, labelUnit } from './idLabels.js'
+import type { BaseId, OrderId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
 
 export type { FmtCtx }
 
@@ -31,7 +31,10 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   OrderTypeExhausted: (r) => `no unused ${get<string>(r, 'type') ?? '?'} order tokens left this round`,
 
   // Execution reveal/resolve
-  OrderNotRevealable: () => `that order isn't the visible top-of-stack token, or isn't yours`,
+  // Engine commit bf6039b: keyed by `planet`, not `order` — `RevealOrder` itself no longer names
+  // an `OrderId` (see catalogOfCommands.ts's RevealOrder note), so the rejection follows suit:
+  // either that planet's stack is empty, or its top-of-stack token belongs to someone else.
+  OrderNotRevealable: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')} has no revealable order for you (empty stack, or its top token isn't yours)`,
   OrderNotRevealed: () => `that order isn't the one currently revealed for you`,
   OrderAlreadyRevealed: (r) => {
     const revealed = get<{ type: string }>(r, 'revealed')
@@ -121,6 +124,10 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoFriendlyTransportOnRoute: (r) => `no friendly transport on route r${get<number>(r, 'route') ?? '?'}`,
   SecondEnemyAreaThisOrder: (r, ctx) =>
     `a mobilize order may start at most one battle — ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} would be a second`,
+  UnitAlreadyMovedThisOrder: (r, ctx) => {
+    const unit = get<UnitId>(r, 'unit')
+    return `${unit ? labelUnit(unit, ctx.catalog) : 'that unit'} has already moved once this mobilize order (move, transport, and Recall all count)`
+  },
   RaceLacksAbility: (r) => `${get<string>(r, 'race') ?? 'that race'} doesn't have this ability (Liftoff is Terran-only)`,
   BaseNotOnActivePlanet: (r, ctx) => {
     const base = get<BaseId>(r, 'base')
@@ -200,6 +207,62 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoFriendlyArbiterInArea: (r, ctx) =>
     `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} has none of your own Arbiters`,
   NoSplashCasualtyPending: () => `no splash-damage casualty is currently pending`,
+
+  // Research (M10.2/M10.4)
+  NoResearchInProgress: (r) => {
+    const order = get<OrderId>(r, 'order')
+    return `no research order is open for ${order ? labelOrder(order) : 'that order'}`
+  },
+  WrongResearchStep: (r) => {
+    const actual = get<string>(r, 'actual') ?? '?'
+    // PassResearchStep is refused at SPECIAL_CAPABILITY — it's that order's own mandatory
+    // either/or choice (SPO-BG-090), not declinable, unlike COMBAT_CARDS/TECHNOLOGY.
+    const mandatoryNote = actual === 'SPECIAL_CAPABILITY' ? ' — that choice is mandatory, not declinable' : ''
+    return `that command doesn't belong to the current research step (currently ${actual})${mandatoryNote}`
+  },
+  TechnologyNotInDeck: (r) => `${get<string>(r, 'techName') ?? 'that technology'} isn't in your technology deck`,
+  NoFriendlyBase: (r, ctx) =>
+    `a research order needs one of your bases on ${pname(ctx, get<string>(r, 'planet') ?? '?')} — presence alone isn't enough`,
+  NoTechnologyPurchasedThisOrder: () =>
+    `taking a technology card to hand needs a combat-deck technology purchased on this order`,
+  NotASpecialOrder: () => `the one-resource discount is only available on a special (gold) order`,
+  SpecialDiscountAlreadyUsed: () => `this special order has already claimed its one-resource discount`,
+  InsufficientResearchModules: (r) =>
+    `you have ${get<number>(r, 'owned') ?? '?'} R&D module(s) — you may have at most that many special orders placed this round`,
+  ModuleSpaceExhausted: (r) => `your faction sheet has ${get<number>(r, 'limit') ?? '?'} module spaces and they're all full`,
+  WrongRaceUpgrade: (r) =>
+    `${get<string>(r, 'attempted') ?? 'that'} belongs to another race; you play ${get<string>(r, 'playerRace') ?? '?'}`,
+  BlockedByLimitedOrbitalDefense: (r, ctx) =>
+    `a Limited Orbital Defense module blocks transporting into ${pname(ctx, get<string>(r, 'planet') ?? '?')} area ${get<number>(r, 'areaIndex') ?? '?'}`,
+
+  // Event-card effects (M11.1–M11.6)
+  EventCardNotInPlayArea: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't in your play area`
+  },
+  NotAStartOfBattleEventCardAbility: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} has no start-of-battle ability`
+  },
+  NoAdaptiveStrategyChoicePending: () => `no adaptive-strategy draw is waiting on a choice`,
+  NoStrategyChoiceOwed: () => `you don't owe a strategy choice right now`,
+  WrongStrategyChoiceCommand: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't the strategy card that command resolves`
+  },
+  IllegalCombatCardRecoverySelection: () =>
+    `those cards can't be recovered — check the count and that each is in your discard or draw pile`,
+  NoPlanningPhaseChoiceOwed: () => `you don't owe a Preemptive/Unexpected Action choice`,
+  PreemptiveActionChoicePending: () => `order placement is paused until every Preemptive Action choice is made`,
+  WrongEventCardEffectCommand: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}'s effect isn't resolved by that command`
+  },
+  IllegalEventCardSelection: () => `that set of event cards can't be executed together`,
+  IllegalEventCardResolution: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `the extra choice supplied for ${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't legal`
+  },
 }
 
 /** Confirms `REJECTION_MESSAGES`'s keys exactly match `REJECTION_KINDS` — exhaustiveness test. */

@@ -5,7 +5,15 @@
 import { EVENT_KINDS } from '../model/events.js'
 import type { RedactedEvent } from '../model/events.js'
 import type { CatalogIndex } from '../catalogIndex.js'
-import { labelBase, labelCard, labelEndpoint, labelEventCard, labelResourceCard, labelUnit } from './idLabels.js'
+import {
+  describeBattleWideBonus,
+  labelBase,
+  labelCard,
+  labelEndpoint,
+  labelEventCard,
+  labelResourceCard,
+  labelUnit,
+} from './idLabels.js'
 import type { BaseId, OrderId, ResourceCardId, RouteEndpoint, TransportId, UnitId } from '../model/ids.js'
 
 export interface FmtCtx {
@@ -23,6 +31,13 @@ function who(ctx: FmtCtx, player: string): string {
 /** 'your' / 'their' — gendered pronouns are deliberately never used. */
 function poss(ctx: FmtCtx, player: string): string {
   return ctx.viewer !== null && ctx.viewer === player ? 'your' : 'their'
+}
+
+/** 'your' / "player2's" — like {@link poss}, but names the other player instead of 'their'
+ *  when a formatter needs to distinguish *which* other player's thing it is (Saboteur has
+ *  three distinct players in play: actor, target owner, viewer). */
+function possName(ctx: FmtCtx, player: string): string {
+  return ctx.viewer !== null && ctx.viewer === player ? 'your' : `${player}'s`
 }
 
 function pname(ctx: FmtCtx, id: string): string {
@@ -88,17 +103,28 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   PlanningPhaseBegan: (ev) => {
     const first = get<string>(ev, 'firstPlayer') ?? '?'
     const pending = arr<string>(ev, 'pending')
-    return `Planning phase began — ${first} goes first (${pending.length} order placement(s) scheduled)`
+    // M11.6: `pendingPreemptiveActionChoices` is public (same treatment as `pending` itself) —
+    // named seating-order roster of players who owe a start-of-phase Preemptive Action choice.
+    const preemptive = arr<string>(ev, 'pendingPreemptiveActionChoices')
+    const preemptiveTail =
+      preemptive.length > 0 ? ` — ${preemptive.length} player(s) may play a Preemptive Action first` : ''
+    return `Planning phase began — ${first} goes first (${pending.length} order placement(s) scheduled)${preemptiveTail}`
   },
-  RegroupingPhaseBegan: () => `Regrouping phase began`,
+  RegroupingPhaseBegan: (ev) => {
+    // M11.2: `pendingStrategyChoices` — players who owe a pre-Step-1 Industrial/Progressive/
+    // Specialized Strategy choice; Steps 1–7 are genuinely paused on this, so a silent
+    // formatter here would make the game look hung.
+    const pending = arr<string>(ev, 'pendingStrategyChoices')
+    return `Regrouping phase began${pending.length > 0 ? ` — waiting on ${pending.length} strategy choice(s)` : ''}`
+  },
 
   // Execution — reveal / resolve / turn
   OrderRevealed: (ev, ctx) => {
     const order = get<OrderId>(ev, 'order')
     const planet = get<string>(ev, 'planet') ?? '?'
     if (!order) return `an order was revealed on ${pname(ctx, planet)}`
-    const special = order.special ? ' (special)' : ''
-    return `${who(ctx, order.owner)} revealed ${order.type}${special} on ${pname(ctx, planet)}`
+    const article = order.special ? 'a special' : 'a'
+    return `${who(ctx, order.owner)} revealed ${article} ${order.type} order on ${pname(ctx, planet)}`
   },
   OrderReturned: (ev, ctx) => {
     const order = get<OrderId>(ev, 'order')
@@ -427,6 +453,13 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     return `${who(ctx, player)} returned ${label} to ${poss(ctx, player)} technology deck`
   },
   WorkerDestroyed: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} lost a worker`,
+  // KEY-BG-290 (Terran Combat 17/18): a trailing, once-per-skirmish, always-public move —
+  // same treatment as `WorkerDestroyed` above, just naming which skirmish triggered it.
+  WorkerMovedToUnavailablePool: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    return `${who(ctx, player)} moved a worker to ${poss(ctx, player)} Unavailable Pool (skirmish ${skirmishIndex})`
+  },
   RecallUsed: () => `Recall was used`,
   CombatCardCanceled: (ev, ctx) => {
     const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
@@ -481,6 +514,265 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const detail = resolved['@kind'] === 'CardTriggered' && resolved.card != null ? ` (${labelCard(resolved.card, ctx.catalog)})` : ''
     const deckNote = returned ? ' — returned to technology deck' : ''
     return `a splash casualty triggered by ${side}${detail} resolved${deckNote}`
+  },
+
+  // Research & technology (M10.2/M10.4)
+  ResearchStarted: (ev, ctx) => {
+    const owner = get<string>(ev, 'owner') ?? '?'
+    const planet = get<string>(ev, 'planet') ?? '?'
+    return `${who(ctx, owner)} began a research order on ${pname(ctx, planet)}`
+  },
+  ResearchStepAdvanced: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'owner') ?? '?')}'s research step advanced to ${get<string>(ev, 'step') ?? '?'}`,
+  // RCH-BG-060's "must be announced" makes every field here public for every viewer, unlike
+  // an ordinary hand draw (`techName`/`cardsGained`/`destination`/`payments` all included) —
+  // the one purchase whose card identities are never hidden even from opponents.
+  TechnologyPurchased: (ev, ctx) => {
+    const owner = get<string>(ev, 'owner') ?? '?'
+    const techName = get<string>(ev, 'techName') ?? '?'
+    const cardsGained = arr<number>(ev, 'cardsGained')
+    const destination = get<string>(ev, 'destination') ?? '?'
+    const tail = destination === 'COMBAT_DECK' ? '→ combat deck, deck reshuffled' : '→ play area'
+    return `${who(ctx, owner)} purchased ${techName} (${cardsGained.length} card(s) ${tail})${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  // `hand` is owner-only (empty for every other viewer) — branch on its emptiness for the
+  // non-owner form, same as every other private-hand event.
+  TechnologyCardMovedToHand: (ev) => {
+    const owner = get<string>(ev, 'owner') ?? '?'
+    const hand = arr<number>(ev, 'hand')
+    const drawPileSize = get<number>(ev, 'combatCardDrawPileSize')
+    const subject = hand.length > 0 ? 'you' : owner
+    return `${subject} took a purchased technology card into hand (draw pile: ${drawPileSize ?? '?'})`
+  },
+
+  // Battle-modifier Event cards (M11.1)
+  BattleWideBonusGranted: (ev, ctx) => {
+    const side = get<string>(ev, 'side') ?? '?'
+    const card = get<number>(ev, 'card')
+    const bonus = get<unknown>(ev, 'bonus')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${side} gained a whole-battle bonus (${describeBattleWideBonus(bonus)}) from ${cardLabel}`
+  },
+  CardPlayConstraintImposed: (ev, ctx) => {
+    const side = get<string>(ev, 'constrainedSide') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${side} must place combat cards first and face-up for the rest of the battle (${cardLabel})`
+  },
+
+  // Strategy family + Adaptive Strategy (M11.2)
+  // `candidateA`/`candidateB` are Optional<CardId>, owner-only until BTL-BG-150's reveal —
+  // branch on presence, not on comparing viewer to owner.
+  AdaptiveStrategyCardsDrawn: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const a = get<number>(ev, 'candidateA')
+    const b = get<number>(ev, 'candidateB')
+    if (a != null && b != null) {
+      return `${who(ctx, player)} drew two candidates for skirmish ${skirmishIndex}: ${labelCard(a, ctx.catalog)}, ${labelCard(b, ctx.catalog)}`
+    }
+    return `${player} drew two adaptive-strategy candidates for skirmish ${skirmishIndex}`
+  },
+  // `chosen` gets the same owner-only treatment as `candidateA`/`candidateB` above;
+  // `discarded` is always public (a discarded card sits face-up).
+  AdaptiveStrategyCardChosen: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const chosen = get<number>(ev, 'chosen')
+    const discarded = get<number>(ev, 'discarded')
+    const discardedLabel = discarded != null ? labelCard(discarded, ctx.catalog) : 'the other candidate'
+    if (chosen != null) {
+      return `${who(ctx, player)} kept ${labelCard(chosen, ctx.catalog)} and discarded ${discardedLabel} on skirmish ${skirmishIndex}`
+    }
+    return `${player} chose an Adaptive Strategy card for skirmish ${skirmishIndex} (discarded ${discardedLabel})`
+  },
+  IndustrialStrategyUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${who(ctx, player)} used ${cardLabel} for a conquest point${paymentSuffix(ctx, ev, 'payment')}`
+  },
+  CombatCardsRecoveredByStrategy: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cards = arr<number>(ev, 'cards')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'a strategy card'
+    return `${who(ctx, player)} recovered ${cards.length} combat card(s) into hand via ${cardLabel}`
+  },
+  StrategyChoiceResolved: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    return `${who(ctx, player)} resolved ${poss(ctx, player)} strategy choice`
+  },
+  StrategyCardSuperseded: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const superseded = get<number>(ev, 'superseded')
+    const supersededLabel = superseded != null ? labelEventCard(superseded, ctx.catalog) : 'a strategy card'
+    return `${supersededLabel} was discarded — superseded by ${possName(ctx, player)} new strategy card`
+  },
+
+  // Event-card effects (M11.3–M11.6) — every field on these is fully public (a kept card
+  // sits face-up in a play area, so what it does is never hidden either); see the engine's
+  // own `RedactedEvent.java` Javadoc on each variant.
+  EventCardDiscardedFromPlayArea: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${cardLabel} left ${poss(ctx, player)} play area`
+  },
+  UnitsGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const units = arr<{ type: string }>(ev, 'units')
+    const planet = get<string>(ev, 'planet') ?? '?'
+    const areaIndex = get<number>(ev, 'areaIndex') ?? '?'
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const counts = new Map<string, number>()
+    for (const u of units) {
+      const name = ctx.catalog ? ctx.catalog.unitName(u.type) : u.type
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    const unitsDesc = [...counts.entries()].map(([name, count]) => `${count} ${name}`).join(', ') || 'unit(s)'
+    return `${cardLabel} granted ${who(ctx, player)} ${unitsDesc} in ${pname(ctx, planet)}/area ${areaIndex}`
+  },
+  TransportsGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const routes = arr<{ value: number }>(ev, 'transportRoutes')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const routeList = routes.map((e) => `r${e.value}`).join(', ')
+    return `${cardLabel} granted ${who(ctx, player)} ${routes.length} transport(s)${routeList ? ` (${routeList})` : ''}`
+  },
+  AreasDepletedByEventCard: (ev, ctx) => {
+    const card = get<number>(ev, 'card')
+    const depletions = arr<{ key: { planet: string; areaIndex: number }; value: string }>(ev, 'depletions')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const parts = depletions.map((d) => `${pname(ctx, d.key.planet)}/a${d.key.areaIndex} (→ ${d.value})`)
+    return `${cardLabel} depleted ${parts.join(', ') || 'no areas'}`
+  },
+  // `workers` land straight in `WorkerPool.available` (unlike an ordinary Build order's
+  // `unavailable` destination) — say so, it's the whole point of the card.
+  WorkersGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const workers = get<number>(ev, 'workers') ?? 0
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${cardLabel} granted ${who(ctx, player)} ${workers} worker(s) (available)`
+  },
+  AreaUndepletedByEventCard: (ev, ctx) => {
+    const card = get<number>(ev, 'card')
+    const area = get<{ planet: string; areaIndex: number }>(ev, 'area')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${cardLabel} restored ${area ? `${pname(ctx, area.planet)}/a${area.areaIndex}` : 'an area'} to full`
+  },
+  TransportsRelocatedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const moves = arr<{ key: { index: number }; value: number }>(ev, 'newRoutes')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const list = moves.map((e) => `t${e.key.index} → r${e.value}`).join(', ')
+    return `${cardLabel} moved ${moves.length} of ${poss(ctx, player)} transports${list ? ` (${list})` : ''}`
+  },
+  // `eventDeckSize` isn't on the wire, but no player-facing narration needs the deck order —
+  // never imply a position, only the swapped end labels.
+  NavigationRouteEndpointsSwapped: (ev, ctx) => {
+    const card = get<number>(ev, 'card')
+    const routeA = get<number>(ev, 'routeA')
+    const aMajor = get<boolean>(ev, 'routeAMajorEnd')
+    const routeB = get<number>(ev, 'routeB')
+    const bMajor = get<boolean>(ev, 'routeBMajorEnd')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const endA = `r${routeA ?? '?'} ${aMajor ? 'major' : 'minor'}`
+    const endB = `r${routeB ?? '?'} ${bMajor ? 'major' : 'minor'}`
+    return `${cardLabel} swapped the ends of two z-axis routes: ${endA} ↔ ${endB}`
+  },
+  BuildingGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const building = get<string>(ev, 'building')
+    const track = get<string>(ev, 'track') ?? '?'
+    const level = get<number>(ev, 'level') ?? '?'
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const name = building ? (ctx.catalog?.building(building)?.printedName ?? building) : 'a building'
+    return `${cardLabel} granted ${who(ctx, player)} ${name} (${track}, level ${level})${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  ModuleGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const module = get<{ type: string }>(ev, 'module')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const label = module ? `${module.type} module` : 'a module'
+    return `${cardLabel} granted ${who(ctx, player)} ${label}${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  // Mirrors `TechnologyPurchased` exactly, prefixed by the card that granted it.
+  TechnologyGrantedByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const techName = get<string>(ev, 'techName') ?? '?'
+    const cardsGained = arr<number>(ev, 'cardsGained')
+    const destination = get<string>(ev, 'destination') ?? '?'
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const tail = destination === 'COMBAT_DECK' ? '→ combat deck, deck reshuffled' : '→ play area'
+    return `${cardLabel} granted ${who(ctx, player)} ${techName} (${cardsGained.length} card(s) ${tail})${paymentSuffix(ctx, ev, 'payments')}`
+  },
+  // Mirrors `TechnologyCardMovedToHand` exactly, prefixed by the card; `hand` is owner-only.
+  TechnologyCardMovedToHandByEventCard: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const hand = arr<number>(ev, 'hand')
+    const drawPileSize = get<number>(ev, 'combatCardDrawPileSize')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    const subject = hand.length > 0 ? 'your' : `${player}'s`
+    return `${cardLabel} moved a technology card into ${subject} hand (draw pile: ${drawPileSize ?? '?'})`
+  },
+  // Three distinct players can be involved (actor, targetOwner, viewer) — `who()`/`possName()`
+  // both, since the viewer could be any of the three.
+  EventCardDiscardedBySaboteur: (ev, ctx) => {
+    const actor = get<string>(ev, 'actor') ?? '?'
+    const targetOwner = get<string>(ev, 'targetOwner') ?? '?'
+    const target = get<number>(ev, 'target')
+    const targetLabel = target != null ? labelEventCard(target, ctx.catalog) : 'an Event card'
+    return `${who(ctx, actor)} used a Saboteur to discard ${targetLabel} from ${possName(ctx, targetOwner)} play area`
+  },
+  // Only `eventDeckSize` is on the wire, never the post-shuffle order — never imply position.
+  EventCardShuffledBackIntoDeck: (ev, ctx) => {
+    const card = get<number>(ev, 'card')
+    const eventDeckSize = get<number>(ev, 'eventDeckSize')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${cardLabel} was shuffled back into the event deck (${eventDeckSize ?? '?'} cards)`
+  },
+
+  // Planning-phase & pre-execution Event cards (M11.6)
+  PreemptiveActionUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const planet = get<string>(ev, 'planet') ?? '?'
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${who(ctx, player)} used ${cardLabel} to place a bonus order on ${pname(ctx, planet)}`
+  },
+  PreemptiveActionDeclined: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    return `${who(ctx, player)} declined ${poss(ctx, player)} Preemptive Action`
+  },
+  UnexpectedActionUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const planet = get<string>(ev, 'planet') ?? '?'
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${who(ctx, player)} used ${cardLabel} to place a bonus order on ${pname(ctx, planet)}`
+  },
+  UnexpectedActionDeclined: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    return `${who(ctx, player)} declined ${poss(ctx, player)} Unexpected Action`
+  },
+  PlanningPhaseCloseChoicesOpened: (ev) => {
+    const pending = arr<string>(ev, 'pendingUnexpectedActionChoices')
+    return `planning is closing — ${pending.length} player(s) may still play an Unexpected Action`
+  },
+  DoubleTimeUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${who(ctx, player)} used ${cardLabel} — all workers returned to ${poss(ctx, player)} pool`
   },
 }
 

@@ -22,7 +22,7 @@ What the shipped console actually is, decomposed by concern. Complements:
 | 6 | [Formatting & screens](06-formatting-and-screens.md) | Event/rejection formatters, redaction rules, every screen. |
 | 7 | [The terminal frontend](07-tui.md) | REPL, print discipline, do-menu flow, play loop, one-shot CLI, admin. |
 | 8 | [The wire-contract drift alarm](08-drift-alarm.md) | Why duplication with the engine is accepted, and the manifest system that guards it. |
-| 9 | [Testing](09-testing.md) | The 232-test suite, file by file, and what each layer's tests prove. |
+| 9 | [Testing](09-testing.md) | The 545-test suite (23 files, as of Iteration 5), file by file, and what each layer's tests prove. |
 
 ## The three load-bearing decisions (read these first if nothing else)
 

@@ -38,8 +38,19 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       return frame.revealed
         ? `Order revealed: ${labelOrder(frame.revealed)} — execute it or take an event card`
         : 'Your execution turn — reveal an order first'
-    case 'BuildFrame':
-      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt}) · pass advances`
+    case 'BuildFrame': {
+      // M10.4 (`SPO-BG-060`): once the special-order discount is claimed it can't be claimed
+      // again this order — worth a banner note the same way `unitsBuilt` already is.
+      const discount = frame.specialDiscountUsed ? ' · special discount used' : ''
+      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${discount} · pass advances`
+    }
+    case 'ResearchFrame': {
+      // M10.2: a Research order's own sub-step cursor. At SPECIAL_CAPABILITY the step is
+      // mandatory — `PassResearchStep` is refused there with `WrongResearchStep` — worth saying
+      // up front rather than letting the player discover it via a rejection.
+      const base = `Research order on ${planetName(catalog, frame.planet)} — step ${frame.step}`
+      return frame.step === 'SPECIAL_CAPABILITY' ? `${base} (mandatory — passing is refused here)` : base
+    }
     case 'MobilizeFrame':
       return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units${frame.recallUsed ? '' : ' (Recall still available)'}, or pass to close`
     case 'BattleFrame': {
@@ -105,7 +116,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
   }
 
   const routesOf = (v: PlayerView) => v.state.routes.map((r) => r.value)
-  let tree = buildMenuTree(legal, labelCtx(ctx, routesOf(view)))
+  let tree = buildMenuTree(legal, labelCtx(ctx, routesOf(view), view))
   const stack: MenuNode[][] = [tree]
   let builtAtSeq = ctx.session.lastSeq
 
@@ -124,7 +135,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
       }
       const fresh = await ctx.session.view()
       banner = bold(contextBanner(fresh.view, ctx.session.catalog))
-      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view)))
+      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view), fresh.view))
       stack.length = 0
       stack.push(tree)
       if (!ctx.frameRedraw) ctx.printer.println(banner)
@@ -166,7 +177,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
         return 'empty'
       }
       const fresh = await ctx.session.view()
-      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view)))
+      tree = buildMenuTree(legal, labelCtx(ctx, routesOf(fresh.view), fresh.view))
       stack.length = 0
       stack.push(tree)
       continue

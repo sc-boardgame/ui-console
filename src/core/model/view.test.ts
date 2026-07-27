@@ -122,6 +122,9 @@ describe('BattleFrame with the consolidated pending/triggeredSplash fields', () 
       },
       battleWideDetector: ['DEFENDER'],
       triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 9 }],
+      battleWideBonus: [{ key: 'ATTACKER', value: { attack: 1, health: 0 } }],
+      mustPlayCardsFirstFaceUp: 'DEFENDER',
+      pendingAdaptiveDraw: { side: 'ATTACKER', skirmishIndex: 0, candidateA: 5, candidateB: 6 },
     }
     expect(roundTrip(frame)).toEqual(frame)
   })
@@ -152,6 +155,7 @@ describe('topFrame / findFrame — head-is-current ordering', () => {
     baseBuilt: false,
     buildingPurchased: false,
     modulePurchased: false,
+    specialDiscountUsed: false,
   }
 
   function viewWithStack(stack: (BuildFrame | ExecutionFrame)[]) {

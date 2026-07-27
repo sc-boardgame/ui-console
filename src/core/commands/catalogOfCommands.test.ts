@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 
-// The 48-command roster (base-40 from docs/agents/tasks/implementation.md §7.1 plus M9's
-// combat-abilities delta) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
+// The 65-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
+// combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up) — mirrors
+// rulesEngine/docs/data/wire-manifest.json's `commands`.
 const EXPECTED_ROSTER = [
   'ChooseFaction',
   'PlacePlanet',
@@ -52,12 +53,33 @@ const EXPECTED_ROSTER = [
   'ChooseEndOfDestroyUnitsCasualty',
   'UseRecall',
   'ChooseSplashCasualty',
+  // M10.2/M10.4 — Research order sub-steps
+  'DrawResearchCombatCards',
+  'PassResearchStep',
+  'PurchaseTechnology',
+  'ChooseSpecialResearchCapability',
+  // M11.1 — battle-modifier Event cards
+  'UseEventCardStartOfBattleAbility',
+  'UseRetreatEventCard',
+  // M11.2 — Strategy family + Adaptive Strategy
+  'UseAdaptiveStrategy',
+  'ChooseAdaptiveStrategyCard',
+  'UseIndustrialStrategy',
+  'UseProgressiveStrategy',
+  'UseSpecializedStrategy',
+  'DeclineStrategyChoice',
+  // M11.6 — Planning-phase & pre-execution Event cards
+  'UsePreemptiveAction',
+  'DeclinePreemptiveAction',
+  'UseUnexpectedAction',
+  'DeclineUnexpectedAction',
+  'UseDoubleTime',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 48-command roster', () => {
+  it('covers exactly the 65-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(48)
+    expect(EXPECTED_ROSTER).toHaveLength(65)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {
@@ -87,10 +109,11 @@ describe('COMMAND_SPECS', () => {
     }
   })
 
-  it('enum fields declare enumValues', () => {
+  it('enum fields declare enumValues, except the catalog-driven open ones (BuildUnit.unit, PurchaseTechnology.techName)', () => {
+    const CATALOG_DRIVEN_OPEN_ENUMS = new Set(['unit', 'techName'])
     for (const spec of Object.values(COMMAND_SPECS)) {
       for (const f of spec.fields) {
-        if (f.kind === 'enum' && f.name !== 'unit') {
+        if (f.kind === 'enum' && !CATALOG_DRIVEN_OPEN_ENUMS.has(f.name)) {
           expect(f.enumValues, `${spec.type}.${f.name}`).toBeDefined()
         }
       }
@@ -98,12 +121,19 @@ describe('COMMAND_SPECS', () => {
   })
 
   // Spot-checks that field lists match src/core/model/commands.ts field-for-field (excl. `player`).
-  it('PlaceOrder fields match the model (type, planet)', () => {
-    expect(COMMAND_SPECS.PlaceOrder.fields.map((f) => f.name)).toEqual(['type', 'planet'])
+  // M10.4 (`SPO-BG-*`): PlaceOrder gained a trailing `special` field (breaking).
+  it('PlaceOrder fields match the model (type, planet, special)', () => {
+    expect(COMMAND_SPECS.PlaceOrder.fields.map((f) => f.name)).toEqual(['type', 'planet', 'special'])
   })
 
-  it('PurchaseBuildingOrModule fields match the model (order, upgrade, payment)', () => {
-    expect(COMMAND_SPECS.PurchaseBuildingOrModule.fields.map((f) => f.name)).toEqual(['order', 'upgrade', 'payment'])
+  // M10.4: PurchaseBuildingOrModule gained a trailing `useSpecialDiscount` field (breaking).
+  it('PurchaseBuildingOrModule fields match the model (order, upgrade, payment, useSpecialDiscount)', () => {
+    expect(COMMAND_SPECS.PurchaseBuildingOrModule.fields.map((f) => f.name)).toEqual([
+      'order',
+      'upgrade',
+      'payment',
+      'useSpecialDiscount',
+    ])
   })
 
   it('Retreat fields match the model (order, units, route, destAreaIndex)', () => {
@@ -111,18 +141,29 @@ describe('COMMAND_SPECS', () => {
     expect(COMMAND_SPECS.Retreat.fields.find((f) => f.name === 'route')?.optional).toBe(true)
   })
 
-  // M10.1 delta: BuildUnit's trailing `destroys` field (BLG-BG-090's tech-required-unit destroy
-  // cost) is carried verbatim from the engine's legalCommands offer, not user-editable.
-  it('BuildUnit fields match the model (order, unit, areaIndex, payment, destroys), destroys not editable/groupBy', () => {
+  // M10.1 delta: BuildUnit's `destroys` field (BLG-BG-090's tech-required-unit destroy cost) is
+  // carried verbatim from the engine's legalCommands offer, not user-editable; M10.4 then added a
+  // further trailing `useSpecialDiscount`.
+  it('BuildUnit fields match the model (order, unit, areaIndex, payment, destroys, useSpecialDiscount), destroys not editable/groupBy', () => {
     expect(COMMAND_SPECS.BuildUnit.fields.map((f) => f.name)).toEqual([
       'order',
       'unit',
       'areaIndex',
       'payment',
       'destroys',
+      'useSpecialDiscount',
     ])
     expect(COMMAND_SPECS.BuildUnit.editable).toEqual(['payment'])
     expect(COMMAND_SPECS.BuildUnit.groupBy).not.toContain('destroys')
+  })
+
+  // Engine commit bf6039b (07-live-defects.md §B2): `RevealOrder` now names the (public) planet
+  // instead of an unconstructible `OrderId`, which restores a real drill level — one entry per
+  // revealable planet, exactly what `legalCommands` offers.
+  it('RevealOrder fields match the model (planet only), groups by planet', () => {
+    expect(COMMAND_SPECS.RevealOrder.fields.map((f) => f.name)).toEqual(['planet'])
+    expect(COMMAND_SPECS.RevealOrder.fields[0]?.kind).toBe('planetId')
+    expect(COMMAND_SPECS.RevealOrder.groupBy).toEqual(['planet'])
   })
 
   it('DeclineBasePlacement / DeclineEventCards have no fields', () => {
@@ -157,5 +198,150 @@ describe('COMMAND_SPECS', () => {
 
   it('ChooseSplashCasualty fields match the model (order, target)', () => {
     expect(COMMAND_SPECS.ChooseSplashCasualty.fields.map((f) => f.name)).toEqual(['order', 'target'])
+  })
+
+  // Iteration 5 Stream 2 (doc 02 §1) — Research order sub-steps + M10.4's `special`/
+  // `useSpecialDiscount` drill-down wiring.
+  describe('M10 — Research order sub-steps and special orders (doc 02)', () => {
+    it('PlaceOrder adds `special` as a real drill level, between type and planet', () => {
+      expect(COMMAND_SPECS.PlaceOrder.groupBy).toEqual(['type', 'special', 'planet'])
+    })
+
+    it('DrawResearchCombatCards / PassResearchStep have just an order field and no groupBy', () => {
+      expect(COMMAND_SPECS.DrawResearchCombatCards.fields.map((f) => f.name)).toEqual(['order'])
+      expect(COMMAND_SPECS.DrawResearchCombatCards.groupBy).toEqual([])
+      expect(COMMAND_SPECS.PassResearchStep.fields.map((f) => f.name)).toEqual(['order'])
+      expect(COMMAND_SPECS.PassResearchStep.groupBy).toEqual([])
+    })
+
+    it('PurchaseTechnology fields match the model (order, techName, payment), is payment-editable, groups by techName', () => {
+      expect(COMMAND_SPECS.PurchaseTechnology.fields.map((f) => f.name)).toEqual(['order', 'techName', 'payment'])
+      expect(COMMAND_SPECS.PurchaseTechnology.editable).toEqual(['payment'])
+      expect(COMMAND_SPECS.PurchaseTechnology.groupBy).toEqual(['techName'])
+      const techName = COMMAND_SPECS.PurchaseTechnology.fields.find((f) => f.name === 'techName')
+      expect(techName?.kind).toBe('enum')
+      expect(techName?.enumValues).toBeUndefined()
+      expect(techName?.suggestFrom).toBe('catalog')
+    })
+
+    it('ChooseSpecialResearchCapability fields match the model (order, choice) with the two capability values', () => {
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.map((f) => f.name)).toEqual(['order', 'choice'])
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.find((f) => f.name === 'choice')?.enumValues).toEqual([
+        'DRAW_EVENT_CARD',
+        'TECH_CARD_TO_HAND',
+      ])
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.groupBy).toEqual(['choice'])
+    })
+
+    it('all four Research commands use the research phase', () => {
+      for (const type of [
+        'DrawResearchCombatCards',
+        'PassResearchStep',
+        'PurchaseTechnology',
+        'ChooseSpecialResearchCapability',
+      ] as const) {
+        expect(COMMAND_SPECS[type].phase).toBe('research')
+      }
+    })
+
+    it('useSpecialDiscount on the five build/purchase commands is carried verbatim: not editable, not groupBy', () => {
+      for (const type of ['BuildWorkers', 'BuildTransport', 'BuildUnit', 'BuildBase', 'PurchaseBuildingOrModule'] as const) {
+        expect(COMMAND_SPECS[type].fields.map((f) => f.name)).toContain('useSpecialDiscount')
+        expect(COMMAND_SPECS[type].groupBy).not.toContain('useSpecialDiscount')
+      }
+    })
+  })
+
+  // B3 (07-live-defects.md) — Retreat's `route` must be a real drill level ahead of the area,
+  // not silently dropped, so two different planets' "area 1" can never look identical.
+  describe('B3 — Retreat groups by route before destAreaIndex', () => {
+    it('Retreat.groupBy is [route, destAreaIndex] (route first)', () => {
+      expect(COMMAND_SPECS.Retreat.groupBy).toEqual(['route', 'destAreaIndex'])
+    })
+  })
+
+  // Iteration 5 Stream 3 (doc 03 §2/§3) — the 13 Event-card commands + PlayEventCard's reshape.
+  describe('M11 — Event-card commands (doc 03)', () => {
+    it('the 13 straightforward specs match doc 03 §2.1 field-for-field', () => {
+      const expected: Record<string, { phase: string; fields: string[]; groupBy: string[] }> = {
+        UseEventCardStartOfBattleAbility: { phase: 'combat', fields: ['order', 'card'], groupBy: ['card'] },
+        UseRetreatEventCard: {
+          phase: 'combat',
+          fields: ['order', 'card', 'destAreaIndex'],
+          groupBy: ['card', 'destAreaIndex'],
+        },
+        UseAdaptiveStrategy: {
+          phase: 'combat',
+          fields: ['order', 'skirmishIndex', 'card'],
+          groupBy: ['skirmishIndex'],
+        },
+        ChooseAdaptiveStrategyCard: {
+          phase: 'combat',
+          fields: ['order', 'skirmishIndex', 'chosen'],
+          groupBy: ['chosen'],
+        },
+        UseIndustrialStrategy: { phase: 'regrouping', fields: ['card', 'payment'], groupBy: [] },
+        UseProgressiveStrategy: { phase: 'regrouping', fields: ['card'], groupBy: [] },
+        UseSpecializedStrategy: { phase: 'regrouping', fields: ['card', 'cards'], groupBy: [] },
+        DeclineStrategyChoice: { phase: 'regrouping', fields: ['card'], groupBy: [] },
+        UsePreemptiveAction: {
+          phase: 'planning',
+          fields: ['card', 'type', 'special', 'planet'],
+          groupBy: ['type', 'special', 'planet'],
+        },
+        DeclinePreemptiveAction: { phase: 'planning', fields: [], groupBy: [] },
+        UseUnexpectedAction: {
+          phase: 'planning',
+          fields: ['card', 'type', 'special', 'planet'],
+          groupBy: ['type', 'special', 'planet'],
+        },
+        DeclineUnexpectedAction: { phase: 'planning', fields: [], groupBy: [] },
+        UseDoubleTime: { phase: 'execution', fields: ['order', 'card'], groupBy: [] },
+      }
+      expect(Object.keys(expected)).toHaveLength(13)
+      for (const [type, want] of Object.entries(expected)) {
+        const spec = COMMAND_SPECS[type as keyof typeof COMMAND_SPECS]
+        expect(spec.phase, type).toBe(want.phase)
+        expect(
+          spec.fields.map((f) => f.name),
+          type,
+        ).toEqual(want.fields)
+        expect(spec.groupBy, type).toEqual(want.groupBy)
+      }
+    })
+
+    // The engine's `legalUse{Industrial,Progressive,Specialized}Strategy`/
+    // `legalDeclineStrategyChoice` all gate on `Frame.RegroupingFrame.pendingStrategyChoices` —
+    // Stream 1's placeholder said `combat`, and the code wins.
+    it('the four Strategy-choice commands sit in the regrouping phase, not combat', () => {
+      for (const type of [
+        'UseIndustrialStrategy',
+        'UseProgressiveStrategy',
+        'UseSpecializedStrategy',
+        'DeclineStrategyChoice',
+      ] as const) {
+        expect(COMMAND_SPECS[type].phase, type).toBe('regrouping')
+      }
+    })
+
+    it('UseIndustrialStrategy is payment-editable; UseSpecializedStrategy reuses the cardSet aspect', () => {
+      expect(COMMAND_SPECS.UseIndustrialStrategy.editable).toEqual(['payment'])
+      expect(COMMAND_SPECS.UseSpecializedStrategy.editable).toEqual(['cardSet'])
+    })
+
+    it('PlayEventCard carries cards + resolutions, collapses on eventCardResolution, groups by cards', () => {
+      const spec = COMMAND_SPECS.PlayEventCard
+      expect(spec.fields.map((f) => f.name)).toEqual(['cards', 'resolutions'])
+      expect(spec.fields[0]?.kind).toBe('eventCardIdList')
+      expect(spec.fields[1]?.kind).toBe('eventCardResolutionMap')
+      expect(spec.editable).toEqual(['eventCardResolution'])
+      expect(spec.groupBy).toEqual(['cards'])
+    })
+
+    it('DeclineEventCards is unchanged — no fields, no groupBy (§5.3)', () => {
+      expect(COMMAND_SPECS.DeclineEventCards.fields).toEqual([])
+      expect(COMMAND_SPECS.DeclineEventCards.groupBy).toEqual([])
+      expect(COMMAND_SPECS.DeclineEventCards.editable).toBeUndefined()
+    })
   })
 })

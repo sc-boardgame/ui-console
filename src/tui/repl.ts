@@ -30,20 +30,23 @@ import {
   showBattle,
   showBoard,
   showCat,
+  showEventCards,
   showEvents,
   showHand,
   showLegal,
+  showLegalCmd,
   showPlanet,
   showPlayer,
+  showResearch,
   showSetup,
   showStatus,
   showView,
 } from './screens.js'
 
 const COMMAND_NAMES = [
-  'do', 'play', 'status', 'board', 'planet', 'player', 'hand', 'battle', 'setup', 'cat',
-  'events', 'legal', 'compose', 'send', 'seat', 'hotseat', 'sync', 'view', 'admin',
-  'connect', 'log', 'help', 'quit',
+  'do', 'play', 'status', 'board', 'planet', 'player', 'hand', 'battle', 'setup', 'research',
+  'eventcards', 'cat', 'events', 'legal', 'legalcmd', 'compose', 'send', 'seat', 'hotseat', 'sync', 'view',
+  'admin', 'connect', 'log', 'help', 'quit',
 ] as const
 
 const ALIASES: Record<string, string> = { act: 'do', exit: 'quit' }
@@ -240,6 +243,10 @@ async function dispatch(ctx: ReplContext, rawLine: string, readMulti: () => Prom
       return showBattle(ctx, isRaw)
     case 'setup':
       return showSetup(ctx, isRaw)
+    case 'research':
+      return showResearch(ctx, isRaw)
+    case 'eventcards':
+      return showEventCards(ctx, isRaw)
     case 'cat':
       showCat(ctx, positionals[0], positionals[1])
       return
@@ -247,6 +254,8 @@ async function dispatch(ctx: ReplContext, rawLine: string, readMulti: () => Prom
       return handleEvents(ctx, positionals, rest, isRaw)
     case 'legal':
       return showLegal(ctx, isRaw)
+    case 'legalcmd':
+      return showLegalCmd(ctx, isRaw)
     case 'view':
       return showView(ctx)
     case 'compose':

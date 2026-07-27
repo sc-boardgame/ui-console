@@ -38,20 +38,21 @@ export function toWireJson(cmd: Command): Record<string, unknown> {
 
 /**
  * The preview form of a wire object: masks values the viewer is not supposed to SEE even
- * though the wire must carry them. Today that is exactly one case: `RevealOrder`'s
- * `order` id bakes the face-down token's `type`/`special` into the composite OrderId
- * (engine identity design), but the order is still face-down when the command is being
- * confirmed (PLAN-BG-060 hides it even from its owner). The real wire is sent unmasked.
+ * though the wire must carry them.
+ *
+ * Historically this masked `RevealOrder`'s `order` id, which baked the face-down token's
+ * `type`/`special` into the composite `OrderId` even though the order was still face-down when
+ * the command was being confirmed (`PLAN-BG-060` hides it even from its own owner). Engine commit
+ * bf6039b removed that field — `RevealOrder` now names only the (public) `planet` — so there is
+ * no longer a secret-bearing value on this command's wire, and no other command carries one
+ * either. No wire shape currently needs masking; the hook stays (returning identity) so a future
+ * one can reuse it without re-deriving the display/masked contract.
  */
 export function wireForDisplay(wire: Record<string, unknown>): {
   display: Record<string, unknown>
   masked: boolean
 } {
-  if (wire['@type'] !== 'RevealOrder') return { display: wire, masked: false }
-  const order = wire['order']
-  if (typeof order !== 'object' || order === null) return { display: wire, masked: false }
-  const displayOrder = { ...(order as Record<string, unknown>), type: '▮▮', special: '▮▮' }
-  return { display: { ...wire, order: displayOrder }, masked: true }
+  return { display: wire, masked: false }
 }
 
 /**

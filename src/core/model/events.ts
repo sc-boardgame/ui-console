@@ -91,6 +91,7 @@ export const EVENT_KINDS = [
   'BattleWideDetectorGranted',
   'PlayAreaTechnologyReturnedToDeck',
   'WorkerDestroyed',
+  'WorkerMovedToUnavailablePool',
   'RecallUsed',
   'CombatCardCanceled',
   'CancelReplacementAwaited',
@@ -101,6 +102,43 @@ export const EVENT_KINDS = [
   'SplashTriggerCredited',
   'ExtraCasualtiesScheduled',
   'SplashCasualtyResolved',
+  // Research & technology (M10.2/M10.4)
+  'ResearchStarted',
+  'ResearchStepAdvanced',
+  'TechnologyPurchased',
+  'TechnologyCardMovedToHand',
+  // Battle-modifier Event cards (M11.1)
+  'BattleWideBonusGranted',
+  'CardPlayConstraintImposed',
+  // Strategy family + Adaptive Strategy (M11.2)
+  'AdaptiveStrategyCardsDrawn',
+  'AdaptiveStrategyCardChosen',
+  'IndustrialStrategyUsed',
+  'CombatCardsRecoveredByStrategy',
+  'StrategyChoiceResolved',
+  'StrategyCardSuperseded',
+  // Event-card effects (M11.3–M11.5): units/transports/areas/workers/routes/buildings/modules/tech
+  'EventCardDiscardedFromPlayArea',
+  'UnitsGrantedByEventCard',
+  'TransportsGrantedByEventCard',
+  'AreasDepletedByEventCard',
+  'WorkersGrantedByEventCard',
+  'AreaUndepletedByEventCard',
+  'TransportsRelocatedByEventCard',
+  'NavigationRouteEndpointsSwapped',
+  'BuildingGrantedByEventCard',
+  'ModuleGrantedByEventCard',
+  'TechnologyGrantedByEventCard',
+  'TechnologyCardMovedToHandByEventCard',
+  'EventCardDiscardedBySaboteur',
+  'EventCardShuffledBackIntoDeck',
+  // Planning-phase & pre-execution Event cards (M11.6)
+  'PreemptiveActionUsed',
+  'PreemptiveActionDeclined',
+  'UnexpectedActionUsed',
+  'UnexpectedActionDeclined',
+  'PlanningPhaseCloseChoicesOpened',
+  'DoubleTimeUsed',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

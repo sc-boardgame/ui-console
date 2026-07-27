@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { sampleMidGameView } from '../format/fixtures.js'
 import { idKey } from '../model/ids.js'
-import type { CatalogIndex } from '../catalogIndex.js'
+import { CatalogIndex } from '../catalogIndex.js'
+import type { CatalogJson } from '../model/catalog.js'
 import {
   buildCostOf,
   buildPaymentOptions,
   clearAll,
+  costHintLine,
   createPaymentState,
   dec,
   inc,
@@ -285,6 +287,82 @@ describe('buildCostOf', () => {
       fakeCostCatalog(),
     )
     expect(cost).toBeUndefined()
+  })
+
+  // doc 02 §3 — `PurchaseTechnology` (every copy of a named design shares one printed cost, paid
+  // once) and `UseIndustrialStrategy` (Stream 3's command; its cost lives on the card's own
+  // `EventCardEffect` data, not a hard-coded literal — see catalogIndex's `eventCardDef`).
+  function fakeTechAndEventCatalog(): CatalogIndex {
+    return new CatalogIndex({
+      cards: [
+        {
+          kind: 'TechnologyCard',
+          id: 1,
+          printedName: 'Siege Tech',
+          techName: 'Siege Tech',
+          cost: { mineral: 2, gas: 1 },
+          outcome: { kind: 'PermanentPlayAreaEffect' },
+          cardText: '',
+        },
+      ],
+      eventCards: [
+        {
+          id: 30,
+          printedName: 'Industrial Strategy',
+          kind: 'STRATEGY',
+          stage: 'REGROUPING',
+          keepInPlayArea: false,
+          cardText: '',
+          abilities: [],
+          strategy: true,
+          effects: [{ kind: 'OffersConquestPointForResourceCostAtRegroupingOpen', cost: { mineral: 1, gas: 1 }, conquestPoints: 1 }],
+        },
+      ],
+    } as unknown as CatalogJson)
+  }
+
+  it('PurchaseTechnology: resolves the printed cost of the named technology (paid once, not per copy)', () => {
+    const cost = buildCostOf(
+      { '@type': 'PurchaseTechnology', player: 'raynor', order: 1, techName: 'Siege Tech', payment: [] },
+      fakeTechAndEventCatalog(),
+    )
+    expect(cost).toEqual({ mineral: 2, gas: 1 })
+  })
+
+  it('PurchaseTechnology: returns undefined (not a false cost) when the tech name misses the catalog', () => {
+    const cost = buildCostOf(
+      { '@type': 'PurchaseTechnology', player: 'raynor', order: 1, techName: 'Nonexistent', payment: [] },
+      fakeTechAndEventCatalog(),
+    )
+    expect(cost).toBeUndefined()
+  })
+
+  it('UseIndustrialStrategy: reads the cost from the card\'s own effect data, not a hard-coded literal', () => {
+    const cost = buildCostOf(
+      { '@type': 'UseIndustrialStrategy', player: 'raynor', card: 30, payment: [] },
+      fakeTechAndEventCatalog(),
+    )
+    expect(cost).toEqual({ mineral: 1, gas: 1 })
+  })
+
+  it('UseIndustrialStrategy: returns undefined when the event card is unknown to the catalog', () => {
+    const cost = buildCostOf(
+      { '@type': 'UseIndustrialStrategy', player: 'raynor', card: 999, payment: [] },
+      fakeTechAndEventCatalog(),
+    )
+    expect(cost).toBeUndefined()
+  })
+})
+
+describe('costHintLine', () => {
+  it('renders a plain "need" hint without a special discount', () => {
+    expect(costHintLine({ mineral: 2, gas: 1 }, false)).toBe('need 2 mineral 1 gas')
+  })
+
+  it('renders the either-or discount hint rather than silently subtracting from one side', () => {
+    expect(costHintLine({ mineral: 2, gas: 1 }, true)).toBe(
+      'need 2 mineral 1 gas, or 1 of either less (special discount)',
+    )
   })
 })
 
