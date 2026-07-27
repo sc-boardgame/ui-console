@@ -143,6 +143,10 @@ export { buildSetup } from './format/setup.js'
 // `ui-browser` panel's `ScreenKey` (doc 05, a later stream) dispatches to these two directly.
 export { buildResearch } from './format/research.js'
 export { buildEventCards } from './format/eventcards.js'
+// `legalcmd` — the currently legal commands, grouped/capped. Unlike the two above, its legal
+// array does not live on `PlayerView`: `buildLegalCommands(legal, view, catalog)` takes it as
+// its own first argument (see format/legalcmd.ts's header comment for why).
+export { buildLegalCommands } from './format/legalcmd.js'
 
 // -- Formatters (status line, events, rejections) ---------------------------------------------
 export { formatStatusLine, subFrameLabel } from './format/status.js'
