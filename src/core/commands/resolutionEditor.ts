@@ -36,9 +36,11 @@ import type {
 import { idKey, mapGet } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
-import type { EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
+import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
 import { labelCost, labelRoute, labelUnit } from '../format/idLabels.js'
 import { labelEventCardForViewer } from './labels.js'
+import { costHintLine, discountPayment, grantedPurchaseDiscount } from './paymentEditor.js'
+import type { GrantedDiscount } from './paymentEditor.js'
 
 /** How many entries an editor lists before it starts saying "showing N of M" (doc 03 §7.2.2). */
 export const RESOLUTION_LIST_CAP = 200
@@ -120,14 +122,23 @@ export interface UnitGiftChoice {
 
 export interface UpgradeChoice {
   upgrade: Upgrade
-  /** The engine's own canonical payment for this upgrade — the payment editor's seed. */
+  /**
+   * The payment editor's seed: the engine's own canonical payment for this upgrade, reduced by
+   * one resource when the funding card grants a discount and that canonical payment was still at
+   * full price — see {@link discountPayment}, which never over-subtracts.
+   */
   payment: PaymentWire
+  /** The upgrade's printed cost, for the "need N" hint — `undefined` on a catalog miss. */
+  cost?: Cost
   label: string
 }
 
 export interface TechChoice {
   techName: string
+  /** See {@link UpgradeChoice.payment} — the same discount-aware seed. */
   payment: PaymentWire
+  /** The technology design's printed cost, for the "need N" hint — `undefined` on a catalog miss. */
+  cost?: Cost
   label: string
 }
 
@@ -157,10 +168,18 @@ export type ResolutionModel =
   | { kind: 'chooseRoute'; routes: OptionList<RouteChoice> }
   | { kind: 'swapZAxis'; ends: OptionList<RouteEndChoice> }
   | { kind: 'relocateUnits'; max: number; units: OptionList<UnitRowChoice>; destinations: OptionList<AreaChoice> }
-  | { kind: 'purchaseBuildingOrModule'; free: boolean; upgrades: OptionList<UpgradeChoice> }
+  | {
+      kind: 'purchaseBuildingOrModule'
+      free: boolean
+      /** The discount the funding card's own typed effect grants this purchase (M11.5). */
+      discount: GrantedDiscount
+      upgrades: OptionList<UpgradeChoice>
+    }
   | {
       kind: 'purchaseTechnology'
       free: boolean
+      /** The discount the funding card's own typed effect grants this purchase (M11.5). */
+      discount: GrantedDiscount
       addOneToHandAllowed: boolean
       techs: OptionList<TechChoice>
     }
@@ -723,32 +742,55 @@ export function resolutionModelsFor(
           },
         ]
       }
+      // The two card-funded purchases are where the console MUST know the true, discounted cost:
+      // `payment` is one of the documented carve-outs the engine does not leave the client to
+      // guess, but its canonical suggestion is deliberately full price whenever the player can
+      // afford it (`LegalCommandGenerator.canonicalDiscountedPayment` only falls back to the
+      // discounted total when he can't). Relaying that verbatim silently forfeits the discount
+      // the card was played FOR. `discountPayment` claims it — off the catalog's own typed
+      // effect, never a printed name, and never twice (see its "never over-subtracts" contract).
       case 'GrantsBuildingOrModule': {
+        const discount = grantedPurchaseDiscount(def, 'buildingOrModule')
         const rows: UpgradeChoice[] = []
         for (const c of candidates) {
           if (c['@kind'] !== 'PurchaseBuildingOrModuleChoice') continue
-          rows.push({ upgrade: c.upgrade, payment: c.payment, label: upgradeLabel(c.upgrade, ctx) })
+          const cost = upgradeCost(c.upgrade, ctx)
+          rows.push({
+            upgrade: c.upgrade,
+            payment: discountPayment(c.payment, cost, discount, ctx.catalog),
+            cost,
+            label: upgradeLabel(c.upgrade, ctx),
+          })
         }
         return [
           {
             kind: 'purchaseBuildingOrModule',
             free: bool(effect, 'free'),
+            discount,
             upgrades: cappedList(distinctBy(rows, (r) => idKey(r.upgrade)), 'purchases'),
           },
         ]
       }
       case 'GrantsTechnology': {
+        const discount = grantedPurchaseDiscount(def, 'technology')
         const rows: TechChoice[] = []
         let addOneToHandAllowed = false
         for (const c of candidates) {
           if (c['@kind'] !== 'PurchaseTechnologyChoice') continue
           if (c.addOneToHand) addOneToHandAllowed = true
-          rows.push({ techName: c.techName, payment: c.payment, label: techLabel(c.techName, ctx) })
+          const cost = techCost(c.techName, ctx)
+          rows.push({
+            techName: c.techName,
+            payment: discountPayment(c.payment, cost, discount, ctx.catalog),
+            cost,
+            label: techLabel(c.techName, ctx),
+          })
         }
         return [
           {
             kind: 'purchaseTechnology',
             free: bool(effect, 'free'),
+            discount,
             addOneToHandAllowed,
             techs: cappedList(distinctBy(rows, (r) => r.techName), 'technologies'),
           },
@@ -766,21 +808,34 @@ export function resolutionModelsFor(
   return [{ kind: 'none' }]
 }
 
+/** A building's or module's printed cost — `undefined` on a catalog miss (never a false zero). */
+function upgradeCost(upgrade: Upgrade, ctx: ResolutionCtx): Cost | undefined {
+  return upgrade['@kind'] === 'Building'
+    ? ctx.catalog?.buildingDef(upgrade.id)?.cost
+    : ctx.catalog?.module(upgrade.id.race, upgrade.id.type)?.cost
+}
+
+/** A technology design's printed cost. Every copy of a design shares one, paid once (`RCH-BG-050`). */
+function techCost(techName: string, ctx: ResolutionCtx): Cost | undefined {
+  for (const c of ctx.catalog?.raw.cards ?? []) {
+    if (c.kind === 'TechnologyCard' && c.techName === techName) return c.cost
+  }
+  return undefined
+}
+
 function upgradeLabel(upgrade: Upgrade, ctx: ResolutionCtx): string {
+  const cost = upgradeCost(upgrade, ctx)
   if (upgrade['@kind'] === 'Building') {
     const def = ctx.catalog?.buildingDef(upgrade.id)
     return def ? `${def.printedName} (${labelCost(def.cost)})` : upgrade.id
   }
-  const def = ctx.catalog?.module(upgrade.id.race, upgrade.id.type)
-  const cost = def ? ` (${labelCost(def.cost)})` : ''
-  return `${upgrade.id.race} ${upgrade.id.type} module${cost}`
+  return `${upgrade.id.race} ${upgrade.id.type} module${cost ? ` (${labelCost(cost)})` : ''}`
 }
 
+
 function techLabel(techName: string, ctx: ResolutionCtx): string {
-  for (const c of ctx.catalog?.raw.cards ?? []) {
-    if (c.kind === 'TechnologyCard' && c.techName === techName) return `${techName} (${labelCost(c.cost)})`
-  }
-  return techName
+  const cost = techCost(techName, ctx)
+  return cost ? `${techName} (${labelCost(cost)})` : techName
 }
 
 /**
@@ -873,4 +928,19 @@ export function freeNoticeLine(model: ResolutionModel): string | undefined {
     return model.free ? 'free — payment must be empty' : undefined
   }
   return undefined
+}
+
+/**
+ * The cost hint for one offered purchase row, spelling the discount out so the suggested number
+ * isn't mysterious — `need 1 mineral 1 gas, or 1 of either less (event card discount)`. Returns
+ * `undefined` when the row's printed cost couldn't be resolved from the catalog: a false "need 0"
+ * reads as "this is free" (`buildCostOf`'s own rule).
+ */
+export function purchaseCostHint(
+  model: ResolutionModel,
+  row: { cost?: Cost } | undefined,
+): string | undefined {
+  if (model.kind !== 'purchaseBuildingOrModule' && model.kind !== 'purchaseTechnology') return undefined
+  if (model.discount === 'free') return freeNoticeLine(model)
+  return row?.cost ? costHintLine(row.cost, false, model.discount) : undefined
 }

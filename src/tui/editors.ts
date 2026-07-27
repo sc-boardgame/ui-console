@@ -21,6 +21,7 @@ import type { Cost } from '../core/model/catalog.js'
 import {
   buildPaymentOptions,
   clearAll,
+  costHintLine,
   createPaymentState,
   dec,
   inc,
@@ -34,6 +35,7 @@ import {
   candidateResolutionsFor,
   capNoticeLine,
   freeNoticeLine,
+  purchaseCostHint,
   resolutionModelsFor,
   seedSelection,
   toResolution,
@@ -63,10 +65,16 @@ export async function runPaymentEditor(ctx: ReplContext, cmd: Editable): Promise
   let cost = costFor(ctx, current, view)
 
   for (;;) {
+    // `SPO-BG-060`'s discount is claimed EXPLICITLY, by the command's own `useSpecialDiscount`
+    // field — so the hint reads it off the command and nothing else. (Today `legal-commands`
+    // hardcodes it `false` on all five construction commands, so the discounted wording never
+    // shows; that is the engine's call to change, and this stays right either way.)
+    const special = (current as { useSpecialDiscount?: boolean }).useSpecialDiscount === true
     // `BuildWorkers` is the one command whose cost scales with an editable non-payment field, so
     // its count edit re-enters the loop with a fresh cost hint.
     const edited = await editPaymentWire(ctx, current.player, current.payment, cost, {
       editCount: current['@type'] === 'BuildWorkers' ? ((current as { count?: number }).count ?? 0) : undefined,
+      hint: cost && special ? costHintLine(cost, true) : undefined,
     })
     if (edited === CANCEL) return CANCEL
     if ('count' in edited) {
@@ -90,7 +98,7 @@ export async function editPaymentWire(
   player: string,
   payment: PaymentWire,
   cost?: Cost,
-  opts?: { editCount?: number; freeNotice?: string },
+  opts?: { editCount?: number; freeNotice?: string; hint?: string },
 ): Promise<Cancelable<{ payment: PaymentWire } | { count: number }>> {
   const { view } = await ctx.session.view()
   const options = buildPaymentOptions(view, player, ctx.session.catalog)
@@ -109,7 +117,13 @@ export async function editPaymentWire(
     // A `free: true` grant must not render a zero-cost tally — that reads as "you may pay
     // nothing", not "you must pay nothing" (doc 03 §6).
     if (opts?.freeNotice) ctx.printer.println(opts.freeNotice)
-    else ctx.printer.println(tallyLine(state, cost))
+    else {
+      // The discount hint sits ABOVE the tally: `tallyLine`'s "(need N)" is the PRINTED cost, so
+      // a discounted suggestion legitimately reads one under it. Saying so out loud is the whole
+      // point — an unexplained mismatch is what made the old suggestion look wrong.
+      if (opts?.hint) ctx.printer.println(opts.hint)
+      ctx.printer.println(tallyLine(state, cost))
+    }
     const choices: { name: string; value: PayAction }[] = [
       ...options.map((o) => ({
         name: optionLine(o, state.amounts.get(o.key) ?? 0),
@@ -517,7 +531,11 @@ async function editResolution(
         return CANCEL
       }
       const chosen = model.upgrades.items[sel.pick]!
-      const payment = await maybeEditPayment(ctx, player, chosen.payment, model.free)
+      const payment = await maybeEditPayment(ctx, player, chosen.payment, model.free, {
+        cost: chosen.cost,
+        hint: purchaseCostHint(model, chosen),
+        discounted: model.discount === 'oneResource',
+      })
       if (payment === CANCEL) return CANCEL
       return { kind: 'purchaseBuildingOrModule', upgrade: chosen.upgrade, payment }
     }
@@ -544,7 +562,11 @@ async function editResolution(
         if (answer === CANCEL) return CANCEL
         addOneToHand = answer
       }
-      const payment = await maybeEditPayment(ctx, player, chosen.payment, model.free)
+      const payment = await maybeEditPayment(ctx, player, chosen.payment, model.free, {
+        cost: chosen.cost,
+        hint: purchaseCostHint(model, chosen),
+        discounted: model.discount === 'oneResource',
+      })
       if (payment === CANCEL) return CANCEL
       return { kind: 'purchaseTechnology', techName: chosen.techName, payment, addOneToHand }
     }
@@ -583,21 +605,36 @@ async function editResolution(
   }
 }
 
-/** Offer the canonical payment as-is, or open the shared payment editor on it. */
+/**
+ * Offer the suggested payment as-is, or open the shared payment editor on it.
+ *
+ * `hint` states the printed cost AND the discount in force, so a suggestion that deliberately
+ * comes in one resource under the printed price doesn't read as a bug. Editing stays completely
+ * unguarded: the engine's `IncorrectResourcePayment` is still the only authority, and deviating
+ * into one is a supported thing to do here.
+ */
 async function maybeEditPayment(
   ctx: ReplContext,
   player: string,
   canonical: PaymentWire,
   free: boolean,
+  opts?: { cost?: Cost; hint?: string; discounted?: boolean },
 ): Promise<Cancelable<PaymentWire>> {
+  if (opts?.hint) ctx.printer.println(opts.hint)
+  const accept = free
+    ? 'accept (free — the offered payment is empty)'
+    : opts?.discounted
+      ? 'accept the offered payment (discounted by 1 resource)'
+      : 'accept the offered payment'
   const sel = await select<'keep' | 'edit'>('payment for this purchase', [
-    { name: free ? 'accept (free — the offered payment is empty)' : 'accept the offered payment', value: 'keep' },
+    { name: accept, value: 'keep' },
     { name: '[edit payment]', value: 'edit' },
   ])
   if (sel === CANCEL) return CANCEL
   if (sel === 'keep') return canonical
-  const edited = await editPaymentWire(ctx, player, canonical, undefined, {
+  const edited = await editPaymentWire(ctx, player, canonical, free ? undefined : opts?.cost, {
     freeNotice: free ? 'free — payment must be empty' : undefined,
+    hint: opts?.hint,
   })
   if (edited === CANCEL) return CANCEL
   return 'payment' in edited ? edited.payment : canonical

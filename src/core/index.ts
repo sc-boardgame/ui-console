@@ -71,9 +71,19 @@ export {
   tallyLine,
   buildCostOf,
   costHintLine,
+  grantedPurchaseDiscount,
+  resourceTypeOf,
+  paymentTotals,
+  discountPayment,
   workerAvailabilityLine,
 } from './commands/paymentEditor.js'
-export type { PaymentOption, PaymentState, BuildCommand } from './commands/paymentEditor.js'
+export type {
+  PaymentOption,
+  PaymentState,
+  BuildCommand,
+  GrantedDiscount,
+  PurchaseTarget,
+} from './commands/paymentEditor.js'
 export {
   cardSetChoices,
   recoverableCardChoices,
@@ -92,6 +102,7 @@ export {
   RESOLUTION_LIST_CAP,
   capNoticeLine,
   freeNoticeLine,
+  purchaseCostHint,
   needsResolution,
   needsResolutionEditor,
   resolutionModelsFor,
