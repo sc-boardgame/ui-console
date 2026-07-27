@@ -6,6 +6,7 @@ import type { CatalogJson } from '../model/catalog.js'
 import {
   buildCostOf,
   buildPaymentOptions,
+  classifyPayment,
   clearAll,
   costHintLine,
   createPaymentState,
@@ -65,11 +66,14 @@ describe('buildPaymentOptions', () => {
     // WorkerPool.working has 2 workers on char/a0 in the fixture.
     expect(areaOptions[0]?.workersAlreadyOn).toBe(2)
     expect(areaOptions[0]?.depleted).toBe(false)
+    expect(areaOptions[0]?.depletion).toBe('NONE')
 
     const permanentOptions = options.filter((o) => o.id['@kind'] === 'PermanentResourceId')
     expect(permanentOptions).toHaveLength(2)
     expect(permanentOptions.map((o) => o.type)).toEqual(['GAS', 'MINERAL'])
     expect(permanentOptions.every((o) => o.workersAlreadyOn === 0)).toBe(true)
+    // Permanent resources have no depletion state at all (RES-BG-060: never force minable).
+    expect(permanentOptions.every((o) => o.depletion === undefined)).toBe(true)
   })
 
   it('excludes resource cards owned by other players or unowned', () => {
@@ -162,17 +166,19 @@ describe('toWire', () => {
 })
 
 describe('tallyLine', () => {
-  it('sums mineral/gas by option type and totals assigned workers', () => {
+  it('sums mineral/gas by option type and totals assigned workers, flagging the force mine the fixture already contains', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
     const state = createPaymentState([], options)
-    inc(state, areaCardKey) // MINERAL, capacity 3
+    inc(state, areaCardKey) // MINERAL, capacity 3, 2 already worked (fixture) → 2 + 2 = capacity + 1
     inc(state, areaCardKey)
     const permanentGasKey = options.find((o) => o.type === 'GAS')!.key
     inc(state, permanentGasKey)
 
     const line = tallyLine(state, { mineral: 2, gas: 1 })
-    expect(line).toBe('paying 2 mineral (need 2) · 1 gas (need 1) · workers assigned 3')
+    // Issue sc-boardgame/ui-browser#9: this exact assignment used to render with NO warning at
+    // all — 2 already-worked + 2 more on a capacity-3 card is a single force mine.
+    expect(line).toBe('paying 2 mineral (need 2) · 1 gas (need 1) · workers assigned 3 · 1 force mine')
   })
 
   it('omits the need hints entirely without a cost — never a false "need 0"', () => {
@@ -180,6 +186,22 @@ describe('tallyLine', () => {
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
     const state = createPaymentState([], options)
     expect(tallyLine(state)).toBe('paying 0 mineral · 0 gas · workers assigned 0')
+  })
+
+  it('reports a full-deplete count distinctly from a single force mine', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([], options)
+    for (let i = 0; i < 3; i++) inc(state, areaCardKey) // 2 already worked + 3 = capacity + 2 → full deplete
+    expect(tallyLine(state)).toBe('paying 3 mineral · 0 gas · workers assigned 3 · 1 full deplete')
+  })
+
+  it('reports an illegal count when an assignment is beyond any force mine', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState([], options)
+    for (let i = 0; i < 10; i++) inc(state, areaCardKey) // 2 already worked + 10, way past capacity + 2
+    expect(tallyLine(state)).toBe('paying 10 mineral · 0 gas · workers assigned 10 · 1 illegal')
   })
 })
 
@@ -192,20 +214,114 @@ describe('optionLine', () => {
     workersAlreadyOn: 0,
   }
 
+  const permanentBase = {
+    id: { '@kind': 'PermanentResourceId', owner: 'raynor', index: 0 } as const,
+    key: 'p',
+    label: 'Raynor permanent 0 (GAS)',
+    type: 'GAS' as const,
+    workersAlreadyOn: 0,
+  }
+
   it('shows remaining capacity accounting for workers already on the card and this payment', () => {
     const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 1 }, 1)
     expect(line).toBe('Char/a0 (MINERAL) · 1/3 free · 1 already worked · paying 1')
   })
 
-  it('clamps free at zero and flags depletion', () => {
-    const line = optionLine({ ...base, capacity: 2, workersAlreadyOn: 2, depleted: true }, 1)
-    expect(line).toContain('0/2 free')
-    expect(line).toContain('DEPLETED')
+  it('exactly-at-capacity payment: NORMAL, no consequence label', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 1 }, 2)
+    expect(line).toBe('Char/a0 (MINERAL) · 0/3 free · 1 already worked · paying 2')
+    expect(line).not.toContain('force mine')
+    expect(line).not.toContain('ILLEGAL')
   })
 
-  it('omits capacity when the catalog does not know the card', () => {
+  it('one over capacity: SINGLE_FORCE_MINE — the overdraft is shown, not clamped away, and labeled', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 0, depletion: 'NONE' }, 4)
+    expect(line).toBe('Char/a0 (MINERAL) · -1/3 free · paying 4 · force mine (partial deplete)')
+  })
+
+  it('two over capacity on an undepleted card: DOUBLE_FORCE_MINE_FULL_DEPLETE — the card leaves the game', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 0, depletion: 'NONE' }, 5)
+    expect(line).toBe('Char/a0 (MINERAL) · -2/3 free · paying 5 · force mine (FULL DEPLETE — card destroyed)')
+  })
+
+  it('one over capacity on an already PARTIALLY_DEPLETED card also lands on full deplete — no second single step', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 0, depletion: 'PARTIALLY_DEPLETED' }, 4)
+    expect(line).toBe('Char/a0 (MINERAL) · -1/3 free · paying 4 · force mine (FULL DEPLETE — card destroyed)')
+  })
+
+  it('beyond either force-mine step: ILLEGAL, will be rejected', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 0, depletion: 'NONE' }, 6)
+    expect(line).toBe('Char/a0 (MINERAL) · -3/3 free · paying 6 · ILLEGAL — will be rejected')
+  })
+
+  it('a permanent resource can never be force mined — over capacity is ILLEGAL outright, never a force mine', () => {
+    const line = optionLine({ ...permanentBase, capacity: 2 }, 3)
+    expect(line).toBe('Raynor permanent 0 (GAS) · -1/2 free · paying 3 · ILLEGAL — will be rejected')
+  })
+
+  it('a permanent resource within capacity is just NORMAL', () => {
+    const line = optionLine({ ...permanentBase, capacity: 2 }, 2)
+    expect(line).toBe('Raynor permanent 0 (GAS) · 0/2 free · paying 2')
+  })
+
+  it('an already FULLY_DEPLETED card can never be mined further — always ILLEGAL, even for a small payment', () => {
+    const line = optionLine({ ...base, capacity: 3, workersAlreadyOn: 0, depletion: 'FULLY_DEPLETED' }, 1)
+    expect(line).toBe('Char/a0 (MINERAL) · 2/3 free · paying 1 · ILLEGAL — will be rejected')
+  })
+
+  it('the DEPLETED label (already-applied server state) and the force-mine consequence label coexist without conflating', () => {
+    const line = optionLine({ ...base, capacity: 2, workersAlreadyOn: 2, depleted: true, depletion: 'PARTIALLY_DEPLETED' }, 1)
+    expect(line).toContain('-1/2 free')
+    expect(line).toContain('DEPLETED')
+    expect(line).toContain('force mine (FULL DEPLETE — card destroyed)')
+  })
+
+  it('omits capacity and any consequence when the catalog does not know the card', () => {
     const line = optionLine({ ...base, capacity: undefined }, 0)
     expect(line).toBe('Char/a0 (MINERAL) · paying 0')
+  })
+})
+
+describe('classifyPayment', () => {
+  const areaId = { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 } as const
+  const permanentId = { '@kind': 'PermanentResourceId', owner: 'raynor', index: 0 } as const
+  const base = { id: areaId, key: 'k', label: 'Char/a0', type: 'MINERAL' as const, workersAlreadyOn: 0 }
+
+  it('returns undefined when capacity is unknown — never guesses a consequence', () => {
+    expect(classifyPayment({ ...base, capacity: undefined }, 5)).toBeUndefined()
+  })
+
+  it('NORMAL up to and including printed capacity', () => {
+    expect(classifyPayment({ ...base, capacity: 3 }, 3)).toBe('NORMAL')
+  })
+
+  it('SINGLE_FORCE_MINE exactly one over capacity on an undepleted card', () => {
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'NONE' }, 4)).toBe('SINGLE_FORCE_MINE')
+  })
+
+  it('DOUBLE_FORCE_MINE_FULL_DEPLETE exactly two over capacity on an undepleted card', () => {
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'NONE' }, 5)).toBe('DOUBLE_FORCE_MINE_FULL_DEPLETE')
+  })
+
+  it('DOUBLE_FORCE_MINE_FULL_DEPLETE exactly one over capacity on a PARTIALLY_DEPLETED card', () => {
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'PARTIALLY_DEPLETED' }, 4)).toBe(
+      'DOUBLE_FORCE_MINE_FULL_DEPLETE',
+    )
+  })
+
+  it('ILLEGAL beyond either force-mine step', () => {
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'NONE' }, 6)).toBe('ILLEGAL')
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'PARTIALLY_DEPLETED' }, 5)).toBe('ILLEGAL')
+  })
+
+  it('ILLEGAL on a FULLY_DEPLETED card regardless of amount (CORE-BG-130)', () => {
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'FULLY_DEPLETED' }, 0)).toBe('ILLEGAL')
+    expect(classifyPayment({ ...base, capacity: 3, depletion: 'FULLY_DEPLETED' }, 1)).toBe('ILLEGAL')
+  })
+
+  it('a permanent resource is NORMAL within capacity and ILLEGAL beyond it — never force mined (RES-BG-060)', () => {
+    expect(classifyPayment({ ...base, id: permanentId, capacity: 2 }, 2)).toBe('NORMAL')
+    expect(classifyPayment({ ...base, id: permanentId, capacity: 2 }, 3)).toBe('ILLEGAL')
   })
 })
 
