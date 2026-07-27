@@ -24,6 +24,7 @@ export const HELP: Record<string, HelpEntry> = {
   cat: { usage: 'cat <unit|card|planet|building|module|faction|search> [query]', summary: 'browse the rules catalog' },
   events: { usage: 'events [n] [--follow] [--raw]', summary: 'last n formatted events (default 20)' },
   legal: { usage: 'legal [--raw]', summary: 'flat listing of legal commands without entering the menu' },
+  legalcmd: { usage: 'legalcmd [--raw]', summary: 'legal commands grouped by type with counts (never dumps or truncates silently)' },
   compose: { usage: 'compose <CommandType>', summary: 'manually build any command field-by-field (for testing rejections)' },
   send: { usage: 'send <json> | send -', summary: 'post raw JSON verbatim (send - reads lines until a lone .)' },
   seat: { usage: 'seat [player] | seat add <token>', summary: 'list/switch held seats, or add + resolve a token' },

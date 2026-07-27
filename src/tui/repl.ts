@@ -34,6 +34,7 @@ import {
   showEvents,
   showHand,
   showLegal,
+  showLegalCmd,
   showPlanet,
   showPlayer,
   showResearch,
@@ -44,7 +45,7 @@ import {
 
 const COMMAND_NAMES = [
   'do', 'play', 'status', 'board', 'planet', 'player', 'hand', 'battle', 'setup', 'research',
-  'eventcards', 'cat', 'events', 'legal', 'compose', 'send', 'seat', 'hotseat', 'sync', 'view',
+  'eventcards', 'cat', 'events', 'legal', 'legalcmd', 'compose', 'send', 'seat', 'hotseat', 'sync', 'view',
   'admin', 'connect', 'log', 'help', 'quit',
 ] as const
 
@@ -253,6 +254,8 @@ async function dispatch(ctx: ReplContext, rawLine: string, readMulti: () => Prom
       return handleEvents(ctx, positionals, rest, isRaw)
     case 'legal':
       return showLegal(ctx, isRaw)
+    case 'legalcmd':
+      return showLegalCmd(ctx, isRaw)
     case 'view':
       return showView(ctx)
     case 'compose':
