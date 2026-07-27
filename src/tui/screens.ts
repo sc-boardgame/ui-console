@@ -12,6 +12,7 @@ import { buildBattle } from '../core/format/battle.js'
 import { buildSetup } from '../core/format/setup.js'
 import { buildResearch } from '../core/format/research.js'
 import { buildEventCards } from '../core/format/eventcards.js'
+import { buildLegalCommands } from '../core/format/legalcmd.js'
 import { formatEvent } from '../core/format/event.js'
 import { labelCommand } from '../core/commands/labels.js'
 import { toWireJson } from '../core/commands/serialize.js'
@@ -142,6 +143,21 @@ export async function showLegal(ctx: ReplContext, isRaw: boolean): Promise<void>
   const { view } = await ctx.session.view().catch(() => ({ view: undefined }))
   const lc = labelCtx(ctx, view?.state.routes.map((r) => r.value), view)
   for (const cmd of commands) ctx.printer.println(`· ${labelCommand(cmd, lc)}`)
+}
+
+/**
+ * The `legalcmd` Overview screen: legal commands grouped by `@type` with counts, capped per
+ * group (never silently truncated). `buildLegalCommands` needs a `CatalogIndex` unconditionally
+ * (unlike the other screen builders, which take it as optional) — `loadCatalog()` guarantees one
+ * rather than falling back to a degraded no-catalog render, since a legal-commands listing
+ * without id→name resolution would be far less useful than the other screens' raw-id fallback.
+ */
+export async function showLegalCmd(ctx: ReplContext, isRaw: boolean): Promise<void> {
+  const commands = await ctx.session.legalCommands()
+  if (isRaw) return raw(ctx, commands.map((c) => toWireJson(c)))
+  const { view } = await ctx.session.view().catch(() => ({ view: undefined }))
+  const catalog = await ctx.session.loadCatalog()
+  ctx.printer.printLines(buildLegalCommands(commands, view ?? null, catalog))
 }
 
 // ── catalog browser (§8.9) ─────────────────────────────────────────────────────

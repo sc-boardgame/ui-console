@@ -158,8 +158,34 @@ by `EventCardLocation` kind, …):
   `DrawnUnread` card is hidden from *everyone*, including its own owner — it never appears here
   by name, only folded into the unread count.
 
+- **`legalcmd.ts`** (new, iteration 5) — the `legalcmd` Overview screen: the currently legal
+  commands for whatever situation the game is in. It is the one screen builder whose main input
+  is **not** on `PlayerView` — `legal-commands` is a separate fetch (`GET /legal-commands`), so
+  the signature threads it in as its own argument instead of reading it off `view`:
+  `buildLegalCommands(legal: Command[], view: PlayerView | null, catalog: CatalogIndex): string[]`
+  (`catalog` is required here, unlike every other screen builder's optional one, since an
+  unresolved legal-commands listing is far less useful than the other screens' raw-id
+  degradation — the TUI wiring calls `session.loadCatalog()` rather than passing a possibly-absent
+  one). `view` is still threaded through for `LabelCtx.view`, needed so a `PlayEventCard`
+  resolution naming another event card (`ChooseOpponentsEventCardChoice`/
+  `ExecuteAnotherEventCardChoice`) never names a `DrawnUnread` card.
+  No client-side rulebook: the screen only displays what the server offered, grouped by `@type`
+  with a count per group (`PlaceOrder — 7`), groups ordered by game phase (reusing
+  `catalogOfCommands.ts`'s `ALL_COMMAND_TYPES` declaration order rather than inventing a second
+  one), individual commands rendered through `labelCommand`. `LegalCommandGenerator` can offer
+  thousands of `PlayEventCard` entries alone mid-game (every held card × every candidate
+  resolution × every legal 2-card pair), so — per the standing "never dump every entry, never
+  silently truncate" rule — each group is capped at `resolutionEditor.ts`'s own
+  `RESOLUTION_LIST_CAP` (200) and, when a group exceeds it, carries `capNoticeLine`'s exact
+  wording (`showing 200 of 3,412 offered PlaceOrder commands — any legal value may be entered
+  directly`) rather than a second cap/notice convention. Empty state: `no legal commands right
+  now`.
+
 Screen tests are substring assertions against four hand-written fixture views (`fixtures.ts`):
 a mid-game state, a battle state, and — new in iteration 5 — a Regrouping-Step-8 state with
 revealed/play-area event cards and a pending strategy-choice roster
 (`sampleRegroupingView`), and a `ResearchFrame` variant of the mid-game state
 (`sampleResearchView`). The fixtures double as living documentation of the `PlayerView` shape.
+`legalcmd.test.ts` is colocated separately (mirroring `event.test.ts`/`rejection.test.ts`'s
+per-module test files rather than `screens.test.ts`'s shared one) since its main input, a
+`Command[]`, isn't one of the fixture views.
