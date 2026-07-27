@@ -62,6 +62,7 @@ export type { Suggestion, ComposerCtx, SubField } from './commands/composer.js'
 export {
   optionLine,
   buildPaymentOptions,
+  classifyPayment,
   createPaymentState,
   inc,
   dec,
@@ -81,6 +82,7 @@ export {
 } from './commands/paymentEditor.js'
 export type {
   PaymentOption,
+  PaymentOutcome,
   PaymentState,
   BuildCommand,
   GrantedDiscount,
