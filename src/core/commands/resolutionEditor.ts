@@ -33,7 +33,7 @@ import type {
   TransportId,
   UnitId,
 } from '../model/ids.js'
-import { idKey } from '../model/ids.js'
+import { idKey, mapGet } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
@@ -699,7 +699,12 @@ export function resolutionModelsFor(
         const destinations: AreaChoice[] = []
         for (const c of candidates) {
           if (c['@kind'] !== 'RelocateUnitsChoice') continue
-          for (const id of c.units) units.push({ id, label: labelUnit(id, ctx.catalog) })
+          // Same area suffix the menu's own unit labels carry (`Marine #3 a2`) — Surprise Assault
+          // offers units from every area at once, so "which Marine #3" is exactly the question the
+          // suffix answers. Resolved from the unit's own state in the view, never from the
+          // candidate's destination.
+          for (const id of c.units)
+            units.push({ id, label: labelUnit(id, ctx.catalog, mapGet(ctx.view?.state.units, id)?.areaIndex) })
           destinations.push({
             planet: c.planet,
             areaIndex: c.areaIndex,

@@ -103,6 +103,15 @@ export function labelCtx(ctx: ReplContext, routes?: NavigationRoute[], view?: Pl
     catalog: ctx.session.catalog,
     routes,
     battlePlanet: view ? findFrame(view, 'BattleFrame')?.planet : undefined,
+    // The view itself, not just what we derive from it. `LabelCtx.view` had been declared and
+    // documented since iteration 5 Stream 3 but never populated here, so every menu label that
+    // needs the view silently took its no-view branch: unit labels could not name the area the
+    // unit stands in, and `labelEventCardForViewer` fell back to the bare `event card #N` for
+    // every id. Threading it through changes nothing about redaction — that function still
+    // branches purely on the wire location's `@kind` (a `DrawnUnread` card stays unnamed for
+    // everyone, an id missing from the view stays unnamed) — it only lets it reach the branches
+    // it was written for.
+    view,
   }
 }
 

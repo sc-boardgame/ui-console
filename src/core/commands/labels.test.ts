@@ -508,3 +508,76 @@ describe('no user-visible label ever contains the text `undefined`', () => {
     }
   })
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Live defect 8 — "Mobilize order: transport or move unit only shows `<unitname>
+// #<unitnumber>` - please also show `a<areanumber>`."
+//
+// The area comes from the UNIT's own state in the view, never from the command: a MoveUnit
+// carries `destAreaIndex` (where it is going), and labelling the unit with that would be worse
+// than saying nothing. `a<N>` is the board's own house style (`buildPlanetBlock`'s per-area lines,
+// `labelResourceCard`'s `Char/a1`), so a unit named in a menu and read off the board agree.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('unit labels name the area the unit stands in', () => {
+  function viewWithUnits(): PlayerView {
+    return {
+      player: 'raynor',
+      state: {
+        units: [
+          { key: { type: 'terran_marine', index: 3 }, value: { id: { type: 'terran_marine', index: 3 }, controller: 'raynor', planet: 'char', areaIndex: 2 } },
+          { key: { type: 'terran_marine', index: 4 }, value: { id: { type: 'terran_marine', index: 4 }, controller: 'raynor', planet: 'char', areaIndex: 0 } },
+        ],
+        routes: [],
+        eventCards: [],
+      },
+    } as unknown as PlayerView
+  }
+
+  const unitCatalog = new RealCatalogIndex({ units: [{ id: 'terran_marine', printedName: 'Marine' }] } as never)
+  const withView: LabelCtx = { catalog: unitCatalog, view: viewWithUnits() }
+  const withoutView: LabelCtx = { catalog: unitCatalog }
+  const marine = (index: number) => ({ type: 'terran_marine', index })
+
+  it('MoveUnit — the Mobilize label the defect was reported against', () => {
+    const cmd = { '@type': 'MoveUnit', player: 'raynor', order: {}, unit: marine(3), destAreaIndex: 1 }
+    expect(labelCommand(cmd as never, withView)).toBe('move Marine #3 a2 to area 1')
+  })
+
+  it('TransportUnit — the other half of the same menu', () => {
+    const cmd = { '@type': 'TransportUnit', player: 'raynor', order: {}, unit: marine(3), route: 4, destAreaIndex: 1 }
+    expect(labelCommand(cmd as never, withView)).toContain('Marine #3 a2')
+  })
+
+  it('disambiguates two same-named units standing in different areas', () => {
+    const move = (index: number) =>
+      labelCommand({ '@type': 'MoveUnit', player: 'raynor', order: {}, unit: marine(index), destAreaIndex: 1 } as never, withView)
+    expect(move(3)).toContain('#3 a2')
+    expect(move(4)).toContain('#4 a0')
+    expect(move(3)).not.toBe(move(4))
+  })
+
+  it('applies to every command that names a unit, not just Mobilize', () => {
+    const cases = [
+      { '@type': 'DestroyUnit', player: 'raynor', unit: marine(3) },
+      { '@type': 'PairSkirmish', player: 'raynor', order: {}, attackerUnit: marine(3), defenderUnit: marine(4), skirmishIndex: 0 },
+      { '@type': 'AssignSupport', player: 'raynor', order: {}, supportingUnit: marine(3), skirmishIndex: 0 },
+      { '@type': 'ChooseSkirmishTarget', player: 'raynor', order: {}, target: marine(3), skirmishIndex: 0 },
+      { '@type': 'UseRecall', player: 'raynor', order: {}, ability: 1, unit: marine(3), destAreaIndex: 0 },
+      { '@type': 'ChooseSplashCasualty', player: 'raynor', order: {}, target: marine(3) },
+    ] as const
+    for (const cmd of cases) {
+      expect(labelCommand(cmd as never, withView), cmd['@type']).toContain('#3 a2')
+    }
+  })
+
+  it('the `unitId` drill level carries the area too — that is where the menu splits', () => {
+    expect(labelFieldValue('unitId', marine(3), withView)).toBe('Marine #3 a2')
+  })
+
+  it('omits the suffix cleanly when the view has no entry for the unit — never `a undefined`', () => {
+    const cmd = { '@type': 'DestroyUnit', player: 'raynor', unit: marine(99) }
+    expect(labelCommand(cmd as never, withView)).toBe('destroy Marine #99')
+    expect(labelCommand(cmd as never, withoutView)).toBe('destroy Marine #99')
+  })
+})

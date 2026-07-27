@@ -6,6 +6,7 @@ import type { Attachment, Command, CommandType, EventCardResolution } from '../m
 import type { Side } from '../model/enums.js'
 import type { NavigationRoute, PlayerView } from '../model/view.js'
 import type { AreaResourceCardId, EventCardId, PlanetId, RouteId, UnitId } from '../model/ids.js'
+import { mapGet } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { buildCostOf } from './paymentEditor.js'
@@ -155,9 +156,23 @@ function retreatDestinationName(route: RouteId | null | undefined, ctx: LabelCtx
 }
 
 
-/** The one way this module names a unit. */
+/**
+ * The area a unit is CURRENTLY standing in, from the unit's own entry in the view — `undefined`
+ * when the caller had no view to give us, or when the view carries no entry for that unit.
+ *
+ * Read from the view, deliberately, not from the command: `MoveUnit`/`TransportUnit` carry
+ * `destAreaIndex` (where the unit is *going*), and a menu that labelled the unit with its
+ * destination would read `Marine #3 a2 → area 2` and be actively misleading. `Retreat`/`UseRecall`
+ * have the same shape. The view is also the only source that is right for the commands that carry
+ * no area at all (`DestroyUnit`, the whole skirmish family).
+ */
+function unitAreaIndex(id: UnitId, ctx: LabelCtx): number | undefined {
+  return mapGet(ctx.view?.state.units, id)?.areaIndex
+}
+
+/** `labelUnit` with the view's area suffix applied — the one way this module names a unit. */
 function unitLabel(id: UnitId, ctx: LabelCtx): string {
-  return labelUnit(id, ctx.catalog)
+  return labelUnit(id, ctx.catalog, unitAreaIndex(id, ctx))
 }
 
 function areaName(planet: PlanetId, areaIndex: number, ctx: LabelCtx): string {

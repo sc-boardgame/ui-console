@@ -49,7 +49,8 @@ deliberately does *not* validate client-side because these messages are the auth
 
 ## Id labels (`idLabels.ts`)
 
-The one place ids become prose: `labelUnit` (`Marine #2`), `labelOrder`
+The one place ids become prose: `labelUnit` (`Marine #2`, or **`Marine #2 a1`** when the caller
+can say which area the unit stands in), `labelOrder`
 (`BUILD order[0] of player1`, special-marked), `labelRoute` (`r3 (Halcyon ↔ Vyctor V)`,
 z-axis-marked), `labelResourceCard` (`Halcyon/a1 (GAS)` / `permanent #0 of player1`),
 `labelCard`/`labelEventCard` (`#47 Assault`, bare `#47` on a catalog miss), `labelCost`, and
@@ -57,6 +58,30 @@ z-axis-marked), `labelResourceCard` (`Halcyon/a1 (GAS)` / `permanent #0 of playe
 (the wire types it `unknown`; field names confirmed against the engine source), shared by
 `event.ts`'s `BattleWideBonusGranted` and `battle.ts`'s persistent `battleWideBonus` map so the
 two never drift apart on wording.
+
+**The unit area suffix** (live defect: *"Mobilize order: transport or move unit only shows
+`<unitname> #<unitnumber>` — please also show `a<areanumber>`"*). `a<N>` is the board's own house
+style for an area — `board.ts`'s per-area lines (`a0  limit 2 · …`) and `labelResourceCard`'s
+`Halcyon/a1` — so a unit named in a menu and the same unit read off the board agree on sight.
+Two rules make it trustworthy:
+
+* **The area comes from the unit's own state in the view**, resolved by `labels.ts`'s
+  `unitAreaIndex` (`mapGet(view.state.units, id)`), never from the command. `MoveUnit`/
+  `TransportUnit`/`Retreat`/`UseRecall` all carry `destAreaIndex` — where the unit is *going* —
+  and printing that as if it were where the unit *is* would be worse than printing nothing.
+* **It applies to every command that names a unit**, not just Mobilize: `DestroyUnit`, the whole
+  skirmish family (`PairSkirmish`, `AssignSupport`, `ChooseSkirmishTarget`, `ChooseSplashCasualty`,
+  …), `UseConsume`, the `unitId` drill level in `grouping.ts`, and `resolutionEditor.ts`'s
+  Surprise-Assault unit rows — everywhere the user is *choosing between* units, which is exactly
+  where "which Marine #3?" is the question. The board and planet screens do **not** get it: they
+  already print each unit inside its own area block, so the suffix would be pure noise there.
+
+Threading it through needed one fix of its own: `tui/context.ts`'s `labelCtx` accepted a
+`PlayerView` but only ever kept the battle planet out of it, so `LabelCtx.view` — declared and
+documented since iteration 5 — was always `undefined` in menus. That also silently disabled
+`labelEventCardForViewer` (every event-card id in a menu rendered as the bare `event card #N`).
+Populating it changes nothing about redaction: that function still branches purely on the wire
+location's `@kind`.
 
 ## Screens
 

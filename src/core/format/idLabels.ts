@@ -14,9 +14,23 @@ import type { NavigationRoute } from '../model/view.js'
 import type { Cost } from '../model/catalog.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 
-export function labelUnit(id: UnitId, catalog?: CatalogIndex): string {
+/**
+ * `Marine #3`, or `Marine #3 a2` when the caller can say which area the unit is standing in.
+ *
+ * The area suffix follows the board's own house style for an area — `a0`/`a1`/… , the same form
+ * `buildPlanetBlock` prints per area line and `labelResourceCard` uses (`Char/a1 (MINERAL)`) — so
+ * a unit named in a menu and the same unit read off the board screen agree on sight.
+ *
+ * `areaIndex` is the unit's CURRENT area, resolved from the unit's own state in the view
+ * (`labels.ts`'s `unitAreaIndex`), never from the command being labelled: `MoveUnit.destAreaIndex`
+ * is where it is going, and printing that as if it were where it is would be worse than printing
+ * nothing. Absent when the view has no entry for the unit — the suffix then disappears cleanly
+ * rather than printing a hole.
+ */
+export function labelUnit(id: UnitId, catalog?: CatalogIndex, areaIndex?: number): string {
   const name = catalog ? catalog.unitName(id.type) : id.type
-  return `${name} #${id.index}`
+  const where = areaIndex === undefined || areaIndex === null ? '' : ` a${areaIndex}`
+  return `${name} #${id.index}${where}`
 }
 
 export function labelOrder(id: OrderId): string {
