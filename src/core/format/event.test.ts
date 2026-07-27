@@ -165,6 +165,19 @@ describe('M9 combat-abilities event formatters — spot checks', () => {
     expect(formatEvent(ev, ctx('raynor'))).toBe('you lost a worker')
   })
 
+  // KEY-BG-290 (Terran Combat 17/18, engine e16f7ae's wire-manifest catch-up): a trailing,
+  // always-public, once-per-skirmish move — same shape spot-checked for both the owning viewer
+  // (who() -> 'you') and a bystander (who() -> the raw player id).
+  it('WorkerMovedToUnavailablePool — own viewer', () => {
+    const ev: RedactedEvent = { '@kind': 'WorkerMovedToUnavailablePool', player: 'raynor', skirmishIndex: 0 }
+    expect(formatEvent(ev, ctx('raynor'))).toBe('you moved a worker to your Unavailable Pool (skirmish 0)')
+  })
+
+  it('WorkerMovedToUnavailablePool — other viewer', () => {
+    const ev: RedactedEvent = { '@kind': 'WorkerMovedToUnavailablePool', player: 'kerrigan', skirmishIndex: 3 }
+    expect(formatEvent(ev, ctx('raynor'))).toBe("kerrigan moved a worker to their Unavailable Pool (skirmish 3)")
+  })
+
   it('RecallUsed carries no fields', () => {
     const ev: RedactedEvent = { '@kind': 'RecallUsed' }
     expect(formatEvent(ev, ctx('raynor'))).toBe('Recall was used')

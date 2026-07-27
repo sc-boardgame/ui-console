@@ -70,6 +70,7 @@ export const REJECTION_KINDS = [
   'UnitAlreadyOnActivePlanet',
   'NoFriendlyTransportOnRoute',
   'SecondEnemyAreaThisOrder',
+  'UnitAlreadyMovedThisOrder',
   'RaceLacksAbility',
   'BaseNotOnActivePlanet',
   'AreaNotFriendly',

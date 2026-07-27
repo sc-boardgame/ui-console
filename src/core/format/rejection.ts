@@ -124,6 +124,10 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoFriendlyTransportOnRoute: (r) => `no friendly transport on route r${get<number>(r, 'route') ?? '?'}`,
   SecondEnemyAreaThisOrder: (r, ctx) =>
     `a mobilize order may start at most one battle — ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} would be a second`,
+  UnitAlreadyMovedThisOrder: (r, ctx) => {
+    const unit = get<UnitId>(r, 'unit')
+    return `${unit ? labelUnit(unit, ctx.catalog) : 'that unit'} has already moved once this mobilize order (move, transport, and Recall all count)`
+  },
   RaceLacksAbility: (r) => `${get<string>(r, 'race') ?? 'that race'} doesn't have this ability (Liftoff is Terran-only)`,
   BaseNotOnActivePlanet: (r, ctx) => {
     const base = get<BaseId>(r, 'base')

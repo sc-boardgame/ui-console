@@ -71,6 +71,22 @@ describe('formatRejection — spot-check exact texts', () => {
   })
 })
 
+// Engine e16f7ae's wire-manifest catch-up (gap-fix: Mobilize movement can no longer bypass
+// Limited Orbital Defense) — MoveUnit/TransportUnit/UseRecall all share this once-per-order check.
+describe('Mobilize rejection messages — UnitAlreadyMovedThisOrder', () => {
+  it('names the unit and reads lowercase, no trailing period', () => {
+    const r: Rejection = {
+      '@kind': 'UnitAlreadyMovedThisOrder',
+      unit: { type: 'terran_marine', index: 3 },
+      rule: 'MOB_BG_030',
+    }
+    const message = formatRejection(r, ctx)[1]
+    expect(message).toBe('terran_marine #3 has already moved once this mobilize order (move, transport, and Recall all count)')
+    expect(message[0]).toBe(message[0]?.toLowerCase())
+    expect(message.endsWith('.')).toBe(false)
+  })
+})
+
 describe('M9 combat-abilities rejection messages — spot checks', () => {
   it('NoFriendlyArbiterInArea', () => {
     const r: Rejection = { '@kind': 'NoFriendlyArbiterInArea', planet: 'char', areaIndex: 1, rule: 'KEY_BG_130' }

@@ -453,6 +453,13 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     return `${who(ctx, player)} returned ${label} to ${poss(ctx, player)} technology deck`
   },
   WorkerDestroyed: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} lost a worker`,
+  // KEY-BG-290 (Terran Combat 17/18): a trailing, once-per-skirmish, always-public move —
+  // same treatment as `WorkerDestroyed` above, just naming which skirmish triggered it.
+  WorkerMovedToUnavailablePool: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    return `${who(ctx, player)} moved a worker to ${poss(ctx, player)} Unavailable Pool (skirmish ${skirmishIndex})`
+  },
   RecallUsed: () => `Recall was used`,
   CombatCardCanceled: (ev, ctx) => {
     const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'

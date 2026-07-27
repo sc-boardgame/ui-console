@@ -91,6 +91,7 @@ export const EVENT_KINDS = [
   'BattleWideDetectorGranted',
   'PlayAreaTechnologyReturnedToDeck',
   'WorkerDestroyed',
+  'WorkerMovedToUnavailablePool',
   'RecallUsed',
   'CombatCardCanceled',
   'CancelReplacementAwaited',

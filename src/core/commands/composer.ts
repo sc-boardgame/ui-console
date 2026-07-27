@@ -169,16 +169,44 @@ export interface SubField {
   name: string
   kind: string
   enumValues?: string[]
+  /** Overrides `name` as the text shown to the composer's user, for a field whose bare wire
+   *  name doesn't say enough on its own (see `existingPlanetPrintedSide` below). */
+  prompt?: string
 }
 
 /** Sub-field description for object-shaped kinds the TUI must prompt field-by-field. */
 export function subFieldsOf(kind: FieldSpec['kind']): SubField[] | null {
   switch (kind) {
+    // Engine commit `b7d2bc8` ("PlacePlanet.Attachment's existing-planet side now printed, not
+    // compass") renamed this component `existingSide` → `existingPlanetPrintedSide` AND changed
+    // what value it asks for: pre-rename, the caller supplied an already-rotated COMPASS
+    // direction on the existing planet (derived from that planet's own placement); post-rename,
+    // the caller supplies one of the existing planet's own PRINTED connectors, pre-rotation —
+    // exactly the same kind of value `newPlanetPrintedSide` already asked for — and the decider
+    // does the local-to-compass rotation itself, from that planet's own already-established
+    // orientation. Composing `existingSide` against an engine at or after `b7d2bc8` is refused by
+    // the strict codec (unknown/missing field), so both the wire field name and the prompt text
+    // must describe the printed-side meaning, not the old compass one.
     case 'attachment':
       return [
         { name: 'existingPlanet', kind: 'planetId' },
-        { name: 'existingSide', kind: 'enum', enumValues: SIDES },
-        { name: 'newPlanetPrintedSide', kind: 'enum', enumValues: SIDES },
+        {
+          name: 'existingPlanetPrintedSide',
+          kind: 'enum',
+          enumValues: SIDES,
+          prompt:
+            "existingPlanetPrintedSide — a printed connector side on the EXISTING planet's own tile, " +
+            "in that tile's own printed reference frame (pre-rotation; NOT a compass direction — the " +
+            "engine derives the compass side itself from the existing planet's own established orientation)",
+        },
+        {
+          name: 'newPlanetPrintedSide',
+          kind: 'enum',
+          enumValues: SIDES,
+          prompt:
+            "newPlanetPrintedSide — a printed connector side on the NEW planet's own tile, in that " +
+            "tile's own printed reference frame (pre-rotation)",
+        },
       ]
     case 'routeEndpoint':
       return [

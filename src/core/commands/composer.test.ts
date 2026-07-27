@@ -8,7 +8,7 @@ import { sampleMidGameView } from '../format/fixtures.js'
 import { CatalogIndex } from '../catalogIndex.js'
 import type { CatalogJson } from '../model/catalog.js'
 import type { FieldSpec } from './catalogOfCommands.js'
-import { suggestionsFor } from './composer.js'
+import { subFieldsOf, suggestionsFor } from './composer.js'
 
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
   return {
@@ -98,5 +98,30 @@ describe('suggestionsFor — unaffected enum fields still use the plain enumValu
       { value: 'RAYNOR', label: 'RAYNOR' },
       { value: 'MENGSK', label: 'MENGSK' },
     ])
+  })
+})
+
+// Engine commit `b7d2bc8` renamed `PlacePlanet.Attachment`'s middle component
+// `existingSide` → `existingPlanetPrintedSide` AND changed its meaning (compass direction ->
+// printed connector side, pre-rotation). The manual composer builds this sub-field's wire key
+// straight from `subFieldsOf('attachment')[1].name` (see `tui/composeFlow.ts`'s
+// `buildFromSubFields`), so composing an attachment against an engine at or after `b7d2bc8` sends
+// a 400 the instant this drifts back to the pre-rename name. Pinned here so the next rename is
+// caught the moment it happens, not the next time someone runs `compose PlacePlanet` by hand.
+describe('subFieldsOf — attachment (PlacePlanet.Attachment, engine b7d2bc8 catch-up)', () => {
+  it('builds the wire key as existingPlanetPrintedSide, never the pre-rename existingSide', () => {
+    const subs = subFieldsOf('attachment')
+    expect(subs).not.toBeNull()
+    const names = subs!.map((s) => s.name)
+    expect(names).toEqual(['existingPlanet', 'existingPlanetPrintedSide', 'newPlanetPrintedSide'])
+    expect(names).not.toContain('existingSide')
+  })
+
+  it("existingPlanetPrintedSide's prompt describes a printed side, not a compass direction", () => {
+    const subs = subFieldsOf('attachment')!
+    const existingSide = subs.find((s) => s.name === 'existingPlanetPrintedSide')
+    expect(existingSide?.prompt).toBeDefined()
+    expect(existingSide!.prompt!).toContain('printed connector side')
+    expect(existingSide!.prompt!).toContain('NOT a compass direction')
   })
 })

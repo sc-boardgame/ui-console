@@ -250,12 +250,12 @@ async function buildFromSubFields(ctx: ReplContext, subs: SubField[]): Promise<C
   const out: Record<string, unknown> = {}
   for (const sub of subs) {
     if (sub.enumValues) {
-      const sel = await select(sub.name, sub.enumValues.map((v) => ({ name: v, value: v })))
+      const sel = await select(sub.prompt ?? sub.name, sub.enumValues.map((v) => ({ name: v, value: v })))
       if (sel === CANCEL) return CANCEL
       out[sub.name] = sel
       continue
     }
-    const raw = await input(sub.name, '')
+    const raw = await input(sub.prompt ?? sub.name, '')
     if (raw === CANCEL) return CANCEL
     out[sub.name] = sub.kind === 'int' ? Number(raw) : sub.kind === 'bool' ? raw === 'true' : raw
   }
