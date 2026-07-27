@@ -17,7 +17,7 @@ import { idKey } from '../model/ids.js'
 import type { PermanentResourceId, PlayerId, ResourceCardId } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
 import type { Cost, EventCardDefJson } from '../model/catalog.js'
-import type { Race, ResourceType } from '../model/enums.js'
+import type { Depletion, Race, ResourceType } from '../model/enums.js'
 import { FACTION_RACE } from '../model/enums.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import { labelResourceCard } from '../format/idLabels.js'
@@ -29,7 +29,16 @@ export interface PaymentOption {
   type?: ResourceType
   capacity?: number
   workersAlreadyOn: number
+  /** Display of ALREADY-APPLIED server state (`true` iff `depletion` is not `'NONE'`) — not an
+   *  authoring affordance. See {@link depletion} for the raw state {@link classifyPayment} needs
+   *  to tell a partial deplete from a full one. `undefined` for a permanent resource (never
+   *  depletes) or when the planet's depletion array can't be read. */
   depleted?: boolean
+  /** The area card's raw depletion state (`RES-BG-070`…`100`, `CORE-BG-130`) — `undefined` for a
+   *  permanent resource (see `option.id['@kind']`, which is the actual "can this be force mined
+   *  at all" test, per `RES-BG-060`) or when the planet's depletion array can't be read, in which
+   *  case {@link classifyPayment} assumes `'NONE'` rather than guessing worse. */
+  depletion?: Depletion
 }
 
 export interface PaymentState {
@@ -38,20 +47,87 @@ export interface PaymentState {
   initial: Map<string, number>
 }
 
+/** What assigning `paying` additional workers to `option` — on top of however many are already
+ *  working it — would actually DO to the card. Mirrors `engine.query.ResourcePaymentQuery
+ *  .classify` (rulesEngine, READ-ONLY) exactly, so the console's authoring UI states the same
+ *  consequence the server will enforce:
+ *
+ *  - `'NORMAL'` — within printed capacity, nothing special happens.
+ *  - `'SINGLE_FORCE_MINE'` — one over capacity on an undepleted card (`RES-BG-070`/`080`): the
+ *    card becomes `PARTIALLY_DEPLETED` but survives.
+ *  - `'DOUBLE_FORCE_MINE_FULL_DEPLETE'` — two over capacity on an undepleted card, or one over on
+ *    an already `PARTIALLY_DEPLETED` one (`RES-BG-090`/`100`): the card is FULLY depleted and
+ *    removed from the game.
+ *  - `'ILLEGAL'` — beyond either force-mine step, on a permanent resource over its capacity
+ *    (`RES-BG-060`: permanent resources can never be force mined), or on a card already
+ *    `FULLY_DEPLETED` (`CORE-BG-130`: an exhausted card can't be mined further). The server will
+ *    reject it outright.
+ *
+ *  `undefined` when `capacity` is unknown (a catalog miss) — callers should omit the consequence
+ *  rather than guess, the same "false fact reads as true" rule `buildCostOf` follows. */
+export type PaymentOutcome = 'NORMAL' | 'SINGLE_FORCE_MINE' | 'DOUBLE_FORCE_MINE_FULL_DEPLETE' | 'ILLEGAL'
+
+export function classifyPayment(option: PaymentOption, paying: number): PaymentOutcome | undefined {
+  if (option.capacity === undefined) return undefined
+  const total = option.workersAlreadyOn + paying
+
+  if (option.id['@kind'] === 'PermanentResourceId') {
+    // RES-BG-060: permanent resources can never be force mined — over capacity is just illegal.
+    return total <= option.capacity ? 'NORMAL' : 'ILLEGAL'
+  }
+
+  const depletion = option.depletion ?? 'NONE'
+  if (depletion === 'FULLY_DEPLETED') return 'ILLEGAL' // CORE-BG-130: exhausted, can't mine further
+  if (depletion === 'PARTIALLY_DEPLETED') {
+    if (total <= option.capacity) return 'NORMAL'
+    // RES-BG-090/100: the second force mine, whichever command it lands in — straight to full.
+    if (total === option.capacity + 1) return 'DOUBLE_FORCE_MINE_FULL_DEPLETE'
+    return 'ILLEGAL'
+  }
+  // depletion === 'NONE'
+  if (total <= option.capacity) return 'NORMAL'
+  if (total === option.capacity + 1) return 'SINGLE_FORCE_MINE'
+  if (total === option.capacity + 2) return 'DOUBLE_FORCE_MINE_FULL_DEPLETE'
+  return 'ILLEGAL'
+}
+
+/** The terse, terminal-appropriate tail {@link optionLine} appends for a non-`'NORMAL'`
+ *  {@link PaymentOutcome} — `undefined` for `'NORMAL'` (nothing special to say) exactly as for
+ *  `undefined` (capacity unknown). */
+function forceMineLabel(outcome: PaymentOutcome | undefined): string | undefined {
+  switch (outcome) {
+    case 'SINGLE_FORCE_MINE':
+      return 'force mine (partial deplete)'
+    case 'DOUBLE_FORCE_MINE_FULL_DEPLETE':
+      return 'force mine (FULL DEPLETE — card destroyed)'
+    case 'ILLEGAL':
+      return 'ILLEGAL — will be rejected'
+    default:
+      return undefined
+  }
+}
+
 /**
  * One selectable editor row: the card, how much it can still yield (capacity minus workers
- * already on it minus what this payment is assigning), and the current assignment.
+ * already on it minus what this payment is assigning — NEGATIVE, not clamped, once this payment
+ * overdraws it, so the overdraft itself is visible), the current assignment, and — new — what
+ * this specific assignment will actually DO to the card, per {@link classifyPayment}: a plain
+ * payment says nothing extra; a force mine, a full depletion, or an outright illegal assignment
+ * all get an explicit tail.
  * e.g. `Halcyon/a2 (MINERAL) · 1/3 free · 1 already worked · paying 1`
+ * e.g. `Halcyon/a2 (MINERAL) · -2/3 free · paying 5 · force mine (FULL DEPLETE — card destroyed)`
  */
 export function optionLine(option: PaymentOption, paying: number): string {
   const parts = [option.label]
   if (option.capacity !== undefined) {
-    const free = Math.max(0, option.capacity - option.workersAlreadyOn - paying)
+    const free = option.capacity - option.workersAlreadyOn - paying
     parts.push(`${free}/${option.capacity} free`)
   }
   if (option.workersAlreadyOn > 0) parts.push(`${option.workersAlreadyOn} already worked`)
   if (option.depleted) parts.push('DEPLETED')
   parts.push(`paying ${paying}`)
+  const label = forceMineLabel(classifyPayment(option, paying))
+  if (label) parts.push(label)
   return parts.join(' · ')
 }
 
@@ -79,6 +155,7 @@ export function buildPaymentOptions(view: PlayerView, player: string, catalog?: 
       capacity: def?.capacity,
       workersAlreadyOn: workingByKey.get(key) ?? 0,
       depleted: depletion === undefined ? undefined : depletion !== 'NONE',
+      depletion,
     })
   }
 
@@ -144,7 +221,48 @@ export function toWire(state: PaymentState): PaymentWire {
   return out
 }
 
-/** A one-line hint, e.g. `paying 2 mineral (need 2) · 0 gas (need 1) · workers assigned 2`. */
+/** Across every option with a positive assignment in `state`, how many trigger each non-`'NORMAL'`
+ *  {@link classifyPayment} outcome — the same blind spot `optionLine` used to have, rolled up so
+ *  {@link tallyLine} can flag a hidden force mine or illegal assignment without the caller having
+ *  to scan every row itself. Zero-amount options are skipped: an option merely present in the
+ *  editor, unassigned, does nothing. */
+function paymentConsequenceCounts(state: PaymentState): { single: number; double: number; illegal: number } {
+  let single = 0
+  let double = 0
+  let illegal = 0
+  for (const o of state.options) {
+    const paying = state.amounts.get(o.key) ?? 0
+    if (paying <= 0) continue
+    switch (classifyPayment(o, paying)) {
+      case 'SINGLE_FORCE_MINE':
+        single++
+        break
+      case 'DOUBLE_FORCE_MINE_FULL_DEPLETE':
+        double++
+        break
+      case 'ILLEGAL':
+        illegal++
+        break
+      default:
+        break
+    }
+  }
+  return { single, double, illegal }
+}
+
+/** The terse tail {@link tallyLine} appends when `counts` has anything to report — `undefined`
+ *  when every assigned option classifies `'NORMAL'` (or capacity-unknown). */
+function consequenceSuffix(counts: { single: number; double: number; illegal: number }): string | undefined {
+  const parts: string[] = []
+  if (counts.illegal > 0) parts.push(`${counts.illegal} illegal`)
+  if (counts.double > 0) parts.push(`${counts.double} full deplete`)
+  if (counts.single > 0) parts.push(`${counts.single} force mine`)
+  return parts.length > 0 ? parts.join(', ') : undefined
+}
+
+/** A one-line hint, e.g. `paying 2 mineral (need 2) · 0 gas (need 1) · workers assigned 2`, with a
+ *  trailing `· N force mine`/`N full deplete`/`N illegal` whenever the current assignment would
+ *  force mine, fully deplete, or outright reject a card — see {@link classifyPayment}. */
 export function tallyLine(state: PaymentState, cost?: Cost): string {
   let mineral = 0
   let gas = 0
@@ -156,12 +274,15 @@ export function tallyLine(state: PaymentState, cost?: Cost): string {
     else if (o.type === 'GAS') gas += amount
   }
   // No cost context → no "(need N)" hints: a false "need 0" reads as "this is free".
-  if (!cost) return `paying ${mineral} mineral · ${gas} gas · workers assigned ${workers}`
-  return [
-    `paying ${mineral} mineral (need ${cost.mineral})`,
-    `${gas} gas (need ${cost.gas})`,
-    `workers assigned ${workers}`,
-  ].join(' · ')
+  const base = !cost
+    ? `paying ${mineral} mineral · ${gas} gas · workers assigned ${workers}`
+    : [
+        `paying ${mineral} mineral (need ${cost.mineral})`,
+        `${gas} gas (need ${cost.gas})`,
+        `workers assigned ${workers}`,
+      ].join(' · ')
+  const suffix = consequenceSuffix(paymentConsequenceCounts(state))
+  return suffix ? `${base} · ${suffix}` : base
 }
 
 /** The build/purchase/research command kinds that carry a `payment` — the ones {@link buildCostOf}
