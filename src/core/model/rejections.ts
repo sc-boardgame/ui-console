@@ -28,6 +28,12 @@ export const REJECTION_KINDS = [
   'InsufficientWorkers',
   'IncorrectResourcePayment',
   'UnitBuildLimitExceeded',
+  // Printed physical-component caps (RuleId.UNIT_BG_050) — distinct from UnitBuildLimitExceeded's
+  // per-build-order tally (UNIT_BG_030) and ModuleSpaceExhausted's combined Faction-Sheet cap
+  // (MOD_BG_010) below. Java source order (Rejection.java) mirrored here.
+  'WorkerComponentLimitExceeded',
+  'BaseComponentLimitExceeded',
+  'TransportComponentLimitExceeded',
   'UnitTypeNotUnlocked',
   'AreaOccupiedByEnemy',
   'NoFriendlyUnitInArea',
@@ -127,6 +133,11 @@ export const REJECTION_KINDS = [
   'SpecialDiscountAlreadyUsed',
   'InsufficientResearchModules',
   'ModuleSpaceExhausted',
+  // Printed physical-component caps (RuleId.UNIT_BG_050), distinct from ModuleSpaceExhausted's
+  // combined Faction-Sheet cap just above — same family as the Worker/Base/Transport component
+  // limits in the Build/construction section, Java source order mirrored here.
+  'ModuleComponentLimitExceeded',
+  'UnitComponentLimitExceeded',
   'WrongRaceUpgrade',
   'BlockedByLimitedOrbitalDefense',
   // Event-card effects (M11.1–M11.6)

@@ -193,6 +193,38 @@ describe('iteration 5 — Research rejection messages (M10.2/M10.4)', () => {
     expect(formatRejection(r, ctx)[1]).toBe("your faction sheet has 5 module spaces and they're all full")
   })
 
+  it('ModuleComponentLimitExceeded', () => {
+    const r: Rejection = {
+      '@kind': 'ModuleComponentLimitExceeded',
+      module: { race: 'TERRAN', type: 'RESEARCH' },
+      limit: 2,
+      rule: 'UNIT_BG_050',
+    }
+    expect(formatRejection(r, ctx)[1]).toBe('you already have all 2 of your printed TERRAN RESEARCH module components built')
+  })
+
+  it('UnitComponentLimitExceeded', () => {
+    const r: Rejection = { '@kind': 'UnitComponentLimitExceeded', unit: 'terran_marine', limit: 15, rule: 'UNIT_BG_050' }
+    expect(formatRejection(r, ctx)[1]).toContain('you already have all 15 of your printed')
+  })
+
+  it('WorkerComponentLimitExceeded', () => {
+    const r: Rejection = { '@kind': 'WorkerComponentLimitExceeded', limit: 15, rule: 'UNIT_BG_050' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      "you already have all 15 of your race's printed worker components in play (available + unavailable + working)",
+    )
+  })
+
+  it('BaseComponentLimitExceeded', () => {
+    const r: Rejection = { '@kind': 'BaseComponentLimitExceeded', limit: 6, rule: 'UNIT_BG_050' }
+    expect(formatRejection(r, ctx)[1]).toBe("you already have all 6 of your race's printed base components in play")
+  })
+
+  it('TransportComponentLimitExceeded', () => {
+    const r: Rejection = { '@kind': 'TransportComponentLimitExceeded', limit: 7, rule: 'UNIT_BG_050' }
+    expect(formatRejection(r, ctx)[1]).toBe("you already have all 7 of your race's printed transport components in play")
+  })
+
   it('WrongRaceUpgrade', () => {
     const r: Rejection = { '@kind': 'WrongRaceUpgrade', attempted: 'ZERG', playerRace: 'TERRAN', rule: 'BLG_BG_010' }
     expect(formatRejection(r, ctx)[1]).toBe('ZERG belongs to another race; you play TERRAN')

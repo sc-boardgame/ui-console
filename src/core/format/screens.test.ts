@@ -60,7 +60,8 @@ const iteration5Catalog = minimalCatalog({
       type: 'GROUND',
       canTargetGround: true,
       canTargetFlying: false,
-      supportValue: null,
+      assist: true,
+      supportValue: 0,
     },
     {
       id: 'protoss_archon',
@@ -71,7 +72,8 @@ const iteration5Catalog = minimalCatalog({
       type: 'GROUND',
       canTargetGround: true,
       canTargetFlying: false,
-      supportValue: null,
+      assist: false,
+      supportValue: 2,
     },
   ],
   cards: [

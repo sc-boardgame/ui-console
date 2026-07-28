@@ -54,6 +54,12 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     return `payment doesn't match the printed cost${cost ? ` (${cost.mineral} mineral + ${cost.gas} gas)` : ''}`
   },
   UnitBuildLimitExceeded: (r) => `this build order is past its unit build limit (${get<number>(r, 'limit') ?? '?'})`,
+  WorkerComponentLimitExceeded: (r) =>
+    `you already have all ${get<number>(r, 'limit') ?? '?'} of your race's printed worker components in play (available + unavailable + working)`,
+  BaseComponentLimitExceeded: (r) =>
+    `you already have all ${get<number>(r, 'limit') ?? '?'} of your race's printed base components in play`,
+  TransportComponentLimitExceeded: (r) =>
+    `you already have all ${get<number>(r, 'limit') ?? '?'} of your race's printed transport components in play`,
   UnitTypeNotUnlocked: (r, ctx) => {
     const unit = get<string>(r, 'unit')
     return `no building you've constructed unlocks ${unit ? (ctx.catalog?.unitName(unit) ?? unit) : 'that unit'}`
@@ -230,6 +236,14 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   InsufficientResearchModules: (r) =>
     `you have ${get<number>(r, 'owned') ?? '?'} R&D module(s) — you may have at most that many special orders placed this round`,
   ModuleSpaceExhausted: (r) => `your faction sheet has ${get<number>(r, 'limit') ?? '?'} module spaces and they're all full`,
+  ModuleComponentLimitExceeded: (r) => {
+    const module = get<{ race: string; type: string }>(r, 'module')
+    return `you already have all ${get<number>(r, 'limit') ?? '?'} of your printed ${module ? `${module.race} ${module.type}` : 'that'} module components built`
+  },
+  UnitComponentLimitExceeded: (r, ctx) => {
+    const unit = get<string>(r, 'unit')
+    return `you already have all ${get<number>(r, 'limit') ?? '?'} of your printed ${unit ? (ctx.catalog?.unitName(unit) ?? unit) : 'that unit'} components in play`
+  },
   WrongRaceUpgrade: (r) =>
     `${get<string>(r, 'attempted') ?? 'that'} belongs to another race; you play ${get<string>(r, 'playerRace') ?? '?'}`,
   BlockedByLimitedOrbitalDefense: (r, ctx) =>
