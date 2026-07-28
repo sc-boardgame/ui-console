@@ -147,6 +147,43 @@ describe('CatalogIndex.techNamesInDeck', () => {
   })
 })
 
+describe('CatalogIndex.startingTransports', () => {
+  it('looks up a faction, undefined when absent', () => {
+    const idx = new CatalogIndex(
+      minimalCatalog({
+        startingTransports: [
+          { id: 'MENGSK', value: 1 },
+          { id: 'OVERMIND', value: 1 },
+        ],
+      }),
+    )
+    expect(idx.startingTransports('MENGSK')).toBe(1)
+    expect(idx.startingTransports('ALDARIS')).toBeUndefined()
+  })
+})
+
+describe('CatalogIndex.factionCardPool', () => {
+  it("returns a faction's full Combat+Technology CardId roster", () => {
+    const idx = new CatalogIndex(
+      minimalCatalog({
+        factionCardPool: [
+          { id: 'MENGSK', value: [1, 2, 3, 101] },
+          { id: 'OVERMIND', value: [201, 202] },
+        ],
+      }),
+    )
+    expect(idx.factionCardPool('MENGSK')).toEqual([1, 2, 3, 101])
+    expect(idx.factionCardPool('OVERMIND')).toEqual([201, 202])
+  })
+
+  it('an absent faction (or an absent table entirely) yields [], not a throw', () => {
+    const idx = new CatalogIndex(minimalCatalog({ factionCardPool: [{ id: 'OVERMIND', value: [201] }] }))
+    expect(idx.factionCardPool('MENGSK')).toEqual([])
+    const empty = new CatalogIndex(minimalCatalog())
+    expect(empty.factionCardPool('MENGSK')).toEqual([])
+  })
+})
+
 describe('eventCardDef / buildingDef aliases', () => {
   it('eventCardDef mirrors eventCard', () => {
     const idx = new CatalogIndex(

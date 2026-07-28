@@ -1,6 +1,15 @@
 // The static rules catalog as served by GET /api/catalog — the engine's own
-// CatalogExporter JSON (schemaVersion 31, up from 16 — iteration 5's M10.3/M11.x/gap-fix
-// catch-up). NOTE: this exporter uses plain `"kind"` tags (not `@kind`) and merges map keys in
+// CatalogExporter JSON (schemaVersion 35, up from 31 — iteration 6 catch-up). 32/33/34 each only
+// added a new Ability/GainCondition sealed-subtype variant inside the already-loosely-typed
+// `abilities`/`outcome` arrays (Parasite's faceUp clause, EMP Shockwave's Archon/Protoss
+// conditional bonus, Terran Combat 17/18's worker-move clause) — no UnitDefJson/CardDefJson field
+// changed shape for those three. 34 -> 35 (rulesEngine commit d857682, "Assist gap-fix step 1")
+// DOES change a field's shape: `UnitDefJson.supportValue` is a real `number` now, never `null` —
+// the engine's own `UnitDef.supportValue` collapsed from `Optional<Integer>` to a plain `int`,
+// with a new sibling `assist: boolean` now the actual discriminator for the five units that
+// cannot target ground or flying (Queen, Defiler, Science Vessel, High Templar, Arbiter — they
+// print `supportValue: 0`, same as Scourge, so absence was never a real distinct state). NOTE:
+// this exporter uses plain `"kind"` tags (not `@kind`) and merges map keys in
 // as `"id"` (scalar values become `{id, value}`). See rulesEngine/docs/api-reference.md §9.4.
 
 import type {
@@ -99,7 +108,13 @@ export interface UnitDefJson {
   type: UnitType
   canTargetGround: boolean
   canTargetFlying: boolean
-  supportValue: number | null
+  /** schemaVersion 35: whether this unit can never be a front-line unit and is instead placed as
+   *  a skirmish support (Queen, Defiler, Science Vessel, High Templar, Arbiter) — the real
+   *  discriminator now; `supportValue: 0` no longer implies it (Scourge also prints 0). */
+  assist: boolean
+  /** schemaVersion 35: a plain printed number, never `null` — the engine's own field collapsed
+   *  from `Optional<Integer>` to `int` (assist units print `0`, same as Scourge). */
+  supportValue: number
 }
 
 export interface PlanetDefJson {
