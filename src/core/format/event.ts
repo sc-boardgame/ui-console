@@ -49,6 +49,27 @@ function get<T>(ev: RedactedEvent, key: string): T | undefined {
   return ev[key] as T | undefined
 }
 
+/**
+ * The player who acted, from EITHER event shape [sc-boardgame/ui-browser#22].
+ *
+ * The live feed carries `RedactedEvent`s, and every order-driven one of them flattens its acting
+ * player onto a top-level `owner` field — `RedactedEvent.UnitBuilt(owner, …)`,
+ * `BaseBuilt(owner, …)`, `BuildingPurchased(owner, …)`, and so on (rulesEngine
+ * `view/RedactedEvent.java`). The engine's INTERNAL `Event`s instead carry the whole `OrderId` under
+ * `order`, and that is the shape a raw journal (e.g. a bug report's own event log) shows.
+ *
+ * These formatters only ever read `order?.owner`, so against the real wire they always fell through
+ * to `'?'` — the reported *"? built base #1 of player2"* / *"? purchased Spawning Pool"* lines. The
+ * colocated tests did not catch it because they were themselves written against the internal
+ * `Event` shape, not the redacted one the console is actually fed.
+ *
+ * Reads the flat field FIRST (the live wire) and falls back to the nested one (a raw journal), so
+ * both shapes format correctly and neither is privileged by accident.
+ */
+function actorOf(ev: RedactedEvent): string {
+  return get<string>(ev, 'owner') ?? get<OrderId>(ev, 'order')?.owner ?? '?'
+}
+
 function arr<T>(ev: RedactedEvent, key: string): T[] {
   const v = ev[key]
   return Array.isArray(v) ? (v as T[]) : []
@@ -119,80 +140,89 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   },
 
   // Execution — reveal / resolve / turn
+  // [sc-boardgame/ui-browser#22] "when a command is revealed, it just says 'a' command was
+  // revealed — it should say which command. Also: when a special command is executed it does not
+  // say 'special'." Both halves were the same defect, and neither needed new wire data: the
+  // redacted event has carried `owner`/`type`/`special` FLAT all along
+  // (`RedactedEvent.OrderRevealed(owner, type, planet, special)`), while this formatter only read a
+  // nested `order` that the live wire never sends — so the anonymous `if (!order)` fallback was the
+  // only branch a real game ever reached. See `actorOf` above.
   OrderRevealed: (ev, ctx) => {
     const order = get<OrderId>(ev, 'order')
     const planet = get<string>(ev, 'planet') ?? '?'
-    if (!order) return `an order was revealed on ${pname(ctx, planet)}`
-    const article = order.special ? 'a special' : 'a'
-    return `${who(ctx, order.owner)} revealed ${article} ${order.type} order on ${pname(ctx, planet)}`
+    const owner = get<string>(ev, 'owner') ?? order?.owner
+    const type = get<string>(ev, 'type') ?? order?.type
+    const special = get<boolean>(ev, 'special') ?? order?.special ?? false
+    if (!owner || !type) return `an order was revealed on ${pname(ctx, planet)}`
+    return `${who(ctx, owner)} revealed ${special ? 'a special' : 'a'} ${type} order on ${pname(ctx, planet)}`
   },
+  // `RedactedEvent.OrderReturned` is deliberately `(owner, planet)` — the engine's own comment says
+  // the type "was already made public by the preceding `OrderRevealed`, so this doesn't restate
+  // it". So name the owner (now possible) and omit the type when the wire genuinely doesn't carry
+  // one, rather than falling back to a fully anonymous line.
   OrderReturned: (ev, ctx) => {
     const order = get<OrderId>(ev, 'order')
     const planet = get<string>(ev, 'planet') ?? '?'
-    if (!order) return `an order returned on ${pname(ctx, planet)}`
-    return `${who(ctx, order.owner)}'s ${order.type} order returned on ${pname(ctx, planet)}`
+    const owner = get<string>(ev, 'owner') ?? order?.owner
+    const type = get<string>(ev, 'type') ?? order?.type
+    if (!owner) return `an order returned on ${pname(ctx, planet)}`
+    return `${who(ctx, owner)}'s ${type ? `${type} order` : 'order'} returned on ${pname(ctx, planet)}`
   },
   ExecutionTurnAdvanced: (ev) => `execution turn advances to ${get<string>(ev, 'next') ?? '?'}`,
   EventCardDrawn: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} drew an event card`,
 
   // Build construction
+  // [#22] Names its owner too — `RedactedEvent.BuildingStarted(owner, planet, step)` has always
+  // carried one; the line just never read it. `actorOf` degrades to '?' only if neither shape does.
   BuildingStarted: (ev, ctx) => {
     const planet = get<string>(ev, 'planet') ?? '?'
     const step = get<string>(ev, 'step') ?? '?'
-    return `a build order began on ${pname(ctx, planet)} (step ${step})`
+    return `${who(ctx, actorOf(ev))}'s build order began on ${pname(ctx, planet)} (step ${step})`
   },
   BuildStepAdvanced: (ev) => `build step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   WorkersBuilt: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const count = get<number>(ev, 'count') ?? 0
-    const owner = order?.owner ?? '?'
-    return `${who(ctx, owner)} built ${count} worker(s)${paymentSuffix(ctx, ev)}`
+    return `${who(ctx, actorOf(ev))} built ${count} worker(s)${paymentSuffix(ctx, ev)}`
   },
   TransportBuilt: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const route = get<number>(ev, 'route')
-    return `${who(ctx, order?.owner ?? '?')} built a transport on route r${route ?? '?'}${paymentSuffix(ctx, ev)}`
+    return `${who(ctx, actorOf(ev))} built a transport on route r${route ?? '?'}${paymentSuffix(ctx, ev)}`
   },
   UnitBuilt: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const unit = get<UnitId>(ev, 'unit')
     const planet = get<string>(ev, 'planet') ?? '?'
     const areaIndex = get<number>(ev, 'areaIndex') ?? '?'
     const tally = get<number>(ev, 'unitsBuiltThisOrder') ?? 1
     const unitLabel = unit ? labelUnit(unit, ctx.catalog) : 'a unit'
     return (
-      `${who(ctx, order?.owner ?? '?')} built ${unitLabel} on ${pname(ctx, planet)}/area ${areaIndex} ` +
+      `${who(ctx, actorOf(ev))} built ${unitLabel} on ${pname(ctx, planet)}/area ${areaIndex} ` +
       `(${tally} this order)${paymentSuffix(ctx, ev)}`
     )
   },
   BaseBuilt: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const base = get<BaseId>(ev, 'base')
     const planet = get<string>(ev, 'planet') ?? '?'
     const areaIndex = get<number>(ev, 'areaIndex') ?? '?'
     const baseLabel = base ? labelBase(base) : 'a base'
-    return `${who(ctx, order?.owner ?? '?')} built ${baseLabel} on ${pname(ctx, planet)}/area ${areaIndex}${paymentSuffix(ctx, ev)}`
+    return `${who(ctx, actorOf(ev))} built ${baseLabel} on ${pname(ctx, planet)}/area ${areaIndex}${paymentSuffix(ctx, ev)}`
   },
   BuildingPurchased: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const building = get<string>(ev, 'building')
     const track = get<string>(ev, 'track') ?? '?'
     const level = get<number>(ev, 'level') ?? '?'
     const name = building ? (ctx.catalog?.building(building)?.printedName ?? building) : 'a building'
-    return `${who(ctx, order?.owner ?? '?')} purchased ${name} (level ${level}, ${track} track)${paymentSuffix(ctx, ev)}`
+    return `${who(ctx, actorOf(ev))} purchased ${name} (level ${level}, ${track} track)${paymentSuffix(ctx, ev)}`
   },
   ModulePurchased: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const module = get<{ race: string; type: string }>(ev, 'module')
     const label = module ? `${module.type} module` : 'a module'
-    return `${who(ctx, order?.owner ?? '?')} purchased ${label}${paymentSuffix(ctx, ev)}`
+    return `${who(ctx, actorOf(ev))} purchased ${label}${paymentSuffix(ctx, ev)}`
   },
 
   // Mobilize & voluntary destruction
   MobilizationStarted: (ev, ctx) => {
-    const order = get<OrderId>(ev, 'order')
     const planet = get<string>(ev, 'planet') ?? '?'
-    return `${who(ctx, order?.owner ?? '?')}'s mobilize order on ${pname(ctx, planet)} began`
+    return `${who(ctx, actorOf(ev))}'s mobilize order on ${pname(ctx, planet)} began`
   },
   UnitMoved: (ev, ctx) => {
     const unit = get<UnitId>(ev, 'unit')

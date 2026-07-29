@@ -541,3 +541,73 @@ describe('redaction rule — DrawnUnread never renders by name (event side)', ()
     expect(otherLine).not.toMatch(/#\d/)
   })
 })
+
+/**
+ * [sc-boardgame/ui-browser#22] *"when a command is revealed, it just says 'a' command was revealed
+ * in the event log — it should say which command. Also: when a special command is executed it does
+ * not say 'special'."*
+ *
+ * Root cause: these formatters read a NESTED `order: OrderId`, which only the engine's internal
+ * `Event` carries. The live feed sends `RedactedEvent`s, which flatten the same facts onto
+ * top-level `owner`/`type`/`special` fields — so every real game hit the anonymous fallback, and
+ * every `order?.owner` read produced `'?'`.
+ *
+ * Every case below uses the REAL redacted shape, taken from rulesEngine's
+ * `view/RedactedEvent.java`. The pre-existing cases above deliberately keep using the nested shape:
+ * a raw journal (a bug report's own event log) really does send it, and both must keep working.
+ */
+describe('#22 — the REDACTED wire shape, which is what a live game actually sends', () => {
+  it('OrderRevealed names the owner and the order type', () => {
+    const ev: RedactedEvent = { '@kind': 'OrderRevealed', owner: 'raynor', type: 'BUILD', planet: 'char', special: false }
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe('raynor revealed a BUILD order on char')
+  })
+
+  it('OrderRevealed says "special" for a special order', () => {
+    const ev: RedactedEvent = { '@kind': 'OrderRevealed', owner: 'raynor', type: 'MOBILIZE', planet: 'char', special: true }
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe('raynor revealed a special MOBILIZE order on char')
+  })
+
+  it('OrderRevealed still falls back to anonymous copy when the wire carries neither shape', () => {
+    expect(formatEvent({ '@kind': 'OrderRevealed', planet: 'char' }, ctx('kerrigan'))).toBe(
+      'an order was revealed on char',
+    )
+  })
+
+  it('OrderReturned names its owner, and omits the type the redacted event does not carry', () => {
+    // `RedactedEvent.OrderReturned` is `(owner, planet)` by design — the engine's own comment says
+    // the type was already made public by the preceding OrderRevealed.
+    const ev: RedactedEvent = { '@kind': 'OrderReturned', owner: 'raynor', planet: 'char' }
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe("raynor's order returned on char")
+  })
+
+  it('the build family names the acting player instead of "?"', () => {
+    const cases: [RedactedEvent, string][] = [
+      [{ '@kind': 'WorkersBuilt', owner: 'raynor', count: 2 }, 'raynor built 2 worker(s)'],
+      [{ '@kind': 'TransportBuilt', owner: 'raynor', route: 3 }, 'raynor built a transport on route r3'],
+      [
+        { '@kind': 'BaseBuilt', owner: 'raynor', base: { owner: 'raynor', index: 1 }, planet: 'char', areaIndex: 2 },
+        'raynor built base #1 of raynor on char/area 2',
+      ],
+      [{ '@kind': 'ModulePurchased', owner: 'raynor', module: { race: 'TERRAN', type: 'SUPPLY' } }, 'raynor purchased SUPPLY module'],
+      [{ '@kind': 'MobilizationStarted', owner: 'raynor', planet: 'char' }, "raynor's mobilize order on char began"],
+      [{ '@kind': 'BuildingStarted', owner: 'raynor', planet: 'char', step: 'UNITS' }, "raynor's build order began on char (step UNITS)"],
+    ]
+    for (const [ev, expected] of cases) {
+      expect(formatEvent(ev, ctx('kerrigan')), ev['@kind'] as string).toBe(expected)
+    }
+  })
+
+  it('degrades to "?" only when NEITHER shape carries an owner', () => {
+    expect(formatEvent({ '@kind': 'WorkersBuilt', count: 1 }, ctx('kerrigan'))).toBe('? built 1 worker(s)')
+  })
+
+  it('still reads the nested `order` shape a raw journal sends', () => {
+    const ev: RedactedEvent = { '@kind': 'WorkersBuilt', order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 }, count: 2 }
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe('raynor built 2 worker(s)')
+  })
+
+  it('says "you" for the viewer, through the flat field too', () => {
+    const ev: RedactedEvent = { '@kind': 'OrderRevealed', owner: 'kerrigan', type: 'RESEARCH', planet: 'char', special: true }
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe('you revealed a special RESEARCH order on char')
+  })
+})
