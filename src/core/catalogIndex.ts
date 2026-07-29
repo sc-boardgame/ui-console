@@ -170,6 +170,16 @@ export class CatalogIndex {
   startingWorkers(faction: Faction): number | undefined {
     return this.scalarByFaction.get('startingWorkers')?.get(faction) as number | undefined
   }
+  /** `GAL-BG-140`/`GAL-BW-145`'s printed "single starting transport" count for `faction`. */
+  startingTransports(faction: Faction): number | undefined {
+    return this.scalarByFaction.get('startingTransports')?.get(faction) as number | undefined
+  }
+  /** `faction`'s full Combat+Technology deck — every `CardId` it can ever hold — as printed
+   *  `CardId`s (M6.1). `[]`, not thrown, when the table or the faction's own entry is missing (a
+   *  running server serving a partial/stub catalog) — mirrors {@link startingUnits}'s convention. */
+  factionCardPool(faction: Faction): number[] {
+    return (this.scalarByFaction.get('factionCardPool')?.get(faction) as number[] | undefined) ?? []
+  }
   workerDef(race: Race): RaceDefJson | undefined {
     return this.raceDefs.get('workers')?.get(race)
   }

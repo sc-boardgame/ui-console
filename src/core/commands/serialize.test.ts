@@ -80,15 +80,15 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       areaIndex: 0,
       payment: [],
       destroys: [
-        { type: 'protoss_high_templar', index: 0 },
-        { type: 'protoss_high_templar', index: 1 },
+        { owner: 'player1', type: 'protoss_high_templar', index: 0 },
+        { owner: 'player1', type: 'protoss_high_templar', index: 1 },
       ],
       useSpecialDiscount: false,
     }
     const wire = toWireJson(cmd)
     expect(wire['destroys']).toEqual([
-      { type: 'protoss_high_templar', index: 0 },
-      { type: 'protoss_high_templar', index: 1 },
+      { owner: 'player1', type: 'protoss_high_templar', index: 0 },
+      { owner: 'player1', type: 'protoss_high_templar', index: 1 },
     ])
     expect(Object.keys(wire)).toEqual([
       '@type',

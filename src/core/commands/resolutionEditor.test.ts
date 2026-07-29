@@ -71,7 +71,7 @@ function viewWith(eventCards: { id: number; location: PlayerView['state']['event
 describe('toResolution / selectionFrom', () => {
   const area = { '@kind': 'AreaResourceCardId' as const, planet: 'char', areaIndex: 1 }
   const transport = { owner: 'player1', index: 0 }
-  const unit = { type: 'terran_marine', index: 3 }
+  const unit = { owner: 'player1', type: 'terran_marine', index: 3 }
 
   const cases: { name: string; model: ResolutionModel['kind']; wire: EventCardResolution }[] = [
     {
@@ -271,7 +271,7 @@ describe('resolutionModelsFor', () => {
 
   it('RelocatesUpToNUnitsToAnyPlanet carries maxUnits and de-duplicates units/destinations', () => {
     const d = def([{ kind: 'RelocatesUpToNUnitsToAnyPlanet', maxUnits: 2 }], 63, 'Surprise Assault')
-    const u = (i: number) => ({ type: 'terran_marine', index: i })
+    const u = (i: number) => ({ owner: 'player1', type: 'terran_marine', index: i })
     const [model] = resolutionModelsFor(63, d, [
       { '@kind': 'RelocateUnitsChoice', units: [u(0)], planet: 'char', areaIndex: 0 },
       { '@kind': 'RelocateUnitsChoice', units: [u(0), u(1)], planet: 'char', areaIndex: 0 },
@@ -416,7 +416,7 @@ describe('the option cap', () => {
     for (let i = 0; i < 3412; i++) {
       candidates.push({
         '@kind': 'RelocateUnitsChoice',
-        units: [{ type: 'terran_marine', index: 0 }],
+        units: [{ owner: 'player1', type: 'terran_marine', index: 0 }],
         planet: `planet${i}`,
         areaIndex: 0,
       })

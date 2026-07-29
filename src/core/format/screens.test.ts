@@ -60,7 +60,8 @@ const iteration5Catalog = minimalCatalog({
       type: 'GROUND',
       canTargetGround: true,
       canTargetFlying: false,
-      supportValue: null,
+      assist: true,
+      supportValue: 0,
     },
     {
       id: 'protoss_archon',
@@ -71,7 +72,8 @@ const iteration5Catalog = minimalCatalog({
       type: 'GROUND',
       canTargetGround: true,
       canTargetFlying: false,
-      supportValue: null,
+      assist: false,
+      supportValue: 2,
     },
   ],
   cards: [
@@ -305,7 +307,7 @@ describe('buildBattle', () => {
       skirmishIndex: 0,
       awaitingCancelReplacement: [],
       awaitingTargetChoice: ['ATTACKER'],
-      awaitingCloakWithdrawal: [{ key: 'DEFENDER', value: { type: 'zerg_zergling', index: 1 } }],
+      awaitingCloakWithdrawal: [{ key: 'DEFENDER', value: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 } }],
       awaitingEndOfDestroyChoice: null,
     }
     // The BattleFrame is the fixture's HEAD (it's nested inside the ExecutionFrame beneath it —

@@ -134,7 +134,11 @@ describe('labelCommand / labelFieldValue — Retreat destination planet (B3)', (
       '@type': 'Retreat',
       player: 'raynor',
       order: { owner: 'raynor', type: 'MOBILIZE', special: false, index: 0 },
-      units: [{ type: 'terran_marine', index: 0 }, { type: 'terran_marine', index: 1 }, { type: 'terran_marine', index: 2 }],
+      units: [
+        { owner: 'raynor', type: 'terran_marine', index: 0 },
+        { owner: 'raynor', type: 'terran_marine', index: 1 },
+        { owner: 'raynor', type: 'terran_marine', index: 2 },
+      ],
       route,
       destAreaIndex,
     }

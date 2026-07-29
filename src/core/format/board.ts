@@ -25,7 +25,7 @@ function unitsDesc(units: Unit[] | undefined, catalog: CatalogIndex | undefined)
   const counts = new Map<string, number>()
   for (const u of units) {
     const name = catalog ? catalog.unitName(u.id.type) : u.id.type
-    const key = `${name}(${u.controller})`
+    const key = `${name}(${u.id.owner})`
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return [...counts.entries()].map(([key, count]) => `${count}×${key}`).join(', ')

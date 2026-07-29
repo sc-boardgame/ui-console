@@ -75,7 +75,7 @@ export function retreatUnitChoices(view: PlayerView, preselected: UnitId[], cata
   const chosen = new Set(preselected.map((u) => idKey(u)))
   const owned = view.state.units
     .map((e) => e.value)
-    .filter((u) => u.controller === view.player && u.planet === battle.planet && u.areaIndex === battle.areaIndex)
+    .filter((u) => u.id.owner === view.player && u.planet === battle.planet && u.areaIndex === battle.areaIndex)
   return owned.map((u) => ({
     value: u.id,
     label: catalog ? `${catalog.unitName(u.id.type)} #${u.id.index}` : `${u.id.type} #${u.id.index}`,

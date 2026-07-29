@@ -69,7 +69,7 @@ export function suggestionsFor(field: FieldSpec, ctx: ComposerCtx): Suggestion[]
     case 'unitId': {
       if (!view || !seat) return []
       return view.state.units
-        .filter((u) => u.value.controller === seat)
+        .filter((u) => u.value.id.owner === seat)
         .map((u) => ({ value: u.key, label: labelUnit(u.key, catalog) }))
     }
 

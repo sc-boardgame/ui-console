@@ -31,7 +31,7 @@ describe('PendingBattleDecision round-trip', () => {
       skirmishIndex: 1,
       awaitingCancelReplacement: ['ATTACKER'],
       awaitingTargetChoice: ['DEFENDER'],
-      awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { type: 'terran_ghost', index: 1 } }],
+      awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { owner: 'raynor', type: 'terran_ghost', index: 1 } }],
       awaitingEndOfDestroyChoice: 'DEFENDER',
     }
     expect(roundTrip(pending)).toEqual(pending)
@@ -76,8 +76,8 @@ describe('TriggeredSplash round-trip', () => {
 describe('Skirmish.splashTriggeredBy round-trip', () => {
   it('empty and populated', () => {
     const empty: Skirmish = {
-      attackerUnit: { type: 'terran_marine', index: 0 },
-      defenderUnit: { type: 'zerg_zergling', index: 0 },
+      attackerUnit: { owner: 'raynor', type: 'terran_marine', index: 0 },
+      defenderUnit: { owner: 'kerrigan', type: 'zerg_zergling', index: 0 },
       supportingUnits: [],
       attackerCards: { standard: null, reinforcement: null, standardFromDeck: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },

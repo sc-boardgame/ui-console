@@ -280,7 +280,6 @@ export interface Player {
 
 export interface Unit {
   id: UnitId
-  controller: PlayerId
   planet: PlanetId
   areaIndex: number
 }
