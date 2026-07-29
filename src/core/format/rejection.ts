@@ -268,6 +268,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     `those cards can't be recovered — check the count and that each is in your discard or draw pile`,
   NoPlanningPhaseChoiceOwed: () => `you don't owe a Preemptive/Unexpected Action choice`,
   PreemptiveActionChoicePending: () => `order placement is paused until every Preemptive Action choice is made`,
+  PlanningScheduleExhausted: () => `you have placed every order this phase — only an Unexpected Action can add one`,
   WrongEventCardEffectCommand: (r, ctx) => {
     const card = get<number>(r, 'card')
     return `${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'}'s effect isn't resolved by that command`
