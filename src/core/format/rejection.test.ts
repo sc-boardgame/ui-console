@@ -294,3 +294,21 @@ describe('iteration 5 — Event-card rejection messages (M11.1–M11.6)', () => 
     expect(formatRejection(r, ctx)[1]).toContain("isn't legal")
   })
 })
+
+// rulesEngine main @ 7794f23 — two independent gap-fixes, each adding one Rejection variant
+// (rulesEngine's Rejection surface moved 125 -> 127; see model/rejections.ts).
+describe('wire-mirror catch-up — 7794f23 (two independent gap-fixes)', () => {
+  it('InvalidTechCardChoice (1b171ae, closes rulesEngine issue #16)', () => {
+    const r: Rejection = { '@kind': 'InvalidTechCardChoice', rule: 'SPO_BG_110' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      `that card choice doesn't fit: name one of this order's purchased tech cards for "take to hand", or none at all for "draw an event card"`,
+    )
+  })
+
+  it('NoStandardCombatCardRemaining (22e273e, RCH_BG_080 gap-fix)', () => {
+    const r: Rejection = { '@kind': 'NoStandardCombatCardRemaining', rule: 'RCH_BG_080' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      `there's no standard combat card left anywhere in your draw pile or discard pile`,
+    )
+  })
+})

@@ -98,6 +98,10 @@ export const REJECTION_KINDS = [
   'SkirmishStandardCardFromDeck',
   'SkirmishAlreadyHasReinforcementCard',
   'CombatCardSlotEmpty',
+  // rulesEngine 22e273e (RCH_BG_080 gap-fix): PlaceCombatCardFromDeck/UseAdaptiveStrategy found no
+  // standard Combat card anywhere in the acting player's draw pile or discard pile combined —
+  // refused up front instead of reshuffling the same cards forever.
+  'NoStandardCombatCardRemaining',
   'CannotUnplaceCardPlayedFromDeck',
   'CardPlacementIncomplete',
   'SkirmishResolutionPending',
@@ -129,6 +133,10 @@ export const REJECTION_KINDS = [
   'TechnologyNotInDeck',
   'NoFriendlyBase',
   'NoTechnologyPurchasedThisOrder',
+  // rulesEngine 1b171ae (closes rulesEngine issue #16): Command.ChooseSpecialResearchCapability's
+  // `card` doesn't fit its `choice` — TECH_CARD_TO_HAND named no card, or one not among this
+  // order's own purchasedCombatDeckCards; or DRAW_EVENT_CARD named a card at all.
+  'InvalidTechCardChoice',
   'NotASpecialOrder',
   'SpecialDiscountAlreadyUsed',
   'InsufficientResearchModules',

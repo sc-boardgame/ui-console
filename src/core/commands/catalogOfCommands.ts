@@ -333,6 +333,18 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'choice', kind: 'enum', enumValues: SPECIAL_RESEARCH_CAPABILITIES, prompt: 'Which capability?' }),
+      // rulesEngine 1b171ae: required for TECH_CARD_TO_HAND (one of Frame.ResearchFrame
+      // .purchasedCombatDeckCards), must be absent for DRAW_EVENT_CARD. `optional` is this
+      // catalog's only per-field applicability knob — there's no per-choice conditional-field
+      // mechanism here, so the choice-specific requirement is enforced by the engine
+      // (Rejection.InvalidTechCardChoice), not expressed structurally in this spec.
+      field({
+        name: 'card',
+        kind: 'cardId',
+        optional: true,
+        prompt: 'Which purchased tech card copy (empty for DRAW_EVENT_CARD)?',
+        suggestFrom: 'view',
+      }),
     ],
     groupBy: ['choice'],
   },

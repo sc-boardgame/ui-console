@@ -171,6 +171,8 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   SkirmishStandardCardFromDeck: (r) => `skirmish ${get<number>(r, 'skirmishIndex') ?? '?'}'s standard card was played from the deck — can't add a hand reinforcement`,
   SkirmishAlreadyHasReinforcementCard: (r) => `skirmish ${get<number>(r, 'skirmishIndex') ?? '?'} already has a reinforcement card`,
   CombatCardSlotEmpty: (r) => `skirmish ${get<number>(r, 'skirmishIndex') ?? '?'}'s ${get<string>(r, 'slot') ?? '?'} slot is empty`,
+  // rulesEngine 22e273e (RCH_BG_080 gap-fix)
+  NoStandardCombatCardRemaining: () => `there's no standard combat card left anywhere in your draw pile or discard pile`,
   CannotUnplaceCardPlayedFromDeck: (r) => `skirmish ${get<number>(r, 'skirmishIndex') ?? '?'}'s deck-played standard is committed and can't be pulled back`,
   CardPlacementIncomplete: () => `not every one of your skirmishes has a standard card yet`,
   SkirmishResolutionPending: (r) => `skirmish ${get<number>(r, 'skirmishIndex') ?? '?'} is still mid-resolution`,
@@ -231,6 +233,9 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     `a research order needs one of your bases on ${pname(ctx, get<string>(r, 'planet') ?? '?')} — presence alone isn't enough`,
   NoTechnologyPurchasedThisOrder: () =>
     `taking a technology card to hand needs a combat-deck technology purchased on this order`,
+  // rulesEngine 1b171ae (closes rulesEngine issue #16)
+  InvalidTechCardChoice: () =>
+    `that card choice doesn't fit: name one of this order's purchased tech cards for "take to hand", or none at all for "draw an event card"`,
   NotASpecialOrder: () => `the one-resource discount is only available on a special (gold) order`,
   SpecialDiscountAlreadyUsed: () => `this special order has already claimed its one-resource discount`,
   InsufficientResearchModules: (r) =>
