@@ -388,8 +388,13 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
         : `purchase technology "${cmd.techName}"`
     }
     case 'ChooseSpecialResearchCapability':
-      // `TECH_CARD_TO_HAND` is not a phrase — spell both enum values out.
-      return cmd.choice === 'DRAW_EVENT_CARD' ? 'draw an event card' : 'take a purchased tech card to hand'
+      // `TECH_CARD_TO_HAND` is not a phrase — spell both enum values out. rulesEngine 1b171ae:
+      // a design's purchased copies aren't fungible, so TECH_CARD_TO_HAND's `card` must be named
+      // in the label — otherwise two candidates for two different physical copies render as
+      // identical, indistinguishable menu leaves.
+      return cmd.choice === 'DRAW_EVENT_CARD'
+        ? 'draw an event card'
+        : `take ${cmd.card != null ? labelCard(cmd.card, ctx.catalog) : 'a purchased tech card'} to hand`
 
     // ── Event-card commands (M11.1–M11.6, doc 03 §2.3) ────────────────────────────
     // Every one of these names an `EventCardId`; the card's PRINTED NAME leads and the effect

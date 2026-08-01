@@ -201,6 +201,11 @@ export interface PurchaseTechnology extends Base<'PurchaseTechnology'> {
 export interface ChooseSpecialResearchCapability extends Base<'ChooseSpecialResearchCapability'> {
   order: OrderId
   choice: SpecialResearchCapability
+  // rulesEngine 1b171ae (closes rulesEngine issue #16): a purchased design's physical copies
+  // aren't fungible (e.g. Yamato Gun's two copies carry different attack values), so which one
+  // moves to hand for TECH_CARD_TO_HAND is a genuine player choice, not one the engine can make.
+  // Required for TECH_CARD_TO_HAND; must be null for DRAW_EVENT_CARD, else Rejection.InvalidTechCardChoice.
+  card: CardId | null
 }
 
 // ── Mobilize ─────────────────────────────────────────────────────────────────

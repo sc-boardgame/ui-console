@@ -52,6 +52,43 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
     expect(wire['unitToDestroy']).toBeNull()
   })
 
+  // rulesEngine 1b171ae (closes rulesEngine issue #16): `card` is required for TECH_CARD_TO_HAND,
+  // absent (null on the wire) for DRAW_EVENT_CARD. Exercise both, in the wire-manifest's own field
+  // order (player, order, choice, card).
+  it('ChooseSpecialResearchCapability emits null for DRAW_EVENT_CARD (no card)', () => {
+    const cmd: Command = {
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: true, index: 0 },
+      choice: 'DRAW_EVENT_CARD',
+      card: null,
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: true, index: 0 },
+      choice: 'DRAW_EVENT_CARD',
+      card: null,
+    })
+  })
+
+  it('ChooseSpecialResearchCapability round-trips a present card for TECH_CARD_TO_HAND', () => {
+    const cmd: Command = {
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: true, index: 0 },
+      choice: 'TECH_CARD_TO_HAND',
+      card: 42,
+    }
+    expect(toWireJson(cmd)).toEqual({
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'player1',
+      order: { owner: 'player1', type: 'RESEARCH', special: true, index: 0 },
+      choice: 'TECH_CARD_TO_HAND',
+      card: 42,
+    })
+  })
+
   // M10.1 delta: BuildUnit's trailing `destroys` field (BLG-BG-090's tech-required-unit destroy
   // cost). Carried verbatim from the engine's legalCommands offer — empty for an ordinary unit,
   // a canonical destroy-set for a tech-required one (Archon/Guardian).

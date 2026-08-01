@@ -85,10 +85,38 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
       player: 'raynor',
       order,
       choice: 'DRAW_EVENT_CARD',
+      card: null,
     }
-    const techToHand: ChooseSpecialResearchCapability = { ...drawCard, choice: 'TECH_CARD_TO_HAND' }
+    const techToHand: ChooseSpecialResearchCapability = { ...drawCard, choice: 'TECH_CARD_TO_HAND', card: 7 }
     expect(labelCommand(drawCard, ctx)).toBe('draw an event card')
-    expect(labelCommand(techToHand, ctx)).toBe('take a purchased tech card to hand')
+    expect(labelCommand(techToHand, ctx)).toBe('take #7 to hand')
+  })
+
+  // rulesEngine 1b171ae (closes rulesEngine issue #16): a purchased design's physical copies
+  // aren't fungible (Yamato Gun's two copies carry different attack values), so TECH_CARD_TO_HAND
+  // candidates for two different copies must render as two DIFFERENT menu leaves — not identical
+  // "take a purchased tech card to hand" text a player can't tell apart.
+  it('ChooseSpecialResearchCapability TECH_CARD_TO_HAND names the specific card, distinguishing copies', () => {
+    const catalog = new RealCatalogIndex({
+      cards: [
+        { kind: 'TechnologyCard', id: 10, printedName: 'Yamato Gun', techName: 'Yamato Gun', cost: { mineral: 3, gas: 2 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+        { kind: 'TechnologyCard', id: 11, printedName: 'Yamato Gun', techName: 'Yamato Gun', cost: { mineral: 3, gas: 2 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+      ],
+    } as unknown as CatalogJson)
+    const order = { owner: 'raynor', type: 'RESEARCH', special: true, index: 0 } as const
+    const copyA: ChooseSpecialResearchCapability = {
+      '@type': 'ChooseSpecialResearchCapability',
+      player: 'raynor',
+      order,
+      choice: 'TECH_CARD_TO_HAND',
+      card: 10,
+    }
+    const copyB: ChooseSpecialResearchCapability = { ...copyA, card: 11 }
+    const labelA = labelCommand(copyA, { catalog })
+    const labelB = labelCommand(copyB, { catalog })
+    expect(labelA).not.toBe(labelB)
+    expect(labelA).toBe('take #10 Yamato Gun to hand')
+    expect(labelB).toBe('take #11 Yamato Gun to hand')
   })
 
   // A real `CatalogIndex`, not a duck-typed stub: pricing a technology is a real lookup now

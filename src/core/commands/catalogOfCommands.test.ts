@@ -224,13 +224,22 @@ describe('COMMAND_SPECS', () => {
       expect(techName?.suggestFrom).toBe('catalog')
     })
 
-    it('ChooseSpecialResearchCapability fields match the model (order, choice) with the two capability values', () => {
-      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.map((f) => f.name)).toEqual(['order', 'choice'])
+    it('ChooseSpecialResearchCapability fields match the model (order, choice, card) with the two capability values', () => {
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.map((f) => f.name)).toEqual(['order', 'choice', 'card'])
       expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.find((f) => f.name === 'choice')?.enumValues).toEqual([
         'DRAW_EVENT_CARD',
         'TECH_CARD_TO_HAND',
       ])
       expect(COMMAND_SPECS.ChooseSpecialResearchCapability.groupBy).toEqual(['choice'])
+    })
+
+    // rulesEngine 1b171ae (closes rulesEngine issue #16): `card` names which purchased physical
+    // copy moves to hand — required for TECH_CARD_TO_HAND, absent for DRAW_EVENT_CARD. This
+    // catalog has no per-choice conditional-field mechanism, so it's plain `optional`, same as
+    // UseConsume's `unitToDestroy`.
+    it('ChooseSpecialResearchCapability.card is optional (| null, not forced for DRAW_EVENT_CARD)', () => {
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.find((f) => f.name === 'card')?.optional).toBe(true)
+      expect(COMMAND_SPECS.ChooseSpecialResearchCapability.fields.find((f) => f.name === 'card')?.kind).toBe('cardId')
     })
 
     it('all four Research commands use the research phase', () => {
