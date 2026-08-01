@@ -149,6 +149,10 @@ export const REJECTION_KINDS = [
   'IllegalCombatCardRecoverySelection',
   'NoPlanningPhaseChoiceOwed',
   'PreemptiveActionChoicePending',
+  // rulesEngine PR #19 (sc-boardgame/rulesEngine#20): PlaceOrder with the Planning schedule already
+  // spent — the phase-close window an Unexpected Action holder keeps open. Refusing there is what
+  // replaced an unguarded `pending().get(0)` that threw and 500'd every seat's view refresh.
+  'PlanningScheduleExhausted',
   'WrongEventCardEffectCommand',
   'IllegalEventCardSelection',
   'IllegalEventCardResolution',

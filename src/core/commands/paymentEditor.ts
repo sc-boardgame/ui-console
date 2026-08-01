@@ -509,8 +509,9 @@ export function paymentTotals(payment: PaymentWire, catalog?: CatalogIndex): Cos
  * A suggested payment reduced by exactly one resource, when a discount is in force and the
  * payment is not already claiming it.
  *
- * **Never over-subtracts.** The engine's canonical suggestion is full price only when the player
- * can afford full price; when he can't it is ALREADY one short. Taking another resource off that
+ * **Never over-subtracts.** Since engine `16ac4ae` the canonical suggestion for a card-funded
+ * grant is ALREADY the discounted price, and on an older server it is full price only when the
+ * player can afford full price — when he can't it is already one short. Taking another resource off
  * would be `IncorrectResourcePayment`, so this returns the payment untouched unless its totals
  * match `cost` exactly. Same for `none`/`free`, for a zero printed cost (nothing to discount —
  * `paysCost`'s "already zero" branch is not satisfiable by any real payment), and for a payment

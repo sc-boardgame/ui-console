@@ -758,11 +758,13 @@ export function resolutionModelsFor(
       }
       // The two card-funded purchases are where the console MUST know the true, discounted cost:
       // `payment` is one of the documented carve-outs the engine does not leave the client to
-      // guess, but its canonical suggestion is deliberately full price whenever the player can
-      // afford it (`LegalCommandGenerator.canonicalDiscountedPayment` only falls back to the
-      // discounted total when he can't). Relaying that verbatim silently forfeits the discount
-      // the card was played FOR. `discountPayment` claims it — off the catalog's own typed
-      // effect, never a printed name, and never twice (see its "never over-subtracts" contract).
+      // guess. Engine `16ac4ae` made `LegalCommandGenerator.canonicalDiscountedPayment` try the
+      // DISCOUNTED price first for the three card-funded grants, so a current server already
+      // suggests the discount and `discountPayment` no-ops (its totals no longer match the
+      // printed cost). It stays because a server pinned to an older engine still suggests full
+      // price, which silently forfeits the discount the card was played FOR; `discountPayment`
+      // claims it — off the catalog's own typed effect, never a printed name, and never twice
+      // (see its "never over-subtracts" contract).
       case 'GrantsBuildingOrModule': {
         const discount = grantedPurchaseDiscount(def, 'buildingOrModule')
         const rows: UpgradeChoice[] = []
