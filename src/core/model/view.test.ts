@@ -79,8 +79,8 @@ describe('Skirmish.splashTriggeredBy round-trip', () => {
       attackerUnit: { owner: 'raynor', type: 'terran_marine', index: 0 },
       defenderUnit: { owner: 'kerrigan', type: 'zerg_zergling', index: 0 },
       supportingUnits: [],
-      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false },
-      defenderCards: { standard: null, reinforcement: null, standardFromDeck: false },
+      attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
+      defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       splashTriggeredBy: [],
     }
     expect(roundTrip(empty)).toEqual(empty)
