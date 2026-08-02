@@ -132,10 +132,19 @@ export interface RegroupingFrame {
   pendingStrategyChoices: PlayerId[]
 }
 
+/**
+ * `engine.state.Skirmish.CardPlacement`. `faceUp`: whether *this side's own placement in this
+ * skirmish* was forced face-up at placement time — Advanced Reconnaissance's whole-battle grant
+ * or Parasite's own per-skirmish one. A persisted fact set the moment the placement event carries
+ * it, not a derived "has this card since been revealed" flag: resolution reveals cards through a
+ * different mechanism entirely and never sets this. (Compare `BattleFrame.mustPlayCardsFirstFaceUp`,
+ * which names the *battle-wide* forced side rather than recording it per placement.)
+ */
 export interface CardPlacement {
   standard: CardId | null
   reinforcement: CardId | null
   standardFromDeck: boolean
+  faceUp: boolean
 }
 
 /**
