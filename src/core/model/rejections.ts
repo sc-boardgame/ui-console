@@ -54,6 +54,10 @@ export const REJECTION_KINDS = [
   'NoEventCardTurnPending',
   'EventCardNotHeld',
   'EndDrawsNearCardMustBePlayedFirst',
+  // Accelerated Progress's two-command split (rulesEngine cf028d6)
+  'RecursiveEventCardResolutionMustBeResolvedFirst',
+  'NoRecursiveEventCardResolutionPending',
+  'EventDeckExhausted',
   'NoDiscardOwed',
   'CardNotInHand',
   // Setup / galaxy

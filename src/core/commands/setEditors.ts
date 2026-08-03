@@ -9,6 +9,7 @@ import type {
   PaymentWire,
   PlaceStartingForces,
   PlayEventCard,
+  ResolveDrawnEventCard,
   Retreat,
   UseSpecializedStrategy,
 } from '../model/commands.js'
@@ -18,6 +19,7 @@ import type { PlayerView } from '../model/view.js'
 import { findFrame } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import { labelCard } from '../format/idLabels.js'
+import { resolvedCardsOf } from './resolutionEditor.js'
 
 export interface CardChoice {
   value: number
@@ -120,17 +122,23 @@ export function withCards<T extends DiscardCombatCards | UseSpecializedStrategy>
  * Return a copy of `cmd` with `card`'s resolution set (or removed, when `resolution` is
  * `undefined`). `resolutions` is a wire map — `MapEntry[]` — and must always be present, `[]`
  * when empty; the server's strict decoder rejects a missing field.
+ *
+ * Generic over both resolution-bearing commands (rulesEngine cf028d6 added the second):
+ * `PlayEventCard`, whose `cards` is a batch, and `ResolveDrawnEventCard`, whose `card` is the one
+ * Accelerated Progress drew. The sort key comes from {@link resolvedCardsOf} so neither shape is
+ * special-cased here; for the single-card shape the sort is a no-op.
  */
-export function withResolution(
-  cmd: PlayEventCard,
+export function withResolution<T extends PlayEventCard | ResolveDrawnEventCard>(
+  cmd: T,
   card: EventCardId,
   resolution: EventCardResolution | undefined,
-): PlayEventCard {
+): T {
   const rest: MapEntry<EventCardId, EventCardResolution>[] = (cmd.resolutions ?? []).filter((e) => e.key !== card)
   if (resolution === undefined) return { ...cmd, resolutions: rest }
-  // Keep `cards` order so a two-card command's map reads the way its menu label does.
+  // Keep the command's own card order so a two-card command's map reads the way its menu label does.
+  const order = resolvedCardsOf(cmd)
   const next = [...rest, { key: card, value: resolution }]
-  next.sort((a, b) => cmd.cards.indexOf(a.key) - cmd.cards.indexOf(b.key))
+  next.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
   return { ...cmd, resolutions: next }
 }
 

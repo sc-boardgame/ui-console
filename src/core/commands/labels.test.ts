@@ -5,6 +5,7 @@ import type {
   PassResearchStep,
   PlaceOrder,
   PlayEventCard,
+  ResolveDrawnEventCard,
   PurchaseTechnology,
   Retreat,
   RevealOrder,
@@ -312,6 +313,23 @@ describe('labelCommand — PlayEventCard and the 13 Event-card commands (doc 03 
   it('joins a two-card Versatile Strategy play with " + "', () => {
     const cmd: PlayEventCard = { '@type': 'PlayEventCard', player: 'player1', cards: [12, 37], resolutions: [] }
     expect(labelCommand(cmd, ctx)).toBe('execute #12 Stalling Tactic + #37 Rich Vein')
+  })
+
+  // rulesEngine cf028d6 split Accelerated Progress into draw-then-resolve. The verb differs from
+  // `PlayEventCard`'s: the card is already half-executed, this only finishes it.
+  it('ResolveDrawnEventCard names the drawn card and says it is finishing, not starting', () => {
+    const cmd: ResolveDrawnEventCard = { '@type': 'ResolveDrawnEventCard', player: 'player1', card: 21, resolutions: [] }
+    expect(labelCommand(cmd, ctx)).toBe('finish executing #21 Reinforcements (drawn)')
+  })
+
+  it('ResolveDrawnEventCard appends its resolution the same way PlayEventCard does', () => {
+    const cmd: ResolveDrawnEventCard = {
+      '@type': 'ResolveDrawnEventCard',
+      player: 'player1',
+      card: 21,
+      resolutions: [{ key: 21, value: { '@kind': 'GainUnitsChoice', optionIndex: 0, planet: 'char', areaIndex: 3 } }],
+    }
+    expect(labelCommand(cmd, ctx)).toBe('finish executing #21 Reinforcements (drawn) — gain option 1 in Char area 3')
   })
 
   it('the printed name leads every one of the 13 Event-card commands', () => {

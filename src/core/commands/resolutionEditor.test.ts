@@ -12,6 +12,7 @@ import {
   needsResolution,
   resolutionModelsFor,
   resolutionNoun,
+  resolvedCardsOf,
   seedSelection,
   selectionFrom,
   toResolution,
@@ -482,6 +483,36 @@ describe('cardsGroupKey / candidateResolutionsFor', () => {
     expect(candidateResolutionsFor(commands, [12], 12)).toEqual([r(1), r(2)])
     expect(candidateResolutionsFor(commands, [37, 12], 12)).toEqual([r(9)])
     expect(candidateResolutionsFor(commands, [12], 37)).toEqual([])
+  })
+
+  // rulesEngine cf028d6 added a SECOND resolution-bearing command shape.
+  it('resolvedCardsOf reads both shapes and ignores every other command', () => {
+    expect(resolvedCardsOf({ '@type': 'PlayEventCard', cards: [12, 37] })).toEqual([12, 37])
+    expect(resolvedCardsOf({ '@type': 'ResolveDrawnEventCard', card: 21 })).toEqual([21])
+    expect(resolvedCardsOf({ '@type': 'PlayEventCard' })).toEqual([])
+    expect(resolvedCardsOf({ '@type': 'ResolveDrawnEventCard' })).toEqual([])
+    expect(resolvedCardsOf({ '@type': 'PlaceStandardCard' })).toEqual([])
+  })
+
+  it('candidateResolutionsFor reads a ResolveDrawnEventCard candidate via its single `card`', () => {
+    const r = (route: number): EventCardResolution => ({ '@kind': 'ChooseRouteChoice', route })
+    const commands = [
+      { '@type': 'ResolveDrawnEventCard', player: 'player1', card: 21, resolutions: [{ key: 21, value: r(1) }] },
+      { '@type': 'ResolveDrawnEventCard', player: 'player1', card: 21, resolutions: [{ key: 21, value: r(2) }] },
+    ]
+    expect(candidateResolutionsFor(commands, [21], 21, 'ResolveDrawnEventCard')).toEqual([r(1), r(2)])
+  })
+
+  // The same Event card can legitimately be offered under BOTH @types at once — played from hand,
+  // or finishing an Accelerated Progress draw. Those are different offers and must not merge.
+  it('never merges candidates across the two @types for the same card', () => {
+    const r = (route: number): EventCardResolution => ({ '@kind': 'ChooseRouteChoice', route })
+    const commands = [
+      { '@type': 'PlayEventCard', player: 'player1', cards: [21], resolutions: [{ key: 21, value: r(1) }] },
+      { '@type': 'ResolveDrawnEventCard', player: 'player1', card: 21, resolutions: [{ key: 21, value: r(2) }] },
+    ]
+    expect(candidateResolutionsFor(commands, [21], 21)).toEqual([r(1)])
+    expect(candidateResolutionsFor(commands, [21], 21, 'ResolveDrawnEventCard')).toEqual([r(2)])
   })
 })
 

@@ -42,6 +42,7 @@ export const EVENT_KINDS = [
   'WorkersRetrieved',
   'ConquestPointsGained',
   'EventCardsRevealedToOwner',
+  'EventCardDrawnForImmediateExecution',
   'EventCardExecuted',
   'EventCardsDiscardedUnexecuted',
   'HandLimitExceeded',

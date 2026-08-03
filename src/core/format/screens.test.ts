@@ -62,6 +62,7 @@ const iteration5Catalog = minimalCatalog({
       canTargetFlying: false,
       assist: true,
       supportValue: 0,
+      abilities: [],
     },
     {
       id: 'protoss_archon',
@@ -74,6 +75,7 @@ const iteration5Catalog = minimalCatalog({
       canTargetFlying: false,
       assist: false,
       supportValue: 2,
+      abilities: [],
     },
   ],
   cards: [
@@ -548,6 +550,52 @@ describe('buildEventCards (eventcards.ts, new screen)', () => {
   it('renders the event deck size', () => {
     const text = buildEventCards(sampleRegroupingView(), iteration5Catalog).join('\n')
     expect(text).toContain('event deck: 47')
+  })
+
+  // rulesEngine cf028d6 (Accelerated Progress split into a two-command reveal-then-resolve flow).
+  // `DrawnForImmediateExecution` is a card the viewer has ALREADY drawn and must finish executing
+  // before he may play or decline anything else, so it leads the screen.
+  it('leads with a DrawnForImmediateExecution card, above the ordinary revealed ones', () => {
+    const base = sampleRegroupingView()
+    const view: PlayerView = {
+      ...base,
+      state: {
+        ...base.state,
+        eventCards: [
+          ...base.state.eventCards,
+          { key: 21, value: { id: 21, location: { '@kind': 'DrawnForImmediateExecution', player: 'raynor' } } },
+        ],
+      },
+    }
+    const lines = buildEventCards(view, iteration5Catalog)
+    const text = lines.join('\n')
+    expect(text).toContain('drawn for IMMEDIATE execution — resolve before anything else:')
+    // `iteration5Catalog` has no def for 21, so this is the id-only fallback — the point of the
+    // assertion is that the card renders in the new section at all.
+    expect(text).toContain('event card #21')
+    expect(lines.indexOf('drawn for IMMEDIATE execution — resolve before anything else:')).toBeLessThan(
+      lines.indexOf('your revealed cards:'),
+    )
+  })
+
+  // Defense-in-depth: the engine already strips another player's DrawnForImmediateExecution card
+  // out of this viewer's `state.eventCards` (PlayerView.withoutHiddenEventCards), exactly as it
+  // does for `Revealed`. If one ever leaks through, we must still not print its identity.
+  it("never renders another player's DrawnForImmediateExecution card", () => {
+    const base = sampleRegroupingView()
+    const view: PlayerView = {
+      ...base,
+      state: {
+        ...base.state,
+        eventCards: [
+          ...base.state.eventCards,
+          { key: 21, value: { id: 21, location: { '@kind': 'DrawnForImmediateExecution', player: 'kerrigan' } } },
+        ],
+      },
+    }
+    const text = buildEventCards(view, iteration5Catalog).join('\n')
+    expect(text).not.toContain('drawn for IMMEDIATE execution')
+    expect(text).not.toContain('event card #21')
   })
 
   it("describes the viewer's active Strategy effect via EventCardDef.effects, not a hard-coded name", () => {

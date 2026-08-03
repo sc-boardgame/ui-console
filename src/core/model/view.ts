@@ -322,6 +322,11 @@ export interface ResourceCard {
 export type EventCardLocation =
   | { '@kind': 'DrawnUnread'; player: PlayerId }
   | { '@kind': 'Revealed'; player: PlayerId }
+  // Accelerated Progress's parking spot (rulesEngine cf028d6): drawn mid-resolution, already known
+  // to `player` but not yet executed. Visibility is exactly `Revealed`'s — the engine strips it
+  // from every other viewer's `PlayerView` — but it is NOT an ordinary held card: it can never be
+  // declined and never played via `PlayEventCard`; only `ResolveDrawnEventCard` finishes it.
+  | { '@kind': 'DrawnForImmediateExecution'; player: PlayerId }
   | { '@kind': 'InPlayArea'; player: PlayerId }
   | { '@kind': 'InCommonPlayArea' }
   | { '@kind': 'Discarded' }

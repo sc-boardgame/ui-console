@@ -20,6 +20,19 @@ export function buildEventCards(view: PlayerView, catalog?: CatalogIndex): strin
   const index = indexView(view)
   const lines: string[] = []
 
+  // `DrawnForImmediateExecution` (rulesEngine cf028d6) leads, because while one of these exists
+  // it is the ONLY thing the player may act on — an ordinary `PlayEventCard`/`DeclineEventCards`
+  // is refused with `RecursiveEventCardResolutionMustBeResolvedFirst` until it resolves. Its
+  // visibility is `Revealed`'s (owner-only, the engine strips it from every other viewer), so the
+  // same defense-in-depth owner filter applies.
+  const pending = (index.eventCardsByLocationKind.get('DrawnForImmediateExecution') ?? []).filter(
+    (c) => c.location['@kind'] === 'DrawnForImmediateExecution' && c.location.player === view.player,
+  )
+  if (pending.length > 0) {
+    lines.push('drawn for IMMEDIATE execution — resolve before anything else:')
+    for (const card of pending) lines.push(`  ${cardLine(card, catalog)}`)
+  }
+
   // `Revealed` is the one asymmetric `EventCardLocation`: the engine already strips another
   // player's `Revealed` cards out of `state.eventCards` entirely (only `drawnEventCardCounts`
   // remains for them) — the `.player === view.player` filter below is defense-in-depth, not

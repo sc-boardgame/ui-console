@@ -251,6 +251,22 @@ export interface PlayEventCard extends Base<'PlayEventCard'> {
   resolutions: MapEntry<EventCardId, EventCardResolution>[]
 }
 export type DeclineEventCards = Base<'DeclineEventCards'>
+// `ResolveDrawnEventCard` (rulesEngine cf028d6, gap-fix for engine issue #23): Accelerated
+// Progress ("draw the top card of the Event deck and immediately execute it") no longer resolves
+// atomically inside the `PlayEventCard` that triggers it. The draw stops at
+// `Event.EventCardDrawnForImmediateExecution`, parking the card at the new
+// `EventCardLocation.DrawnForImmediateExecution`; THIS command finishes executing it. The split
+// exists because the drawn card's identity is genuinely unknowable before the draw happens —
+// unlike Informant's target (an opponent's public `InPlayArea` card) or The End Draws Near's (one
+// of the player's own held cards) — so bundling it would force `legalCommands` to leak the Event
+// deck's hidden order. `resolutions` is the same `MapEntry<EventCardId, EventCardResolution>[]`
+// shape `PlayEventCard` uses, keyed by `card` itself or by whatever further card its own
+// recursion reaches into. While one of these is pending, an ordinary `PlayEventCard`/
+// `DeclineEventCards` is refused with `RecursiveEventCardResolutionMustBeResolvedFirst`.
+export interface ResolveDrawnEventCard extends Base<'ResolveDrawnEventCard'> {
+  card: EventCardId
+  resolutions: MapEntry<EventCardId, EventCardResolution>[]
+}
 export interface DiscardCombatCards extends Base<'DiscardCombatCards'> {
   cards: CardId[]
 }
@@ -444,6 +460,7 @@ export type Command =
   | DestroyTransport
   | PlayEventCard
   | DeclineEventCards
+  | ResolveDrawnEventCard
   | DiscardCombatCards
   | PairSkirmish
   | UnpairSkirmish

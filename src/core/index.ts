@@ -113,6 +113,7 @@ export {
   resolutionNoun,
   cardsGroupKey,
   candidateResolutionsFor,
+  resolvedCardsOf,
   selectionFrom,
   seedSelection,
   toResolution,
@@ -120,6 +121,7 @@ export {
 export type {
   AreaChoice,
   EventCardChoice,
+  ResolutionBearingCommand,
   OptionList,
   ResolutionCtx,
   ResolutionModel,

@@ -9,6 +9,7 @@ import type {
   EventCardResolution,
   PlaceStartingForces,
   PlayEventCard,
+  ResolveDrawnEventCard,
   Retreat,
   UseSpecializedStrategy,
 } from '../core/model/commands.js'
@@ -32,6 +33,7 @@ import {
 import type { BuildCommand, PaymentState } from '../core/commands/paymentEditor.js'
 import {
   candidateResolutionsFor,
+  resolvedCardsOf,
   capNoticeLine,
   freeNoticeLine,
   purchaseCostHint,
@@ -625,20 +627,27 @@ async function maybeEditPayment(
 }
 
 /**
- * `PlayEventCard`'s resolution editor — the selection step behind a collapsed menu leaf.
+ * The resolution editor for both resolution-bearing commands — the selection step behind a
+ * collapsed menu leaf. `PlayEventCard` carries a batch of `cards`; `ResolveDrawnEventCard`
+ * (rulesEngine cf028d6) carries the single `card` Accelerated Progress drew. Both are driven
+ * through {@link resolvedCardsOf} rather than reading either field directly.
  *
- * This is where doc 03 §7.2.1's laziness pays off: grouping produced ONE leaf per `cards` choice
+ * This is where doc 03 §7.2.1's laziness pays off: grouping produced ONE leaf per card choice
  * without ever inspecting a candidate's nested resolution, and the candidate list is fetched
  * here, once, only for the branch the user actually opened.
  */
-export async function runResolutionEditor(ctx: ReplContext, cmd: PlayEventCard): Promise<Cancelable<PlayEventCard>> {
+export async function runResolutionEditor<T extends PlayEventCard | ResolveDrawnEventCard>(
+  ctx: ReplContext,
+  cmd: T,
+): Promise<Cancelable<T>> {
   const { view } = await ctx.session.view()
   const catalog = ctx.session.catalog
   const legal: Command[] = await ctx.session.legalCommands().catch(() => [])
   let current = cmd
+  const cards = resolvedCardsOf(cmd)
 
-  for (const card of cmd.cards) {
-    const candidates: EventCardResolution[] = candidateResolutionsFor(legal, cmd.cards, card)
+  for (const card of cards) {
+    const candidates: EventCardResolution[] = candidateResolutionsFor(legal, cards, card, cmd['@type'])
     const models = resolutionModelsFor(card, catalog?.eventCardDef(card), candidates, { view, catalog, player: cmd.player })
     if (models.length === 1 && models[0]!.kind === 'none') continue
 

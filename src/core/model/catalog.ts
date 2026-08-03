@@ -1,5 +1,5 @@
 // The static rules catalog as served by GET /api/catalog — the engine's own
-// CatalogExporter JSON (schemaVersion 35, up from 31 — iteration 6 catch-up). 32/33/34 each only
+// CatalogExporter JSON (schemaVersion 36, up from 31 — iteration 6 catch-up). 32/33/34 each only
 // added a new Ability/GainCondition sealed-subtype variant inside the already-loosely-typed
 // `abilities`/`outcome` arrays (Parasite's faceUp clause, EMP Shockwave's Archon/Protoss
 // conditional bonus, Terran Combat 17/18's worker-move clause) — no UnitDefJson/CardDefJson field
@@ -9,6 +9,13 @@
 // with a new sibling `assist: boolean` now the actual discriminator for the five units that
 // cannot target ground or flying (Queen, Defiler, Science Vessel, High Templar, Arbiter — they
 // print `supportValue: 0`, same as Scourge, so absence was never a real distinct state). NOTE:
+// 35 -> 36 (rulesEngine commit 548e852, "Science Vessel's printed Detector trait") adds one field:
+// `UnitDefJson.abilities`, the unit's OWN printed, unconditional traits, as opposed to the ones a
+// card or module grants it conditionally. Present (as `[]`) on every unit; non-empty for exactly
+// one in the base game — Terran's Science Vessel, `[{"kind": "GrantsDetector"}]`. The engine
+// narrows what may sit here to a new `Ability.Innate` marker sub-interface, but the JSON is just
+// the same loosely-typed `kind`-tagged ability object the card/module `abilities` arrays already
+// carry, so it is modelled the same way here (`unknown[]`, see CardDefJson). NOTE:
 // this exporter uses plain `"kind"` tags (not `@kind`) and merges map keys in
 // as `"id"` (scalar values become `{id, value}`). See rulesEngine/docs/api-reference.md §9.4.
 
@@ -115,6 +122,13 @@ export interface UnitDefJson {
   /** schemaVersion 35: a plain printed number, never `null` — the engine's own field collapsed
    *  from `Optional<Integer>` to `int` (assist units print `0`, same as Scourge). */
   supportValue: number
+  /** schemaVersion 36: this unit's OWN printed, unconditional abilities (`Ability.Innate`), as
+   *  opposed to the ones a Combat card or module grants it for one skirmish. Always present,
+   *  `[]` for every base-game unit but Terran's Science Vessel, whose `KEY-BG-040` Detector is
+   *  printed on the Faction Sheet: `[{"kind": "GrantsDetector"}]`. Loosely typed for the same
+   *  reason `CardDefJson.abilities` is — the console never evaluates an ability, it only ever
+   *  describes one, and the engine keeps adding sealed subtypes. */
+  abilities: unknown[]
 }
 
 export interface PlanetDefJson {

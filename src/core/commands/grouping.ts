@@ -9,7 +9,7 @@ import { idKey } from '../model/ids.js'
 import type { EventCardId } from '../model/ids.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { CommandSpec, FieldSpec } from './catalogOfCommands.js'
-import { cardsGroupKey, needsResolutionEditor, resolutionNoun } from './resolutionEditor.js'
+import { cardsGroupKey, needsResolutionEditor, resolutionNoun, resolvedCardsOf } from './resolutionEditor.js'
 import { labelCommand, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
@@ -65,8 +65,12 @@ const COLLAPSIBLE_ASPECTS = new Set(['areaList', 'unitList', 'cardSet', 'eventCa
  */
 function collapseIsAnEditor(representative: Command, spec: CommandSpec, ctx: LabelCtx): boolean {
   if (!(spec.editable ?? []).some((a) => COLLAPSIBLE_ASPECTS.has(a))) return false
-  if (representative['@type'] !== 'PlayEventCard') return true
-  const cards = (representative as PlayEventCard).cards ?? []
+  // `ResolveDrawnEventCard` (rulesEngine cf028d6) must be asked the same question as
+  // `PlayEventCard`: its one drawn card may or may not need a real editor, and collapsing a flat
+  // list of complete alternatives into an editor is exactly the live defect this guard exists to
+  // prevent (see the doc comment above).
+  if (representative['@type'] !== 'PlayEventCard' && representative['@type'] !== 'ResolveDrawnEventCard') return true
+  const cards = resolvedCardsOf(representative)
   if (cards.length !== 1) return true
   return needsResolutionEditor(ctx.catalog?.eventCardDef(cards[0]!))
 }
@@ -143,14 +147,18 @@ function fieldOf(cmd: Command, name: string): unknown {
  * editor rather than submitting anything.
  */
 function collapsedLabel(representative: Command, count: number, spec: CommandSpec, ctx: LabelCtx): string {
-  if (representative['@type'] !== 'PlayEventCard') {
+  const type = representative['@type']
+  if (type !== 'PlayEventCard' && type !== 'ResolveDrawnEventCard') {
     return `${spec.summary} — ${count} legal arrangements (opens editor)`
   }
-  const cards = labelFieldValue('eventCardIdList', (representative as PlayEventCard).cards, ctx)
+  const cards = labelFieldValue('eventCardIdList', resolvedCardsOf(representative), ctx)
   // ONE read of the representative's resolutions, purely to name the space ("84 legal
   // placements" reads; "84 legal resolutions" is vaguer). No other command is inspected.
   const first: EventCardResolution | undefined = (representative as PlayEventCard).resolutions?.[0]?.value
-  return `execute ${cards} — ${count} legal ${resolutionNoun(first?.['@kind'])} (opens editor)`
+  // The verb differs: an ordinary card is "executed" from hand, whereas an Accelerated Progress
+  // draw is already half-executed and this only finishes it (rulesEngine cf028d6).
+  const verb = type === 'ResolveDrawnEventCard' ? 'finish executing' : 'execute'
+  return `${verb} ${cards} — ${count} legal ${resolutionNoun(first?.['@kind'])} (opens editor)`
 }
 
 function buildWithinType(items: readonly Command[], type: CommandType, ctx: LabelCtx, level: number): MenuNode[] {

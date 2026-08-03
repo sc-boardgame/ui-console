@@ -444,6 +444,24 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [],
     groupBy: [],
   },
+  // Accelerated Progress's second half (rulesEngine cf028d6). Offered only once the engine has
+  // ALREADY drawn the card and told this viewer which it is, so `card` is a one-entry choice in
+  // practice — but it is still a real wire field, so it gets a real `eventCardId` field rather
+  // than being folded away. `resolutions` mirrors `PlayEventCard`'s: the drawn card may itself
+  // need a resolution (or recurse into another card that does), and the engine enumerates the
+  // same cross product, so the same `eventCardResolution` editor collapse applies. `groupBy:
+  // ['card']` keeps the drill-down shape identical to `PlayEventCard`'s `groupBy: ['cards']`.
+  ResolveDrawnEventCard: {
+    type: 'ResolveDrawnEventCard',
+    phase: 'regrouping',
+    summary: 'resolve the drawn event card',
+    fields: [
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which drawn event card?', suggestFrom: 'view' }),
+      field({ name: 'resolutions', kind: 'eventCardResolutionMap', prompt: 'Resolution for each card?' }),
+    ],
+    editable: ['eventCardResolution'],
+    groupBy: ['card'],
+  },
   DiscardCombatCards: {
     type: 'DiscardCombatCards',
     phase: 'regrouping',

@@ -320,6 +320,15 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     }
     case 'DeclineEventCards':
       return 'decline event cards'
+    case 'ResolveDrawnEventCard': {
+      // Accelerated Progress's second half. `card` is the one the engine already drew and revealed
+      // to THIS viewer (`Event.EventCardDrawnForImmediateExecution` carries it for him alone), so
+      // naming it here leaks nothing he cannot already see — the same argument `PlayEventCard`'s
+      // branch above makes for its own `cards`.
+      const how = (cmd.resolutions ?? []).map((e) => describeResolution(e.value, ctx))
+      const head = `finish executing ${labelEventCard(cmd.card, ctx.catalog)} (drawn)`
+      return how.length > 0 ? `${head} — ${how.join('; ')}` : head
+    }
     case 'DiscardCombatCards':
       return `discard ${cmd.cards.length} card(s)`
     case 'PairSkirmish':

@@ -277,6 +277,18 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     if (cards.length > 0) return `you privately read your drawn event card(s): ${cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')}`
     return `${player} read their drawn event cards`
   },
+  // Accelerated Progress's draw (rulesEngine cf028d6). `card` is redacted to an `Optional` on the
+  // wire — present only for the drawer himself, absent for every other viewer — the same
+  // asymmetric shape `EventCardsRevealedToOwner` above already has, so this branches on field
+  // PRESENCE rather than on who the viewer is.
+  EventCardDrawnForImmediateExecution: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    if (card != null) {
+      return `you drew ${labelEventCard(card, ctx.catalog)} for immediate execution — it must be resolved before anything else`
+    }
+    return `${who(ctx, player)} drew an event card for immediate execution`
+  },
   EventCardExecuted: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
     const card = get<number>(ev, 'card')

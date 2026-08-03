@@ -98,6 +98,13 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   NoEventCardTurnPending: () => `nobody owes an event-card turn right now`,
   EventCardNotHeld: (r, ctx) => `${get<number>(r, 'card') != null ? ctx.catalog?.eventCardName(get<number>(r, 'card')!) ?? `#${get<number>(r, 'card')}` : 'that card'} isn't currently revealed for you`,
   EndDrawsNearCardMustBePlayedFirst: () => `a mandatory "The End Draws Near" card must be played, not skipped/declined`,
+  // Accelerated Progress's two-command split (rulesEngine cf028d6). The first is the precedence
+  // rule — same shape as `EndDrawsNearCardMustBePlayedFirst` above; the second names the card you
+  // actually owe, so the message can say which; the third is defensive on the engine's side (no
+  // base-game mechanic reshuffles the Event deck) and should never be seen in practice.
+  RecursiveEventCardResolutionMustBeResolvedFirst: () => `you already drew an event card for immediate execution — resolve that one first`,
+  NoRecursiveEventCardResolutionPending: (r, ctx) => `${get<number>(r, 'card') != null ? ctx.catalog?.eventCardName(get<number>(r, 'card')!) ?? `#${get<number>(r, 'card')}` : 'that card'} isn't an event card you owe an immediate resolution for`,
+  EventDeckExhausted: () => `the event deck is empty — there was no card left to draw`,
   NoDiscardOwed: () => `you aren't on the discard roster`,
   CardNotInHand: (r, ctx) => `${ctx.catalog?.cardName(get<number>(r, 'card') ?? -1) ?? `#${get<number>(r, 'card') ?? '?'}`} is not in your hand`,
 
