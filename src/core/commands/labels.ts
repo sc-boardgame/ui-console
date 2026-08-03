@@ -126,9 +126,13 @@ function retreatDestinationPlanetId(route: RouteId | null, ctx: LabelCtx): Plane
  *  * absent from `view.state.eventCards` entirely — another player's `Revealed` cards are
  *    stripped from your view (only `drawnEventCardCounts` survives), so an id we cannot find is
  *    an id we must not name.
- *  * `Revealed` (yours), `InPlayArea` (public to everyone), `InCommonPlayArea`, `Discarded` —
- *    name it. `InPlayArea` in particular is deliberately public across players: that is what
- *    lets Saboteur/Informant's `ChooseOpponentsEventCardChoice` list opponents' cards by name.
+ *  * `Revealed` (yours), `DrawnForImmediateExecution` (yours), `InPlayArea` (public to everyone),
+ *    `InCommonPlayArea`, `Discarded` — name it. `InPlayArea` in particular is deliberately public
+ *    across players: that is what lets Saboteur/Informant's `ChooseOpponentsEventCardChoice` list
+ *    opponents' cards by name. `DrawnForImmediateExecution` (rulesEngine cf028d6) is named for the
+ *    same reason `Revealed` is — its owner DREW it and already knows it, and the engine strips it
+ *    from every other viewer's `PlayerView` outright, so an id we can still see here is one we may
+ *    name. Hiding it would leave the resolution editor unable to say what it is resolving.
  *
  * Without a `view` we cannot classify the id, so we do not name it — the safe direction.
  */
@@ -320,6 +324,15 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     }
     case 'DeclineEventCards':
       return 'decline event cards'
+    case 'ResolveDrawnEventCard': {
+      // Accelerated Progress's second half. `card` is the one the engine already drew and revealed
+      // to THIS viewer (`Event.EventCardDrawnForImmediateExecution` carries it for him alone), so
+      // naming it here leaks nothing he cannot already see — the same argument `PlayEventCard`'s
+      // branch above makes for its own `cards`.
+      const how = (cmd.resolutions ?? []).map((e) => describeResolution(e.value, ctx))
+      const head = `finish executing ${labelEventCard(cmd.card, ctx.catalog)} (drawn)`
+      return how.length > 0 ? `${head} — ${how.join('; ')}` : head
+    }
     case 'DiscardCombatCards':
       return `discard ${cmd.cards.length} card(s)`
     case 'PairSkirmish':

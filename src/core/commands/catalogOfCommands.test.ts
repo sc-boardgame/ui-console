@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 
-// The 65-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
-// combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up) — mirrors
-// rulesEngine/docs/data/wire-manifest.json's `commands`.
+// The 66-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
+// combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up, plus
+// `ResolveDrawnEventCard` — rulesEngine cf028d6 split Accelerated Progress's draw from its
+// resolution into two commands) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
 const EXPECTED_ROSTER = [
   'ChooseFaction',
   'PlacePlanet',
@@ -30,6 +31,7 @@ const EXPECTED_ROSTER = [
   'DestroyTransport',
   'PlayEventCard',
   'DeclineEventCards',
+  'ResolveDrawnEventCard',
   'DiscardCombatCards',
   'PairSkirmish',
   'UnpairSkirmish',
@@ -77,9 +79,9 @@ const EXPECTED_ROSTER = [
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 65-command roster', () => {
+  it('covers exactly the 66-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(65)
+    expect(EXPECTED_ROSTER).toHaveLength(66)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {

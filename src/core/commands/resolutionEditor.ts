@@ -376,22 +376,56 @@ export function cardsGroupKey(cards: readonly EventCardId[]): string {
   return [...cards].sort((a, b) => a - b).join('+')
 }
 
+/** The loose shape both resolution-bearing commands share on the wire. */
+export interface ResolutionBearingCommand {
+  '@type': string
+  cards?: readonly EventCardId[]
+  card?: EventCardId
+  resolutions?: readonly { key: EventCardId; value: EventCardResolution }[]
+}
+
 /**
- * Every distinct `EventCardResolution` the offered `PlayEventCard` commands carry for `card`,
- * among the candidates whose `cards` list matches `cards`. This is doc 03 §7.2.1's "fetch
- * candidates only when the leaf is opened": grouping.ts never calls it, the editor does, once.
+ * The Event cards a resolution-bearing command addresses, as a list, whichever of the two shapes
+ * it is: `PlayEventCard.cards` (a batch — Versatile Strategy can raise the per-turn execution
+ * limit above one) or `ResolveDrawnEventCard.card` (always exactly one, rulesEngine cf028d6).
+ * Every place that used to read `.cards` directly goes through this, so the second shape can
+ * never be handled in three places and missed in a fourth.
+ */
+export function resolvedCardsOf(command: ResolutionBearingCommand): readonly EventCardId[] {
+  if (command['@type'] === 'PlayEventCard') return command.cards ?? []
+  if (command['@type'] === 'ResolveDrawnEventCard') return command.card != null ? [command.card] : []
+  return []
+}
+
+/**
+ * Every distinct `EventCardResolution` the offered `PlayEventCard`/`ResolveDrawnEventCard`
+ * commands carry for `card`, among the candidates of the same `@type` whose own card list
+ * matches `cards`. This is doc 03 §7.2.1's "fetch candidates only when the leaf is opened":
+ * grouping.ts never calls it, the editor does, once.
+ *
+ * `type` is matched too, not just the card list: after rulesEngine cf028d6 the same Event card
+ * can legitimately appear under BOTH `@type`s (played from hand, or finishing an Accelerated
+ * Progress draw), and their candidate resolutions are different offers that must not merge.
  */
 export function candidateResolutionsFor(
-  commands: readonly { '@type': string; cards?: readonly EventCardId[]; resolutions?: readonly { key: EventCardId; value: EventCardResolution }[] }[],
+  // Deliberately only `'@type'` here, so a whole `Command[]` (the legal-command list, as the
+  // editor has it) is assignable. Narrowing to `ResolutionBearingCommand` would collide with
+  // sibling variants that print an unrelated `card` — `PlaceStandardCard.card` is a `CardId`,
+  // not an `EventCardId` — so the cast happens after the `@type` check, not before it.
+  commands: readonly { '@type': string }[],
   cards: readonly EventCardId[],
   card: EventCardId,
+  type: string = 'PlayEventCard',
 ): EventCardResolution[] {
   const wanted = cardsGroupKey(cards)
   const seen = new Set<string>()
   const out: EventCardResolution[] = []
-  for (const command of commands) {
-    if (command['@type'] !== 'PlayEventCard' || !command.cards) continue
-    if (cardsGroupKey(command.cards) !== wanted) continue
+  for (const candidate of commands) {
+    if (candidate['@type'] !== type) continue
+    const command = candidate as ResolutionBearingCommand
+    const own = resolvedCardsOf(command)
+    if (own.length === 0) continue
+    if (cardsGroupKey(own) !== wanted) continue
     for (const entry of command.resolutions ?? []) {
       if (entry.key !== card) continue
       const key = idKey(entry.value)

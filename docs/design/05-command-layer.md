@@ -6,13 +6,13 @@ decoder accepts.
 
 ## `COMMAND_SPECS` (`core/commands/catalogOfCommands.ts`)
 
-One record per `@type` — all 65 commands (the base game, M9's combat abilities/keywords, and
+One record per `@type` — all 66 commands (the base game, M9's combat abilities/keywords, and
 iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up) — carrying: `phase` (which game context it
 belongs to), `summary` (menu label), `fields` (ordered `FieldSpec`s: name + kind +
 optionality + prompt metadata), `groupBy` (the drill-down key order), `editable` (which
 client-filled aspects it has: `payment`, `cardSet`, `unitList`, `areaList`). This table is the
 single source read by grouping, labels, the serializer, and the composer; a test pins it to
-exactly the 65-command roster, and the cross-repo drift alarm (ch. 8) pins the roster *and
+exactly the 66-command roster, and the cross-repo drift alarm (ch. 8) pins the roster *and
 field lists* to the engine's actual sealed hierarchy. The M9 additions (`UseStartOfBattleAbility`
 — the one carrying an editable `payment` — plus `UseConsume`, `PassStartOfBattleAbilities`,
 `WithdrawCloakedUnit`, `DeclineCloakWithdrawal`, `ChooseEndOfDestroyUnitsCasualty`, `UseRecall`,

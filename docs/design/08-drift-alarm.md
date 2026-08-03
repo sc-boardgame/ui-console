@@ -32,8 +32,10 @@ instead of silently drifting.
   cheap enough to never need per-variant maintenance. A non-record variant throws — it would
   need a manifest-shape rethink, not silent tolerance.
 - **`docs/data/wire-manifest.json`** — the committed copy
-  (`manifestVersion: 1`; currently 65 commands, 115 redacted events, 118 rejections, as of the
-  iteration-5 M11.6 close-out).
+  (`manifestVersion: 1`; currently 66 commands, 117 redacted events, 130 rejections, as of
+  rulesEngine `70a79f8` — the Accelerated Progress two-command split, `cf028d6`, is the most
+  recent variant-adding change: `Command.ResolveDrawnEventCard`,
+  `RedactedEvent.EventCardDrawnForImmediateExecution`, and three rejections).
 - **`engine.WireManifestTest`** — fails the build when the committed file no longer matches
   the hierarchies, always writing the fresh copy to
   `build/reports/wire-manifest/wire-manifest.json` (regeneration = copy it over the committed

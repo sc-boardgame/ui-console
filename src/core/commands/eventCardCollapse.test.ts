@@ -64,6 +64,18 @@ function play(cards: number[], resolution?: EventCardResolution): Command {
   } as unknown as Command
 }
 
+/** The same payload shape for `ResolveDrawnEventCard` (rulesEngine cf028d6) — one `card`, not a
+ *  `cards` batch. The collapse guard must read this shape too, or Accelerated Progress reopens
+ *  the very defect this file exists for, one command type over. */
+function resolveDrawn(card: number, resolution?: EventCardResolution): Command {
+  return {
+    '@type': 'ResolveDrawnEventCard',
+    player: 'player1',
+    card,
+    resolutions: resolution === undefined ? [] : [{ key: card, value: resolution }],
+  } as unknown as Command
+}
+
 /**
  * `LegalCommandGenerator.depleteAreasChoices` for `DepleteAreas(1, false)`: every
  * resource-providing, not-yet-FULLY_DEPLETED area, alone, and nothing else — no empty choice
@@ -146,6 +158,42 @@ describe('needsResolutionEditor — form vs pick, over the real designs', () => 
     // Same safe-direction rule the redaction labels use: without the design we cannot tell a
     // 4-entry pick from a 3,000-entry cross product.
     expect(needsResolutionEditor(undefined)).toBe(true)
+  })
+})
+
+// rulesEngine cf028d6: Accelerated Progress's drawn card is finished by `ResolveDrawnEventCard`,
+// a second command carrying the same nested `EventCardResolution`. It gets the same
+// `editable: ['eventCardResolution']` flag as `PlayEventCard` — so it needs the same per-CARD
+// guard, or the defect this file documents comes straight back on the new command.
+describe('ResolveDrawnEventCard is held to the same per-card collapse rule', () => {
+  it('a flat list of complete alternatives stays one honest leaf each — no editor', () => {
+    const commands = [
+      resolveDrawn(16, { '@kind': 'DepleteAreasChoice', areas: [area('braken', 1)] }),
+      resolveDrawn(16, { '@kind': 'DepleteAreasChoice', areas: [area('braken', 2)] }),
+      resolveDrawn(16, { '@kind': 'DepleteAreasChoice', areas: [area('char', 0)] }),
+    ]
+    const tree = buildMenuTree(commands, ctx)
+    expect(tree).toHaveLength(3)
+    for (const node of tree) {
+      expect(node.kind).toBe('leaf')
+      if (node.kind !== 'leaf') continue
+      expect(node.collapsedCount).toBeUndefined()
+      expect(node.label).not.toContain('opens editor')
+    }
+  })
+
+  it("a real cross product still collapses, and says it is FINISHING the drawn card", () => {
+    const commands: Command[] = []
+    for (let option = 0; option < 3; option++) {
+      for (let areaIndex = 0; areaIndex < 28; areaIndex++) {
+        commands.push(resolveDrawn(21, { '@kind': 'GainUnitsChoice', optionIndex: option, planet: 'char', areaIndex }))
+      }
+    }
+    const tree = buildMenuTree(commands, ctx)
+    expect(tree).toHaveLength(1)
+    if (tree[0]?.kind !== 'leaf') throw new Error('expected one collapsed leaf')
+    expect(tree[0].collapsedCount).toBe(84)
+    expect(tree[0].label).toBe('finish executing #21 Scouting Party — 84 legal placements (opens editor)')
   })
 })
 

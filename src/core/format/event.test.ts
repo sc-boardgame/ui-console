@@ -110,6 +110,27 @@ describe('redaction-aware branches', () => {
     })
   })
 
+  // rulesEngine cf028d6: `card` is an Optional on the wire — present only for the drawer, empty
+  // for everyone else — the same asymmetric redaction `EventCardsRevealedToOwner` above uses.
+  describe('EventCardDrawnForImmediateExecution', () => {
+    it('names the card for the drawer himself and says it blocks everything else', () => {
+      const ev: RedactedEvent = { '@kind': 'EventCardDrawnForImmediateExecution', player: 'raynor', card: 5 }
+      const out = formatEvent(ev, ctx('raynor'))
+      expect(out).toContain('you drew')
+      expect(out).toContain('resolved before anything else')
+    })
+
+    it('degrades to the generic sentence for every other viewer (card absent)', () => {
+      const ev: RedactedEvent = { '@kind': 'EventCardDrawnForImmediateExecution', player: 'kerrigan', card: null }
+      expect(formatEvent(ev, ctx('raynor'))).toBe('kerrigan drew an event card for immediate execution')
+    })
+
+    it('never leaks an identity when the field is simply missing', () => {
+      const ev: RedactedEvent = { '@kind': 'EventCardDrawnForImmediateExecution', player: 'kerrigan' }
+      expect(formatEvent(ev, ctx('raynor'))).toBe('kerrigan drew an event card for immediate execution')
+    })
+  })
+
   describe('FactionDecksSplit', () => {
     it('own viewer sees deck sizes', () => {
       const ev: RedactedEvent = {
