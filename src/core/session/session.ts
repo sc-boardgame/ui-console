@@ -72,6 +72,13 @@ interface Seat {
   token: string
   client: ServerClientLike
   log: EventLog
+  /**
+   * Set only once this seat has been told its history is unreplayable (`GameSession
+   * .handleBootstrapRequired`) — the seq it must resume from instead of its own `log.lastSeq`.
+   * `undefined` for every seat in an ordinary session, which is the case worth optimising for: it
+   * means "still willing to backfill my whole log". See {@link GameSession.bootstrap}.
+   */
+  retainedFromSeq?: number
 }
 
 export class GameSession {
@@ -177,23 +184,83 @@ export class GameSession {
     await this.bootstrap()
   }
 
-  /** Fetch a fresh view for the active seat and (re)subscribe the event stream from its seq. */
+  /**
+   * Fetch a fresh view for the active seat and (re)subscribe its event stream.
+   *
+   * ## The stream resumes from THIS SEAT'S OWN log, not from the view's seq (hotseat bug)
+   *
+   * Every seat has its own {@link EventLog}, but only ONE stream exists at a time — the active
+   * seat's — and {@link handleIncomingEvent} files whatever it delivers under whichever seat is
+   * active. So a seat that became active mid-game used to start streaming from the view's seq, i.e.
+   * from *now*, and never learned anything that happened before its first activation. Its log
+   * covered only the stretches during which it happened to be the active seat.
+   *
+   * That is invisible in a single-seat client and wrong in every hotseat one. The maintainer's
+   * report: *"the event log is partly redacted, only showing events that belong to the currently
+   * selected player."* Downstream, `ui-browser`'s console keeps one tail across all seats, tags each
+   * entry with the seat that received it, dedups PER SEAT, and filters the feed to the active seat —
+   * all correct, and all resting on the assumption written into its own `appendEvent` comment:
+   * *"Every seat streams the same events, each redacted for its own viewer."* This line is what
+   * makes that true. Without it each event exists exactly once, filed under whoever was active, and
+   * the filter shows each player a log full of holes decided by who was on turn.
+   *
+   * `seat.log.lastSeq` is the right resume point and it is per seat by construction: the server
+   * replays `(lastSeen, watermark]` **re-redacted for the requesting seat** (`SseChannel.backfill`),
+   * so activating a seat backfills exactly what that seat missed, phrased for that seat.
+   * `undefined` — a seat that has never received anything — resumes from `0`, i.e. the whole game
+   * so far, which is also what a client joining a game in progress should see.
+   *
+   * Replayed events are not appended blindly: {@link insertEvent} drops anything `seat.log` already
+   * holds, so switching back and forth costs a replay the log then discards, and `onEvent` fires
+   * only for events genuinely new to that seat.
+   *
+   * `retainedFromSeq` is the fallback for the one case a full backfill cannot serve — see
+   * {@link handleBootstrapRequired}.
+   */
   async bootstrap(): Promise<void> {
     const seat = this.requireActiveSeat()
     this.stream?.stop()
     const { seq, view } = await seat.client.getView()
     this.viewCache = { seq, view }
     this.viewStale = false
+    // `?? 0`, never `?? seq`: a seat with no log of its own wants the history, not "from now".
+    const resumeFrom = seat.retainedFromSeq ?? seat.log.lastSeq ?? 0
     this.stream = this.streamFactory(seat.client, {
-      fromSeq: seq,
+      fromSeq: resumeFrom,
       onEvent: (s, ev) => this.handleIncomingEvent(s, ev),
-      onBootstrapRequired: () => {
-        this.callbacks.onNotice?.('⟳ fell behind the event stream — resyncing from a fresh snapshot')
-        void this.bootstrap().catch(() => {})
-      },
+      onBootstrapRequired: () => this.handleBootstrapRequired(seat, seq),
       onStateChange: (state) => this.callbacks.onConnectionState?.(state),
     })
     this.stream.start()
+  }
+
+  /**
+   * The server refused to replay from our resume point — the gap is wider than its retention window
+   * (`SseChannel.DEFAULT_RETENTION_WINDOW`, 10_000 events).
+   *
+   * Re-bootstrapping unchanged would ask from the same too-old seq and be refused again, forever.
+   * That loop is newly reachable *because* of the per-seat resume above: before it, `fromSeq` was
+   * always the view's own (current) seq, so the gap was ~0 and this branch was effectively dead.
+   *
+   * So the seat gives up backfilling and pins itself to the snapshot seq it just fetched, accepting
+   * a permanent hole in its own log rather than an unusable session. `retainedFromSeq` is sticky and
+   * scoped to THAT seat — every other seat still attempts its own full backfill — and it only ever
+   * moves forward, so a later switch cannot walk it back into the same refusal.
+   *
+   * The first notice is deliberately more explicit than the old shared one, because under the new
+   * resume rule this means "some of this seat's history is gone for good", not merely "we
+   * re-snapshotted".
+   */
+  private handleBootstrapRequired(seat: Seat, snapshotSeq: number): void {
+    const first = seat.retainedFromSeq === undefined
+    if (first || snapshotSeq > seat.retainedFromSeq!) seat.retainedFromSeq = snapshotSeq
+    this.callbacks.onNotice?.(
+      first
+        ? `⟳ ${seat.player}: too far behind to replay this seat's full log — resuming from a fresh `
+          + 'snapshot (earlier entries for this seat are unavailable)'
+        : '⟳ fell behind the event stream — resyncing from a fresh snapshot',
+    )
+    void this.bootstrap().catch(() => {})
   }
 
   /** Force a full re-bootstrap (FR-3.5). */
