@@ -278,3 +278,138 @@ describe('GameSession', () => {
     expect(f.session.activeSeat).toBe('player2')
   })
 })
+
+/**
+ * The hotseat event-log bug: *"the event log is partly redacted, only showing events that belong to
+ * the currently selected player."*
+ *
+ * Only one stream exists at a time (the active seat's), and `handleIncomingEvent` files whatever it
+ * delivers under whichever seat is active. The stream used to resume from the VIEW's seq — "from
+ * now" — so a seat activated mid-game never learned anything older than its first activation, and
+ * its log covered only the stretches during which it was the active seat. A consumer that filters
+ * one shared tail down to the active seat (which `ui-browser`'s `EventFeed` does) then shows each
+ * player a log full of holes, decided by who happened to be on turn.
+ *
+ * The fix resumes from THAT SEAT'S OWN `log.lastSeq`, which the server answers by replaying
+ * `(lastSeen, watermark]` re-redacted for the requesting seat. These tests pin the resume ARITHMETIC
+ * — the half that lives in this repo — not the server's redaction.
+ */
+describe('GameSession — per-seat event backfill (hotseat)', () => {
+  const ev = (kind: string): RedactedEvent => ({ '@kind': kind }) as RedactedEvent
+
+  it('resumes a never-streamed seat from 0, not from the current view seq', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.emit(1, ev('OrderPlaced'))
+    f.emit(2, ev('OrderPlaced'))
+
+    await f.session.setActiveSeat('player2')
+
+    // THE REGRESSION. This used to be the view's seq (≈ "now"), so player2 silently skipped every
+    // event above and its log began empty — the holes the maintainer saw.
+    expect(f.streams.at(-1)!.opts.fromSeq).toBe(0)
+  })
+
+  it("resumes each seat from ITS OWN high-water mark, never the other seat's", async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    for (let s = 1; s <= 10; s++) f.emit(s, ev('OrderPlaced'))
+
+    await f.session.setActiveSeat('player2')
+    expect(f.streams.at(-1)!.opts.fromSeq).toBe(0) // player2 has nothing yet
+    // The server's backfill for player2, re-redacted for player2, plus two newer events.
+    for (let s = 1; s <= 12; s++) f.emit(s, ev('OrderPlaced'))
+
+    await f.session.setActiveSeat('player1')
+    // 10, not 12: player1 asks for what PLAYER1 is missing. Reading the other seat's cursor here
+    // would silently skip 11-12 for player1 forever.
+    expect(f.streams.at(-1)!.opts.fromSeq).toBe(10)
+  })
+
+  it('gives every seat its own copy of the same seq — what a per-seat consumer dedups on', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    const seen: { seq: number; seat: string }[] = []
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.session.on({ onEvent: (seq, _e, seat) => seen.push({ seq, seat }) })
+
+    f.emit(1, ev('OrderPlaced'))
+    await f.session.setActiveSeat('player2')
+    f.emit(1, ev('OrderPlaced')) // the same event, replayed and re-redacted for player2
+
+    // Both seats report seq 1. `ui-browser`'s `appendEvent` dedups PER SEAT precisely so both
+    // survive; a tail-wide seq guard would drop the second and reintroduce the holes.
+    expect(seen).toEqual([
+      { seq: 1, seat: 'player1' },
+      { seq: 1, seat: 'player2' },
+    ])
+  })
+
+  it("keeps each seat's own log complete and independently addressable", async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.emit(1, ev('OrderPlaced'))
+    f.emit(2, ev('OrderPlaced'))
+
+    await f.session.setActiveSeat('player2')
+    for (let s = 1; s <= 3; s++) f.emit(s, ev('OrderPlaced')) // backfill + one new
+
+    expect(f.session.eventLog('player1').map((e) => e.seq)).toEqual([1, 2])
+    expect(f.session.eventLog('player2').map((e) => e.seq)).toEqual([1, 2, 3])
+  })
+
+  /**
+   * The loop this fix newly makes reachable: asking from a seq older than the server's retention
+   * window is refused, and a naive re-bootstrap would ask from the same seq again, forever. The seat
+   * pins itself to the snapshot seq instead and accepts a permanent hole in its own log.
+   */
+  describe("bootstrap-required (gap wider than the server's retention window)", () => {
+    it('does not re-ask from the refused seq, and does not loop', async () => {
+      const f = makeFakes({ t1: 'player1' })
+      await f.session.addSeat('t1')
+      expect(f.streams).toHaveLength(1)
+      expect(f.streams[0]!.opts.fromSeq).toBe(0) // the ask that gets refused
+
+      f.streams[0]!.opts.onBootstrapRequired?.()
+      await sleep(10)
+
+      expect(f.streams).toHaveLength(2) // exactly one retry, not a storm
+      expect(f.streams.at(-1)!.opts.fromSeq).toBeGreaterThan(0)
+    })
+
+    it("says plainly that this seat's earlier history is gone, not just 'resyncing'", async () => {
+      const f = makeFakes({ t1: 'player1' })
+      const notices: string[] = []
+      await f.session.addSeat('t1')
+      f.session.on({ onNotice: (line) => notices.push(line) })
+
+      f.streams[0]!.opts.onBootstrapRequired?.()
+      await sleep(10)
+
+      expect(notices).toHaveLength(1)
+      expect(notices[0]).toContain('player1')
+      expect(notices[0]).toContain('unavailable')
+    })
+
+    it('is sticky per seat — a later switch cannot walk it back into the same refusal', async () => {
+      const f = makeFakes({ t1: 'player1', t2: 'player2' })
+      await f.session.addSeat('t1')
+      await f.session.addSeat('t2')
+
+      f.streams[0]!.opts.onBootstrapRequired?.()
+      await sleep(10)
+      const pinned = f.streams.at(-1)!.opts.fromSeq
+
+      // player2 is unaffected: it still attempts its own full backfill.
+      await f.session.setActiveSeat('player2')
+      expect(f.streams.at(-1)!.opts.fromSeq).toBe(0)
+
+      // …and player1 comes back to its pin, never to the refused 0.
+      await f.session.setActiveSeat('player1')
+      expect(f.streams.at(-1)!.opts.fromSeq).toBe(pinned)
+    })
+  })
+})
