@@ -493,9 +493,14 @@ export interface Unit {
   heroFrom: LeadershipCardId | null
 }
 
-/** A unit's planet + area, or `undefined` when it is held off-board on a Leadership card. */
+/**
+ * A unit's planet + area, or `undefined` when it is held off-board on a Leadership card. Also
+ * `undefined` for a malformed/absent `location`, per this layer's never-throw rule: a formatter
+ * that crashes on an unexpected wire shape takes the whole screen with it, and a missing area
+ * suffix is the honest degradation.
+ */
 export function unitArea(unit: Unit): { planet: PlanetId; areaIndex: number } | undefined {
-  return unit.location['@kind'] === 'InArea'
+  return unit.location?.['@kind'] === 'InArea'
     ? { planet: unit.location.planet, areaIndex: unit.location.areaIndex }
     : undefined
 }

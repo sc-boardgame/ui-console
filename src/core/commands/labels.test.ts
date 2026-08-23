@@ -1,3 +1,4 @@
+import { NO_PAYMENT } from '../model/commands.js'
 import { describe, expect, it } from 'vitest'
 import type {
   ChooseSpecialResearchCapability,
@@ -130,13 +131,13 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
 
   it('PurchaseTechnology resolves cost from the catalog by tech name', () => {
     const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Siege Tech', payment: [] }
+    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Siege Tech', payment: NO_PAYMENT }
     expect(labelCommand(cmd, { catalog: techCatalog() })).toBe('purchase technology "Siege Tech" (paying 2 mineral 1 gas)')
   })
 
   it('PurchaseTechnology falls back to the bare name on a catalog miss', () => {
     const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Unknown Tech', payment: [] }
+    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Unknown Tech', payment: NO_PAYMENT }
     expect(labelCommand(cmd, { catalog: techCatalog() })).toBe('purchase technology "Unknown Tech"')
     expect(labelCommand(cmd, {})).toBe('purchase technology "Unknown Tech"')
   })
@@ -144,7 +145,7 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
   it('useSpecialDiscount appends the discount note to a build label', () => {
     const ctx: LabelCtx = {}
     const order = { owner: 'raynor', type: 'BUILD', special: true, index: 0 } as const
-    const cmd = { '@type': 'BuildBase' as const, player: 'raynor', order, areaIndex: 1, payment: [], useSpecialDiscount: true }
+    const cmd = { '@type': 'BuildBase' as const, player: 'raynor', order, areaIndex: 1, payment: NO_PAYMENT, useSpecialDiscount: true }
     expect(labelCommand(cmd, ctx)).toBe('build a base in area 1 (−1 resource, special order discount)')
     const noDiscount = { ...cmd, useSpecialDiscount: false }
     expect(labelCommand(noDiscount, ctx)).toBe('build a base in area 1')
@@ -472,7 +473,10 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       case 'upgrade':
         return { '@kind': 'Building', id: 'terran_barracks' }
       case 'payment':
-        return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+        return {
+          workers: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+          tokens: [],
+        }
       case 'enum':
         return 'BUILD'
       case 'string':
@@ -487,6 +491,21 @@ describe('no user-visible label ever contains the text `undefined`', () => {
         return [47]
       case 'bool':
         return true
+      // ── Brood War field kinds ──────────────────────────────────────────────
+      case 'leadershipCardId':
+        return { faction: 'MENGSK', stage: 'I', index: 0 }
+      case 'guardTokenId':
+        return { owner: 'raynor', index: 0 }
+      case 'areaResourceCardIdSet':
+        return [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }]
+      case 'resourceTokenMap':
+        return [{ key: 'MINERAL', value: 2 }]
+      case 'leadershipCardResolution':
+        return { '@kind': 'GrantsResourceTokensChoice', tokens: [{ key: 'GAS', value: 1 }] }
+      case 'heroRetaliationTarget':
+        return { '@kind': 'DestroyUnit', unit: { type: 'terran_marine', index: 3 } }
+      case 'collateralDamageChoice':
+        return { '@kind': 'DestroyBase' }
     }
   }
 
@@ -545,9 +564,9 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       { '@kind': 'SwapZAxisRouteEndpointsChoice', routeA: 4, routeAMajorEnd: true, routeB: 5, routeBMajorEnd: false },
       { '@kind': 'RelocateUnitsChoice', units: [], planet: 'char', areaIndex: 0 },
       { '@kind': 'RelocateUnitsChoice', units: [{ type: 'terran_marine', index: 3 }], planet: 'char', areaIndex: 0 },
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: [] },
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: [] },
-      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: [], addOneToHand: false },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: NO_PAYMENT },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: NO_PAYMENT },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: NO_PAYMENT, addOneToHand: false },
       { '@kind': 'ChooseOpponentsEventCardChoice', card: 5 },
       { '@kind': 'GainConquestPointChoice' },
       { '@kind': 'ExecuteAnotherEventCardChoice', card: 5 },
@@ -576,8 +595,10 @@ describe('unit labels name the area the unit stands in', () => {
       player: 'raynor',
       state: {
         units: [
-          { key: { type: 'terran_marine', index: 3 }, value: { id: { type: 'terran_marine', index: 3 }, controller: 'raynor', planet: 'char', areaIndex: 2 } },
-          { key: { type: 'terran_marine', index: 4 }, value: { id: { type: 'terran_marine', index: 4 }, controller: 'raynor', planet: 'char', areaIndex: 0 } },
+          // engine BW3.1 (Decision D11): a unit's position is the sealed `UnitLocation`, because
+          // Covert Operations / Conclave Fleet hold built units off-board on the card itself.
+          { key: { type: 'terran_marine', index: 3 }, value: { id: { type: 'terran_marine', index: 3 }, controller: 'raynor', location: { '@kind': 'InArea', planet: 'char', areaIndex: 2 } } },
+          { key: { type: 'terran_marine', index: 4 }, value: { id: { type: 'terran_marine', index: 4 }, controller: 'raynor', location: { '@kind': 'InArea', planet: 'char', areaIndex: 0 } } },
         ],
         routes: [],
         eventCards: [],

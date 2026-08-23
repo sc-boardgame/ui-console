@@ -1,3 +1,4 @@
+import { NO_PAYMENT } from '../model/commands.js'
 import { describe, expect, it } from 'vitest'
 import type { EventCardResolution } from '../model/commands.js'
 import type { PlayerView } from '../model/view.js'
@@ -111,13 +112,13 @@ describe('toResolution / selectionFrom', () => {
       wire: {
         '@kind': 'PurchaseBuildingOrModuleChoice',
         upgrade: { '@kind': 'Building', id: 'shipyard' },
-        payment: [],
+        payment: NO_PAYMENT,
       },
     },
     {
       name: 'PurchaseTechnologyChoice',
       model: 'purchaseTechnology',
-      wire: { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: [], addOneToHand: true },
+      wire: { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: NO_PAYMENT, addOneToHand: true },
     },
     {
       name: 'ChooseOpponentsEventCardChoice',
@@ -287,19 +288,19 @@ describe('resolutionModelsFor', () => {
   it('GrantsBuildingOrModule carries each candidate\'s canonical payment and the free flag', () => {
     const d = def([{ kind: 'GrantsBuildingOrModule', free: true }], 29, 'Brilliant Engineering')
     const [model] = resolutionModelsFor(29, d, [
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'shipyard' }, payment: [] },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'shipyard' }, payment: NO_PAYMENT },
     ], {})
     if (model?.kind !== 'purchaseBuildingOrModule') throw new Error('expected purchaseBuildingOrModule')
     expect(model.free).toBe(true)
-    expect(model.upgrades.items[0]?.payment).toEqual([])
+    expect(model.upgrades.items[0]?.payment).toEqual(NO_PAYMENT)
     expect(freeNoticeLine(model)).toBe('free — payment must be empty')
   })
 
   it('GrantsTechnology reports addOneToHandAllowed only when a candidate actually offered it', () => {
     const d = def([{ kind: 'GrantsTechnology', free: false }], 22, 'Technological Advance')
     const withBranch = resolutionModelsFor(22, d, [
-      { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: [], addOneToHand: false },
-      { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: [], addOneToHand: true },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: NO_PAYMENT, addOneToHand: false },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: NO_PAYMENT, addOneToHand: true },
     ], {})[0]!
     if (withBranch.kind !== 'purchaseTechnology') throw new Error('expected purchaseTechnology')
     expect(withBranch.addOneToHandAllowed).toBe(true)
@@ -307,7 +308,7 @@ describe('resolutionModelsFor', () => {
     expect(freeNoticeLine(withBranch)).toBeUndefined()
 
     const withoutBranch = resolutionModelsFor(22, d, [
-      { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: [], addOneToHand: false },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'Siege Tech', payment: NO_PAYMENT, addOneToHand: false },
     ], {})[0]!
     if (withoutBranch.kind !== 'purchaseTechnology') throw new Error('expected purchaseTechnology')
     expect(withoutBranch.addOneToHandAllowed).toBe(false)

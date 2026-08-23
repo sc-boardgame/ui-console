@@ -17,8 +17,6 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -29,15 +27,18 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     eventCards: [
       { id: 30, printedName: 'Emergency Repairs', kind: 'NORMAL', stage: 'I', keepInPlayArea: false, cardText: 'Draw an event card.', abilities: [], strategy: false, effects: [] },
     ],
-    combatCardHandLimit: [],
     ordersPerRound: 3,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
     specialVictoryObjectives: [],
+    // Catalog schemaVersion 65 (Brood War): the seven per-faction scalars moved into
+    // `factionSheets`; these four entries and the guard-token cap are new.
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
     ...overrides,
   }
   return new CatalogIndex(base)

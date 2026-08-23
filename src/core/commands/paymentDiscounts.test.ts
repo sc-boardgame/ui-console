@@ -28,6 +28,7 @@
 // Every catalog fixture below is REAL engine data, cross-checked against `catalog.golden.json` by
 // the last describe block so the copy cannot drift silently.
 
+import { NO_PAYMENT, workersOnly } from '../model/commands.js'
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -70,9 +71,14 @@ const REAL_PERMANENT_RESOURCES = [
   { type: 'GAS', capacity: 2 },
 ]
 
+// Verified against the engine's golden catalog by the suite at the bottom of this file. Two data
+// changes came with the Brood War arc: `unlocksUnit` became the list `unlocksUnits` (a Brood War
+// building can unlock more than one unit) and every def gained `availability`. The Barracks II cost
+// also changed — engine `f023c00` fixed the printed base-game cost from 1 mineral 1 gas to 1
+// mineral — which is a real rules correction, not a schema detail.
 const REAL_BUILDINGS = [
-  { id: 'terran_factory_1', race: 'TERRAN', printedName: 'Factory', level: 1, cost: { mineral: 2, gas: 0 }, unlocksUnit: 'terran_vulture', track: 'SECOND' },
-  { id: 'terran_barracks_2', race: 'TERRAN', printedName: 'Barracks', level: 2, cost: { mineral: 1, gas: 1 }, unlocksUnit: 'terran_firebat', track: 'FIRST' },
+  { id: 'terran_factory_1', race: 'TERRAN', printedName: 'Factory', level: 1, cost: { mineral: 2, gas: 0 }, unlocksUnits: ['terran_vulture'], track: 'SECOND', availability: 'BOTH' },
+  { id: 'terran_barracks_2', race: 'TERRAN', printedName: 'Barracks', level: 2, cost: { mineral: 1, gas: 0 }, unlocksUnits: ['terran_firebat'], track: 'FIRST', availability: 'BASE_ONLY' },
 ]
 
 const REAL_RESOURCE_CARDS = [
@@ -96,7 +102,9 @@ const AREA_MINERAL = { '@kind': 'AreaResourceCardId', planet: 'abaddon', areaInd
 const AREA_GAS = { '@kind': 'AreaResourceCardId', planet: 'antiga_prime', areaIndex: 0 } as const
 
 function pay(...entries: [typeof MINERAL | typeof GAS | typeof AREA_MINERAL | typeof AREA_GAS, number][]): PaymentWire {
-  return entries.map(([key, value]) => ({ key, value })) as PaymentWire
+  // The Brood War `Payment` shape: a worker assignment plus resource tokens. These fixtures are
+  // all base-ruleset, so the token half is always empty; `payTokens` covers the other half.
+  return workersOnly(entries.map(([key, value]) => ({ key, value })))
 }
 
 /**
@@ -165,13 +173,15 @@ describe('a discount-granting card discounts the suggested payment', () => {
   it('a technology whose printed cost is one resource discounts to an empty payment', () => {
     // Verified live: `payments: []` was accepted for Lockdown (printed 1 gas).
     const model = techModel(22, [techCandidate(22, 'Lockdown', pay([GAS, 1]))])
-    expect(model.techs.items[0]!.payment).toEqual([])
+    expect(model.techs.items[0]!.payment).toEqual(NO_PAYMENT)
   })
 
   it('Base Construction discounts a building purchase the same way', () => {
-    const model = upgradeModel(5, [upgradeCandidate(5, 'terran_barracks_2', pay([MINERAL, 1], [GAS, 1]))])
+    // Barracks II prints 1 mineral (engine `f023c00` corrected this from 1 mineral 1 gas), so the
+    // full-price offer is a single mineral worker and the discount takes it off entirely.
+    const model = upgradeModel(5, [upgradeCandidate(5, 'terran_barracks_2', pay([MINERAL, 1]))])
     expect(model.discount).toBe('oneResource')
-    expect(model.upgrades.items[0]!.payment).toEqual(pay([GAS, 1]))
+    expect(model.upgrades.items[0]!.payment).toEqual(NO_PAYMENT)
   })
 
   it('discounts an area-resource-card payment, not just the permanent resources', () => {
@@ -201,10 +211,10 @@ describe('a discount-granting card discounts the suggested payment', () => {
 describe('no discount in force means the suggestion is untouched', () => {
   // The other half of the reported defect: a fix that always subtracts is just as wrong.
   it('Technological BREAKTHROUGH (free) leaves the empty payment empty', () => {
-    const model = techModel(65, [techCandidate(65, 'Siege Mode', [])])
+    const model = techModel(65, [techCandidate(65, 'Siege Mode', NO_PAYMENT)])
     expect(model.discount).toBe('free')
     expect(model.free).toBe(true)
-    expect(model.techs.items[0]!.payment).toEqual([])
+    expect(model.techs.items[0]!.payment).toEqual(NO_PAYMENT)
   })
 
   it('a `free` grant never subtracts from a payment that somehow arrives non-empty', () => {
@@ -230,7 +240,7 @@ describe('no discount in force means the suggestion is untouched', () => {
 
   it('a payment the catalog cannot type is left exactly as offered', () => {
     const unknownCard = { '@kind': 'AreaResourceCardId', planet: 'Nowhere', areaIndex: 9 } as const
-    const offered = [{ key: unknownCard, value: 2 }] as unknown as PaymentWire
+    const offered = { workers: [{ key: unknownCard, value: 2 }], tokens: [] } as unknown as PaymentWire
     const model = techModel(22, [techCandidate(22, 'Siege Mode', offered)])
     expect(model.techs.items[0]!.payment).toEqual(offered)
   })
@@ -271,7 +281,7 @@ describe('each discount applies only where its condition holds', () => {
   it('a zero printed cost has nothing to discount', () => {
     // `paysCost`'s own note: a resource already at zero makes the discounted branch unsatisfiable
     // by any real payment, so there is never a negative total to suggest.
-    expect(discountPayment([], { mineral: 0, gas: 0 }, 'oneResource', catalog)).toEqual([])
+    expect(discountPayment(NO_PAYMENT, { mineral: 0, gas: 0 }, 'oneResource', catalog)).toEqual(NO_PAYMENT)
   })
 })
 
@@ -320,7 +330,7 @@ describe('the cost hint says a discount was applied', () => {
   })
 
   it('a free grant says so instead of quoting a cost', () => {
-    const model = techModel(65, [techCandidate(65, 'Siege Mode', [])])
+    const model = techModel(65, [techCandidate(65, 'Siege Mode', NO_PAYMENT)])
     expect(purchaseCostHint(model, model.techs.items[0])).toBe('free — payment must be empty')
   })
 

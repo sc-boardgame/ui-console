@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 
-// The 66-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
+// The 99-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
 // combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up, plus
 // `ResolveDrawnEventCard` — rulesEngine cf028d6 split Accelerated Progress's draw from its
 // resolution into two commands) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
@@ -76,12 +76,52 @@ const EXPECTED_ROSTER = [
   'UseUnexpectedAction',
   'DeclineUnexpectedAction',
   'UseDoubleTime',
+  // ── Brood War (engine BW1-BW10) — 66 -> 99 ─────────────────────────────────
+  // BW3 — Leadership cards
+  'ChooseLeadershipCard',
+  'BuildUnitOntoLeadershipCard',
+  'MoveUnitsFromLeadershipCard',
+  'UseConclaveFleetReaction',
+  'DeclineOrderRevealReaction',
+  'UseMaelstromReaction',
+  'ChooseRegroupingResourceTokens',
+  'UndepleteResourceCards',
+  // BW4 — board installations
+  'PlaceInstallation',
+  'UseWarpGateRelocation',
+  'DeclineWarpGateRelocation',
+  // BW6 — the Defend order & guard tokens
+  'UseDefendOrder',
+  'MoveUnitForDefend',
+  'TransportUnitForDefend',
+  'PassDefendMoveUnits',
+  'UseGuardToken',
+  // BW7 — the new modules (Assist/Offensive are flags on existing commands, not variants)
+  'UseDefensiveModule',
+  // BW8/BW9 — the new combat keywords
+  'ChooseCollateralDamageTarget',
+  'ChooseForcedDestroyTarget',
+  'ChooseStartOfBattleForcedDestroyTarget',
+  'UseRecharge',
+  'DeclineRecharge',
+  'UseInfestCommandCenterSwap',
+  'DeclineInfestCommandCenterSwap',
+  // BW10 — heroes & Stage II Leadership cards
+  'PlaceHero',
+  'RespawnHero',
+  'DeclineHeroRespawn',
+  'ChooseHeroRetaliationTarget',
+  'DeclineHeroRetaliation',
+  'ResearchFreeHeroTechnology',
+  'DeclineFreeHeroTechnology',
+  'SearchCombatDeck',
+  'UseHeroStartOfBattleAbility',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 66-command roster', () => {
+  it('covers exactly the 99-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(66)
+    expect(EXPECTED_ROSTER).toHaveLength(99)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {

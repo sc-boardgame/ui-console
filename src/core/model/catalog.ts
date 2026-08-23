@@ -36,7 +36,10 @@
 //     can unlock more than one unit.
 //   * Every def gained `availability` (`BASE_ONLY`/`BOTH`/`BROOD_WAR_ONLY`). A client that renders
 //     the catalog for a base-ruleset game must filter on it, or it will offer Brood War components
-//     the engine will refuse with `ComponentNotAvailableUnderRuleset`.
+//     the engine will refuse with `ComponentNotAvailableUnderRuleset`. Declared OPTIONAL here,
+//     along with the five new top-level entries below, for the reason this module’s header already
+//     states: a running server may serve stub or older catalog content, and every lookup here
+//     degrades rather than throwing. `CatalogIndex.isAvailable(undefined)` answers `true`.
 //   * New top-level entries: `installations`, `leadershipCards`, `broodWarUnitOverlays` (units
 //     whose stats a Brood War game replaces) and `guardTokenComponentLimit`.
 
@@ -178,7 +181,7 @@ export type CardDefJson =
        *  commands/events/rejections but not the catalog. Battle-modifier/keyword ability data;
        *  catalog-internal, no console feature reads it — kept as `unknown[]`. */
       abilities: unknown[]
-      availability: ComponentAvailability
+      availability?: ComponentAvailability
     }
   | {
       kind: 'Reinforcement'
@@ -188,7 +191,7 @@ export type CardDefJson =
       matchesSupportUnits: boolean
       cardText: string
       abilities: unknown[]
-      availability: ComponentAvailability
+      availability?: ComponentAvailability
     }
   | {
       kind: 'TechnologyCard'
@@ -198,7 +201,7 @@ export type CardDefJson =
       cost: Cost
       outcome: TechnologyOutcomeJson
       cardText: string
-      availability: ComponentAvailability
+      availability?: ComponentAvailability
     }
 
 export interface UnitDefJson {
@@ -225,7 +228,7 @@ export interface UnitDefJson {
    *  describes one, and the engine keeps adding sealed subtypes. */
   abilities: unknown[]
   /** schemaVersion 65 — see the header note. */
-  availability: ComponentAvailability
+  availability?: ComponentAvailability
 }
 
 export interface PlanetDefJson {
@@ -234,7 +237,7 @@ export interface PlanetDefJson {
   /** schemaVersion 65: **replaces** `areaCount` + `conquestPointValues` + `unitLimitPerArea`. */
   areas: AreaDefJson[]
   connectorSides: Side[]
-  availability: ComponentAvailability
+  availability?: ComponentAvailability
 }
 
 export interface BuildingDefJson {
@@ -246,7 +249,7 @@ export interface BuildingDefJson {
   /** schemaVersion 65: **replaces** the single `unlocksUnit`. */
   unlocksUnits: string[]
   track: BuildingType
-  availability: ComponentAvailability
+  availability?: ComponentAvailability
 }
 
 export interface ModuleDefJson {
@@ -256,7 +259,7 @@ export interface ModuleDefJson {
   /** M10.3 — module-granted abilities; catalog-internal, kept as `unknown[]` (see CardDefJson's
    *  note). */
   abilities: unknown[]
-  availability: ComponentAvailability
+  availability?: ComponentAvailability
 }
 
 export interface RaceDefJson {
@@ -401,15 +404,15 @@ export interface CatalogJson {
    * The base-ruleset Faction Sheets. **Replaces** the seven top-level per-faction/per-race
    * scalars listed in this file's header — read `factionSheets` for all of them now.
    */
-  factionSheets: FactionSheetDefJson[]
+  factionSheets?: FactionSheetDefJson[]
   /** The Brood War Faction Sheets. Same shape, different printed numbers; use these iff the
    *  game's `ruleset.broodWar` is set. */
-  broodWarFactionSheets: FactionSheetDefJson[]
+  broodWarFactionSheets?: FactionSheetDefJson[]
   /** Units whose stats a Brood War game REPLACES. Overlay these onto `units` by `id` when
    *  `ruleset.broodWar` is set; leave `units` alone otherwise. */
-  broodWarUnitOverlays: UnitDefJson[]
-  installations: InstallationDefJson[]
-  leadershipCards: LeadershipCardDefJson[]
+  broodWarUnitOverlays?: UnitDefJson[]
+  installations?: InstallationDefJson[]
+  leadershipCards?: LeadershipCardDefJson[]
   /** The shared guard-token supply (`DEF-BW-030`) — 12 across all players, not per player. */
-  guardTokenComponentLimit: number
+  guardTokenComponentLimit?: number
 }

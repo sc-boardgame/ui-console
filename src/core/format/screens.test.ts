@@ -25,8 +25,6 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -35,15 +33,18 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 3,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
     specialVictoryObjectives: [],
+    // Catalog schemaVersion 65 (Brood War): the seven per-faction scalars moved into
+    // `factionSheets`; these four entries and the guard-token cap are new.
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 12,
     ...overrides,
   }
   return new CatalogIndex(base)
@@ -139,7 +140,20 @@ const iteration5Catalog = minimalCatalog({
     },
     { id: 41, printedName: 'Sabotage', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: 'text', abilities: [], strategy: false, effects: [] },
   ],
-  moduleSpaceLimit: [{ id: 'TERRAN', value: 5 }],
+  // schemaVersion 65: the module-space cap moved onto the (per-FACTION) Faction Sheet.
+  factionSheets: [
+    {
+      id: 'RAYNOR',
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      combatCardHandLimit: 6,
+      startingUnits: [],
+      startingWorkers: 0,
+      startingTransports: 0,
+      moduleSpaceLimit: 5,
+      defendOrderTokenCount: 0,
+    },
+  ],
 })
 
 describe('viewIndex', () => {
@@ -409,7 +423,7 @@ describe('buildPlayer — iteration 5 extensions', () => {
     expect(lines).toContain('buildings: FIRST 1 · SECOND 0 · THIRD 0')
   })
 
-  it('shows modules as a total/limit ratio against catalog.moduleSpaceLimit(race)', () => {
+  it('shows modules as a total/limit ratio against the Faction Sheet module-space cap', () => {
     const lines = buildPlayer('raynor', sampleMidGameView(), iteration5Catalog).join('\n')
     expect(lines).toContain('modules: 1/5 — SUPPLY ×1')
   })
