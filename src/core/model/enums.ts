@@ -3,7 +3,10 @@
 
 export type Phase = 'SETUP' | 'PLANNING' | 'EXECUTION' | 'REGROUPING' | 'GAME_OVER'
 
-export type OrderType = 'BUILD' | 'MOBILIZE' | 'RESEARCH'
+// `STAR` (engine BW5.3, Decision D13) is Mengsk's own order type, granted solely by the Stage I
+// Leadership card *The Sons Of Korhal*. It never appears under the base ruleset, and it is the one
+// order type whose `ExecuteOrder` needs the extra `starEffectiveType`/`starTreatAsSpecial` fields.
+export type OrderType = 'BUILD' | 'MOBILIZE' | 'RESEARCH' | 'STAR'
 export type BuildStep = 'UNITS' | 'UPGRADES' | 'BASE'
 export type BattleSide = 'ATTACKER' | 'DEFENDER'
 export type CombatCardSlot = 'STANDARD' | 'REINFORCEMENT'
@@ -15,7 +18,40 @@ export type ResourceType = 'MINERAL' | 'GAS'
 export type Side = 'NORTH' | 'EAST' | 'SOUTH' | 'WEST'
 export type Race = 'ZERG' | 'TERRAN' | 'PROTOSS'
 export type BuildingType = 'FIRST' | 'SECOND' | 'THIRD'
-export type ModuleType = 'SUPPLY' | 'RESEARCH_AND_DEVELOPMENT' | 'AIR_SUPPORT'
+// `DEFENSIVE`/`ASSIST`/`OFFENSIVE` are engine BW7's three new modules. They share the same
+// Faction-Sheet module-space budget as the base three (`FactionSheetDef.moduleSpaceLimit`).
+export type ModuleType =
+  | 'SUPPLY'
+  | 'RESEARCH_AND_DEVELOPMENT'
+  | 'AIR_SUPPORT'
+  | 'DEFENSIVE'
+  | 'ASSIST'
+  | 'OFFENSIVE'
+
+/**
+ * Which ruleset a catalog component is reachable under (engine `ComponentAvailability`, BW1).
+ * Every `*Def` in the catalog now carries one. `BOTH` is the base-game default; a `BASE_ONLY`
+ * component is *replaced* under Brood War (see `Catalog.broodWarUnitOverlays`) and a
+ * `BROOD_WAR_ONLY` one does not exist at all in a base-ruleset game.
+ */
+export type ComponentAvailability = 'BASE_ONLY' | 'BOTH' | 'BROOD_WAR_ONLY'
+
+/** Which unit types a planet area admits (engine `AreaRestriction`, BW1 — `UNIT-BW-015`). */
+export type AreaRestriction = 'ANY' | 'GROUND_ONLY' | 'FLYING_ONLY'
+
+/** How a `VictoryResolution` tie was broken (engine `Tiebreaker`, the victory-explanation change). */
+export type Tiebreaker =
+  | 'CONQUEST_POINTS'
+  | 'TOTAL_RESOURCES'
+  | 'AREAS_CONTROLLED'
+  | 'BASES_IN_PLAY'
+  | 'WORKERS'
+
+/** When a catalog `Ability` fires (engine `AbilityTiming`, BW8). */
+export type AbilityTiming = 'START_OF_BATTLE' | 'ON_CARDS_REVEALED' | 'END_OF_DESTROY_UNITS'
+
+/** How wide an ability's candidate pool is (engine `CandidateScope`, BW8). */
+export type CandidateScope = 'BATTLE' | 'SKIRMISH'
 // `SPECIAL` (Special-Victory gap-fix, M10.x) is a real `VictoryKind` engine-side (api-reference.md
 // §8.5) even though it was missing here before iteration 5 — a `GameEnded(kind: 'SPECIAL')` would
 // have type-errored or rendered wrong.
@@ -61,6 +97,10 @@ export type SetupStep =
   | 'DETERMINE_FIRST_PLAYER'
   | 'CHOOSE_FACTIONS'
   | 'ASSEMBLE_EVENT_DECK'
+  // Brood War only (engine BW3.4, `SET-BW-075`): the simultaneous secret Stage I choice, between
+  // assembling the Event deck and drawing planets — because two Stage I cards (Emperor Arcturus I,
+  // Forward Planning) change how planets are drawn/placed.
+  | 'CHOOSE_STAGE_I_LEADERSHIP_CARDS'
   | 'DRAW_PLANETS'
   | 'PLACE_PLANETS_ROUND_1'
   | 'PLACE_PLANETS_ROUND_2'
@@ -74,6 +114,9 @@ export type RegroupingStep =
   | 'LOSE_RESOURCE_CARDS'
   | 'GAIN_RESOURCE_CARDS'
   | 'RETRIEVE_WORKERS'
+  // Brood War only (engine BW3.5, `REGR-BW-107`): the Stage II/III Leadership choice, resolved
+  // between retrieving workers and gaining conquest points.
+  | 'CHOOSE_LEADERSHIP_CARDS'
   | 'GAIN_CONQUEST_POINTS'
   | 'CHECK_NORMAL_VICTORY'
   | 'CHECK_SPECIAL_VICTORY'

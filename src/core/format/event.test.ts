@@ -53,9 +53,56 @@ describe('formatEvent — exact strings', () => {
     expect(formatEvent(ev, ctx('raynor'))).toBe('kerrigan drew an event card')
   })
 
-  it('GameEnded', () => {
-    const ev: RedactedEvent = { '@kind': 'GameEnded', kind: 'NORMAL', winners: ['raynor'] }
+  // The engine's victory-explanation change (rulesEngine `0e05081`) replaced the bare
+  // `kind: VictoryKind` with a `resolution: VictoryResolution` carrying the numbers behind the
+  // outcome. A single uncontested crosser has nothing to explain, so the line reads as before.
+  it('GameEnded — a single crosser, no tie to break', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'GameEnded',
+      resolution: {
+        '@kind': 'Normal',
+        thresholds: [{ key: 'raynor', value: 15 }],
+        crossers: ['raynor'],
+        tiebreak: { decidedBy: null, standings: [] },
+      },
+      winners: ['raynor'],
+    }
     expect(formatEvent(ev, ctx('raynor'))).toBe('GAME OVER — NORMAL victory: raynor')
+  })
+
+  it('GameEnded — states WHY when a tiebreaker decided it', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'GameEnded',
+      resolution: {
+        '@kind': 'Normal',
+        thresholds: [
+          { key: 'raynor', value: 15 },
+          { key: 'kerrigan', value: 15 },
+        ],
+        crossers: ['raynor', 'kerrigan'],
+        tiebreak: { decidedBy: 'TOTAL_RESOURCES', standings: [] },
+      },
+      winners: ['raynor'],
+    }
+    expect(formatEvent(ev, ctx('raynor'))).toBe(
+      'GAME OVER — NORMAL victory (2 players crossed their threshold; decided by TOTAL_RESOURCES): raynor',
+    )
+  })
+
+  it('GameEnded — an end-game finish names the End Draws Near count', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'GameEnded',
+      resolution: {
+        '@kind': 'EndGame',
+        endDrawsNearCards: 2,
+        aldarisOverride: false,
+        tiebreak: null,
+      },
+      winners: ['kerrigan'],
+    }
+    expect(formatEvent(ev, ctx('raynor'))).toBe(
+      'GAME OVER — END_GAME victory (the end of the game was reached (2 "The End Draws Near" cards)): kerrigan',
+    )
   })
 })
 

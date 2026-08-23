@@ -30,10 +30,19 @@ export function buildPlanetDetail(planetId: string, view: PlayerView, catalog?: 
 
   if (def) {
     lines.push('', 'areas:')
-    for (let i = 0; i < def.areaCount; i++) {
-      const cp = def.conquestPointValues[i] ?? '?'
-      const limit = def.unitLimitPerArea[i] ?? '?'
-      lines.push(`  a${i}  conquest ${cp} · unit limit ${limit}`)
+    for (let i = 0; i < def.areas.length; i++) {
+      const area = def.areas[i]
+      const cp = area?.conquestPoints ?? '?'
+      const limit = area?.unitLimit ?? '?'
+      // Brood War adds two per-area properties; both are printed on the tile, so they belong on
+      // the area line — but only when they say something (`ANY`/not strategic is every base area).
+      const flags = [
+        area && area.restriction !== 'ANY' ? area.restriction.toLowerCase().replace('_', ' ') : undefined,
+        area?.strategic ? 'strategic' : undefined,
+      ].filter((f): f is string => f !== undefined)
+      lines.push(
+        `  a${i}  conquest ${cp} · unit limit ${limit}${flags.length > 0 ? ` · ${flags.join(' · ')}` : ''}`,
+      )
     }
   }
 

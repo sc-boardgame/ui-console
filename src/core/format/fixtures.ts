@@ -27,6 +27,69 @@ function entry<K, V>(key: K, value: V): MapEntry<K, V> {
 }
 
 /**
+ * The Brood War fields a base-ruleset `Player` carries as empties. Spread into every fixture
+ * player rather than repeated: these exist on the wire under both rulesets (the codec never omits
+ * a field), but nothing in a base game ever populates them, so spelling them out per fixture would
+ * be four lines of noise saying "still base game".
+ */
+const BASE_RULESET_PLAYER = {
+  resourceTokens: [],
+  chosenLeadershipCards: [],
+  leadershipCardsInPlayArea: [],
+  specialOrderPool: [],
+} satisfies Pick<
+  Player,
+  'resourceTokens' | 'chosenLeadershipCards' | 'leadershipCardsInPlayArea' | 'specialOrderPool'
+>
+
+/** The same, for `GameState`. */
+const BASE_RULESET_STATE = { installations: [], guardTokens: [] } satisfies Pick<
+  GameState,
+  'installations' | 'guardTokens'
+>
+
+/** The same, for `ExecutionFrame`. */
+const BASE_RULESET_BATTLE = {
+  guardTokenHealthBonus: [],
+  heroBattleWideBonus: [],
+  defensiveModuleUsed: false,
+} satisfies Pick<
+  BattleFrame,
+  'guardTokenHealthBonus' | 'heroBattleWideBonus' | 'defensiveModuleUsed'
+>
+
+/** The same, for `RegroupingFrame` — nine rosters, every one of them a Brood War pause point. */
+const BASE_RULESET_REGROUPING = {
+  pendingLeadershipChoice: null,
+  pendingResourceTokenChoices: [],
+  pendingUndepleteChoices: [],
+  pendingWarpGateRelocationChoices: [],
+  pendingHeroPlacements: [],
+  pendingFreeHeroResearch: [],
+  pendingHeroRespawn: [],
+  pendingCombatDeckSearch: [],
+  pendingInstallationDecision: null,
+} satisfies Omit<RegroupingFrame, '@kind' | 'step' | 'owesDiscard' | 'pendingStrategyChoices'>
+
+/** The same, for `ExecutionFrame`. */
+const BASE_RULESET_EXECUTION = {
+  pendingOrderRevealReactions: [],
+  starTreatedAsSpecial: false,
+  rechargeDepletedThisPhase: [],
+  maelstromBlockers: [],
+} satisfies Omit<ExecutionFrame, '@kind' | 'current' | 'revealed'>
+
+/** A unit standing in an area — the only location a base-ruleset unit can have. */
+function unitAt(id: Unit['id'], planet: string, areaIndex: number): Unit {
+  return {
+    id,
+    location: { '@kind': 'InArea', planet, areaIndex },
+    mindControlledBy: null,
+    heroFrom: null,
+  }
+}
+
+/**
  * A small 2-player (raynor/kerrigan) mid-game state: 3 placed planets (`char`, `tarsonis`,
  * `aiur`), a normal route and a z-axis route, units/bases/orders/resource cards on `char`,
  * a small viewer (raynor) hand. Phase is EXECUTION (raynor's turn, nothing revealed yet).
@@ -49,6 +112,7 @@ export function sampleMidGameView(): PlayerView {
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
+    ...BASE_RULESET_PLAYER,
   }
 
   const kerrigan: Player = {
@@ -66,6 +130,7 @@ export function sampleMidGameView(): PlayerView {
     technologyDeck: [],
     playAreaTechnologies: [],
     eliminated: false,
+    ...BASE_RULESET_PLAYER,
   }
 
   const planets: Planet[] = [
@@ -85,10 +150,10 @@ export function sampleMidGameView(): PlayerView {
   ]
 
   const units: Unit[] = [
-    { id: { owner: 'raynor', type: 'terran_marine', index: 2 }, planet: 'char', areaIndex: 0 },
-    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, planet: 'char', areaIndex: 1 },
-    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 2 }, planet: 'char', areaIndex: 1 },
-    { id: { owner: 'kerrigan', type: 'zerg_zergling', index: 3 }, planet: 'char', areaIndex: 1 },
+    unitAt({ owner: 'raynor', type: 'terran_marine', index: 2 }, 'char', 0),
+    unitAt({ owner: 'kerrigan', type: 'zerg_zergling', index: 1 }, 'char', 1),
+    unitAt({ owner: 'kerrigan', type: 'zerg_zergling', index: 2 }, 'char', 1),
+    unitAt({ owner: 'kerrigan', type: 'zerg_zergling', index: 3 }, 'char', 1),
   ]
 
   const bases: BaseEntity[] = [{ id: { owner: 'raynor', index: 0 }, planet: 'char', areaIndex: 0 }]
@@ -101,7 +166,12 @@ export function sampleMidGameView(): PlayerView {
     { id: { '@kind': 'AreaResourceCardId', planet: 'tarsonis', areaIndex: 0 }, owner: null },
   ]
 
-  const executionFrame: ExecutionFrame = { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }
+  const executionFrame: ExecutionFrame = {
+    '@kind': 'ExecutionFrame',
+    current: 'raynor',
+    revealed: null,
+    ...BASE_RULESET_EXECUTION,
+  }
 
   const state: GameState = {
     flow: { round: 2, firstPlayer: 'raynor', turnOrder: ['raynor', 'kerrigan'], stack: [executionFrame] },
@@ -116,6 +186,7 @@ export function sampleMidGameView(): PlayerView {
     bases: bases.map((b) => entry(b.id, b)),
     transports: transports.map((t) => entry(t.id, t)),
     resourceCards: resourceCards.map((c) => entry(c.id, c)),
+    ...BASE_RULESET_STATE,
     eventCards: [
       { key: 5, value: { id: 5, location: { '@kind': 'InPlayArea', player: 'raynor' } } },
       { key: 12, value: { id: 12, location: { '@kind': 'Discarded' } } },
@@ -151,20 +222,22 @@ export function sampleBattleView(): PlayerView {
   const base = sampleMidGameView()
 
   const unitEntries = base.state.units.map((e) =>
-    e.key.type === 'terran_marine' && e.key.index === 2 ? entry(e.key, { ...e.value, areaIndex: 1 }) : e,
+    e.key.type === 'terran_marine' && e.key.index === 2
+      ? entry(e.key, unitAt(e.key, 'char', 1))
+      : e,
   )
   unitEntries.push(
     entry(
       { owner: 'raynor', type: 'terran_firebat', index: 1 },
-      { id: { owner: 'raynor', type: 'terran_firebat', index: 1 }, planet: 'char', areaIndex: 1 },
+      unitAt({ owner: 'raynor', type: 'terran_firebat', index: 1 }, 'char', 1),
     ),
     entry(
       { owner: 'raynor', type: 'terran_ghost', index: 1 },
-      { id: { owner: 'raynor', type: 'terran_ghost', index: 1 }, planet: 'char', areaIndex: 1 },
+      unitAt({ owner: 'raynor', type: 'terran_ghost', index: 1 }, 'char', 1),
     ),
     entry(
       { owner: 'kerrigan', type: 'zerg_hydralisk', index: 2 },
-      { id: { owner: 'kerrigan', type: 'zerg_hydralisk', index: 2 }, planet: 'char', areaIndex: 1 },
+      unitAt({ owner: 'kerrigan', type: 'zerg_hydralisk', index: 2 }, 'char', 1),
     ),
   )
 
@@ -176,6 +249,7 @@ export function sampleBattleView(): PlayerView {
       attackerCards: { standard: 47, reinforcement: null, standardFromDeck: false, faceUp: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       splashTriggeredBy: [],
+      cardsRevealed: false,
     },
     {
       attackerUnit: { owner: 'raynor', type: 'terran_firebat', index: 1 },
@@ -184,6 +258,7 @@ export function sampleBattleView(): PlayerView {
       attackerCards: { standard: 12, reinforcement: null, standardFromDeck: true, faceUp: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       splashTriggeredBy: ['ATTACKER'],
+      cardsRevealed: false,
     },
   ]
 
@@ -200,6 +275,7 @@ export function sampleBattleView(): PlayerView {
     pending: null,
     battleWideDetector: [],
     triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 12 }],
+    ...BASE_RULESET_BATTLE,
     battleWideBonus: [],
     mustPlayCardsFirstFaceUp: null,
     pendingAdaptiveDraw: null,
@@ -233,6 +309,7 @@ export function sampleRegroupingView(): PlayerView {
     step: 'PLAY_EVENT_CARDS',
     owesDiscard: [],
     pendingStrategyChoices: ['kerrigan'],
+    ...BASE_RULESET_REGROUPING,
   }
 
   const eventCards: MapEntry<number, EventCardState>[] = [

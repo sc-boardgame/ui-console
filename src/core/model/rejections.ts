@@ -168,6 +168,78 @@ export const REJECTION_KINDS = [
   'WrongEventCardEffectCommand',
   'IllegalEventCardSelection',
   'IllegalEventCardResolution',
+  // ── Brood War (engine BW1-BW10) ────────────────────────────────────────────
+  // Ruleset availability (BW1). The one rejection that is purely about which game you are in.
+  'ComponentNotAvailableUnderRuleset',
+  // Resource tokens & payment (BW2).
+  'InsufficientResourceTokens',
+  'InvalidResourceTokenChoice',
+  'NoResourceTokenChoicePending',
+  // Leadership cards (BW3).
+  'NoLeadershipChoicePending',
+  'NotAwaitingLeadershipChoice',
+  'WrongLeadershipCardFactionOrStage',
+  'IllegalLeadershipCardResolution',
+  'LeadershipCardEffectNotYetAvailable',
+  'IllegalLeadershipCardBuildDestination',
+  'UnitHeldOnLeadershipCard',
+  'UnitNotHeldOnLeadershipCard',
+  'ForwardPlanningBaseIsMandatory',
+  'NoUndepleteChoicePending',
+  'IllegalUndepleteChoice',
+  // Order-reveal reaction window (D12) & Maelstrom.
+  'NoOrderRevealReactionPending',
+  'OrderRevealReactionPending',
+  'NotAMaelstromCard',
+  'BlockedByMaelstrom',
+  // Board installations (BW4).
+  'NoInstallationDecisionPending',
+  'InstallationComponentLimitExceeded',
+  'AreaAlreadyHasBaseOrInstallation',
+  'AreaRestrictsBaseOrInstallation',
+  'AreaRestrictsUnitType',
+  'AreaLacksBaseOrOvermindInstallation',
+  'NoWarpGateRelocationChoicePending',
+  'UnitsNotInWarpGateArea',
+  // Special Order Pool & the Star order (BW5).
+  'SpecialOrderPoolExhausted',
+  'NoStarOrderTokenGranted',
+  'StarOrderTypeChoiceRequired',
+  // The Defend order & guard tokens (BW6).
+  'NoDefendOrderTokenAvailable',
+  'DefendOrderAlreadyUsedThisPhase',
+  'NoDefendOrderInProgress',
+  'GuardTokenComponentLimitExceeded',
+  'GuardTokenNotInContestedArea',
+  'HealthBonusAlreadyGranted',
+  // The new modules (BW7).
+  'ModuleNotOwned',
+  'DefensiveModuleAlreadyUsed',
+  'DefensiveModuleDefenderOnly',
+  'DefensiveModuleTargetIneligible',
+  'DefensiveModuleUnitsMustDifferSkirmishes',
+  'UnitNotFrontLineOrSupport',
+  // New combat keywords (BW8/BW9).
+  'NoCollateralDamageChoicePending',
+  'CollateralDamageChoiceNotEligible',
+  'NoForcedDestroyChoicePending',
+  'NoStartOfBattleForcedDestroyChoicePending',
+  'StartOfBattleForcedDestroyChoicePending',
+  'ForcedDestroyAbilityRequiredUnitAbsent',
+  'ForcedDestroyAbilityWrongBattleSide',
+  'NoRechargeChoicePending',
+  'RestorationRequiresUnitPresent',
+  'NoInstallationSwapOfferPending',
+  'BaseNotAnEligibleInstallationSwapTarget',
+  // Heroes & Stage II Leadership cards (BW10).
+  'NoHeroPlacementPending',
+  'NoHeroRespawnPending',
+  'NoHeroRetaliationPending',
+  'HeroRetaliationTargetNotEligible',
+  'NoFreeHeroResearchPending',
+  'NoCombatDeckSearchPending',
+  'CardNotInCombatDeckDrawPile',
+  'NotAHeroStartOfBattleAbility',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

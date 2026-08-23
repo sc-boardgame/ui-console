@@ -45,7 +45,19 @@ export interface PaymentState {
   options: PaymentOption[]
   amounts: Map<string, number>
   initial: Map<string, number>
+  /**
+   * Brood War (`RES-BW-105`): how many mineral/gas resource tokens to discard alongside the worker
+   * assignment, each shaving one resource of its type off the cost before the remainder is paid by
+   * workers. Always present so the state shape is stable; always all-zero under the base ruleset,
+   * where no mechanic ever grants a token. See {@link tokenBudget} for what the player actually
+   * holds and {@link incToken}/{@link decToken} for editing.
+   */
+  tokens: Map<ResourceType, number>
+  initialTokens: Map<ResourceType, number>
 }
+
+/** The resource-token types, in the order the editor lists them. */
+export const RESOURCE_TOKEN_TYPES: readonly ResourceType[] = ['MINERAL', 'GAS']
 
 /** What assigning `paying` additional workers to `option` — on top of however many are already
  *  working it — would actually DO to the card. Mirrors `engine.query.ResourcePaymentQuery
@@ -176,15 +188,48 @@ export function buildPaymentOptions(view: PlayerView, player: string, catalog?: 
   return options
 }
 
-/** Seed editor state from the server's canonical suggested payment. */
+/**
+ * Seed editor state from the server's canonical suggested payment. Both halves of the offer are
+ * carried: `canonical.workers` seeds the per-card amounts, `canonical.tokens` the resource-token
+ * counts. A base-ruleset offer has an empty `tokens`, which seeds every type to zero — the same
+ * state the editor would have if the player simply never touched the token rows.
+ */
 export function createPaymentState(canonical: PaymentWire, options: PaymentOption[]): PaymentState {
   const amounts = new Map<string, number>()
   for (const o of options) amounts.set(o.key, 0)
-  for (const e of canonical) {
+  for (const e of canonical.workers) {
     const key = idKey(e.key)
     amounts.set(key, (amounts.get(key) ?? 0) + e.value)
   }
-  return { options, amounts, initial: new Map(amounts) }
+  const tokens = new Map<ResourceType, number>()
+  for (const t of RESOURCE_TOKEN_TYPES) tokens.set(t, 0)
+  for (const e of canonical.tokens) {
+    tokens.set(e.key, (tokens.get(e.key) ?? 0) + e.value)
+  }
+  return { options, amounts, initial: new Map(amounts), tokens, initialTokens: new Map(tokens) }
+}
+
+/**
+ * How many resource tokens of each type `player` actually holds (`Player.resourceTokens`, engine
+ * BW2). Empty under the base ruleset. The editor uses this to decide whether to show the token
+ * rows at all — a player with no tokens should not see an affordance he can never use — and the
+ * server, not this module, is the authority on whether a given count is legal.
+ */
+export function tokenBudget(view: PlayerView, player: PlayerId): Map<ResourceType, number> {
+  const held = new Map<ResourceType, number>()
+  const entry = view.state.players.find((e) => e.key === player)
+  for (const t of entry?.value.resourceTokens ?? []) held.set(t.key, t.value)
+  return held
+}
+
+/** Increment a resource-token count. No upper clamp — the server validates (`InsufficientResourceTokens`). */
+export function incToken(state: PaymentState, type: ResourceType): void {
+  state.tokens.set(type, (state.tokens.get(type) ?? 0) + 1)
+}
+
+/** Decrement a resource-token count, clamped at 0. */
+export function decToken(state: PaymentState, type: ResourceType): void {
+  state.tokens.set(type, Math.max(0, (state.tokens.get(type) ?? 0) - 1))
 }
 
 /** Increment a card's assigned amount. No upper clamp — the server validates. */
@@ -198,27 +243,35 @@ export function dec(state: PaymentState, key: string): void {
   state.amounts.set(key, Math.max(0, next))
 }
 
-/** Revert to the canonical suggestion this editor was seeded with. */
+/** Revert to the canonical suggestion this editor was seeded with — both halves. */
 export function reset(state: PaymentState): void {
   state.amounts.clear()
   for (const [k, v] of state.initial) state.amounts.set(k, v)
+  state.tokens.clear()
+  for (const [k, v] of state.initialTokens) state.tokens.set(k, v)
 }
 
-/** Zero every card's assigned amount. */
+/** Zero every card's assigned amount and every resource-token count. */
 export function clearAll(state: PaymentState): void {
   for (const k of state.amounts.keys()) state.amounts.set(k, 0)
+  for (const k of state.tokens.keys()) state.tokens.set(k, 0)
 }
 
-/** Only entries with a positive amount, in `PaymentWire` shape. */
+/** Only entries with a positive amount, in `PaymentWire` shape (both halves). */
 export function toWire(state: PaymentState): PaymentWire {
   const idByKey = new Map(state.options.map((o) => [o.key, o.id] as const))
-  const out: PaymentWire = []
+  const workers: PaymentWire['workers'] = []
   for (const [key, amount] of state.amounts) {
     if (amount <= 0) continue
     const id = idByKey.get(key)
-    if (id) out.push({ key: id, value: amount })
+    if (id) workers.push({ key: id, value: amount })
   }
-  return out
+  const tokens: PaymentWire['tokens'] = []
+  for (const type of RESOURCE_TOKEN_TYPES) {
+    const amount = state.tokens.get(type) ?? 0
+    if (amount > 0) tokens.push({ key: type, value: amount })
+  }
+  return { workers, tokens }
 }
 
 /** Across every option with a positive assignment in `state`, how many trigger each non-`'NORMAL'`
@@ -364,10 +417,19 @@ export function technologyCostFor(
   sources: TechnologyCostSources = {},
 ): Cost | undefined {
   const offered = sources.offeredPayment
-  // Only trust the offer when the catalog can type every entry — a partial split would understate
-  // the cost, which is precisely the failure mode being fixed. An empty payment carries no
-  // information (it is equally "free" and "not filled in yet"), so it falls through.
-  if (offered && offered.length > 0 && offered.every((e) => resourceTypeOf(e.key, catalog) !== undefined)) {
+  // Only trust the offer when the catalog can type every WORKER entry — a partial split would
+  // understate the cost. Resource tokens need no lookup (their key is the type), so they neither
+  // help nor hinder this test; an offer that is nothing but tokens is still fully typed. An empty
+  // payment carries no information (it is equally "free" and "not filled in yet"), so it falls
+  // through to the deck/catalog lookup below — which is what `hasSomething` guards.
+  const offeredWorkers = offered?.workers ?? []
+  const offeredTokens = offered?.tokens ?? []
+  const hasSomething = offeredWorkers.length > 0 || offeredTokens.length > 0
+  if (
+    offered &&
+    hasSomething &&
+    offeredWorkers.every((e) => resourceTypeOf(e.key, catalog) !== undefined)
+  ) {
     return paymentTotals(offered, catalog)
   }
   const fromDeck = sources.deck ? catalog.technologyCostInDeck(techName, sources.deck) : undefined
@@ -493,14 +555,22 @@ export function resourceTypeOf(id: ResourceCardId, catalog?: CatalogIndex): Reso
   return catalog?.resourceDef(id.planet, id.areaIndex)?.type
 }
 
-/** What a `PaymentWire` actually pays, split by resource type. Entries the catalog can't type are skipped. */
+/**
+ * What a `PaymentWire` actually pays, split by resource type. Worker entries the catalog can't
+ * type are skipped; resource tokens (`RES-BW-105`) need no catalog lookup — their map key IS the
+ * type — and count one resource each, exactly as the engine's `ResourcePaymentQuery` scores them.
+ */
 export function paymentTotals(payment: PaymentWire, catalog?: CatalogIndex): Cost {
   let mineral = 0
   let gas = 0
-  for (const entry of payment) {
+  for (const entry of payment.workers) {
     const type = resourceTypeOf(entry.key, catalog)
     if (type === 'MINERAL') mineral += entry.value
     else if (type === 'GAS') gas += entry.value
+  }
+  for (const entry of payment.tokens) {
+    if (entry.key === 'MINERAL') mineral += entry.value
+    else if (entry.key === 'GAS') gas += entry.value
   }
   return { mineral, gas }
 }
@@ -532,9 +602,20 @@ export function discountPayment(
   if (paid.mineral !== cost.mineral || paid.gas !== cost.gas) return payment
   const drop: ResourceType = cost.mineral > 0 ? 'MINERAL' : 'GAS'
 
-  const out: PaymentWire = []
+  // Take the discount off a resource TOKEN first when one of the right type is offered: a token is
+  // an indivisible one-resource payment, so dropping it lands the total exactly one short with no
+  // risk of a partial worker row, and it is the cheaper thing for the player to keep in hand.
+  const tokenIndex = payment.tokens.findIndex((e) => e.key === drop && e.value > 0)
+  if (tokenIndex >= 0) {
+    const tokens = payment.tokens.flatMap((e, i) =>
+      i === tokenIndex ? (e.value > 1 ? [{ key: e.key, value: e.value - 1 }] : []) : [e],
+    )
+    return { workers: payment.workers, tokens }
+  }
+
+  const out: PaymentWire['workers'] = []
   let dropped = false
-  for (const entry of payment) {
+  for (const entry of payment.workers) {
     if (!dropped && entry.value > 0 && resourceTypeOf(entry.key, catalog) === drop) {
       dropped = true
       if (entry.value > 1) out.push({ key: entry.key, value: entry.value - 1 })
@@ -542,7 +623,7 @@ export function discountPayment(
     }
     out.push(entry)
   }
-  return dropped ? out : payment
+  return dropped ? { workers: out, tokens: payment.tokens } : payment
 }
 
 /**

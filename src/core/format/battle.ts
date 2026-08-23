@@ -34,6 +34,26 @@ function stillHasAHiddenSide(
   return sides.some((side) => side !== viewerSide && side !== faceUpSide)
 }
 
+/**
+ * A readable name for the Step 7 keyword that parked a skirmish
+ * (`engine.state.PendingBattleDecision.AbilityPause.Kind`). Falls back to the raw tag so an engine
+ * that adds a fifth keyword degrades to something legible rather than to `undefined`.
+ */
+export function labelAbilityPause(kind: string): string {
+  switch (kind) {
+    case 'PRE_VALUE_FORCED_DESTROY':
+      return 'pre-value forced destroy'
+    case 'SPAWN_BROODLING':
+      return 'Spawn Broodling casualty'
+    case 'COLLATERAL_DAMAGE':
+      return 'Collateral Damage choice'
+    case 'FORCED_DESTROY':
+      return 'forced casualty'
+    default:
+      return kind
+  }
+}
+
 export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] {
   const frame = findFrame(view, 'BattleFrame')
   if (!frame) return ['no battle open']
@@ -122,8 +142,15 @@ function pendingLines(pending: PendingBattleDecision, catalog?: CatalogIndex): s
     const parts = pending.awaitingCloakWithdrawal.map((e) => `${e.key} (${labelUnit(e.value, catalog)})`)
     lines.push(`pending resolution: skirmish ${skirmishIndex} awaits a cloak withdrawal decision from ${parts.join(', ')}`)
   }
-  if (pending.awaitingEndOfDestroyChoice != null) {
-    lines.push(`pending resolution: skirmish ${skirmishIndex} awaits a forced casualty from ${pending.awaitingEndOfDestroyChoice}`)
+  // Brood War / Step 7 pipeline refactor: `awaitingEndOfDestroyChoice` (one field, one keyword)
+  // became `awaitingAbilityChoice` (one slot, `kind` naming which keyword parked the skirmish).
+  // The old field's only value is now `kind: 'END_OF_DESTROY_UNITS'` — printed by the same line.
+  if (pending.awaitingAbilityChoice != null) {
+    const pause = pending.awaitingAbilityChoice
+    lines.push(`pending resolution: skirmish ${skirmishIndex} awaits a ${labelAbilityPause(pause.kind)} from ${pause.side}`)
+  }
+  if (pending.awaitingRechargeChoice != null) {
+    lines.push(`pending resolution: skirmish ${skirmishIndex} awaits a Recharge decision from ${pending.awaitingRechargeChoice}`)
   }
   return lines
 }

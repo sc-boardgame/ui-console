@@ -1,5 +1,7 @@
 // The static rules catalog as served by GET /api/catalog — the engine's own
-// CatalogExporter JSON (schemaVersion 36, up from 31 — iteration 6 catch-up). 32/33/34 each only
+// CatalogExporter JSON (schemaVersion 65, up from 36 — iteration 17 Brood War catch-up; see the
+// §"schemaVersion 36 -> 65" note at the bottom of this header for what actually moved).
+// Historical note (schemaVersion 36, up from 31 — iteration 6 catch-up). 32/33/34 each only
 // added a new Ability/GainCondition sealed-subtype variant inside the already-loosely-typed
 // `abilities`/`outcome` arrays (Parasite's faceUp clause, EMP Shockwave's Archon/Protoss
 // conditional bonus, Terran Combat 17/18's worker-move clause) — no UnitDefJson/CardDefJson field
@@ -18,8 +20,29 @@
 // carry, so it is modelled the same way here (`unknown[]`, see CardDefJson). NOTE:
 // this exporter uses plain `"kind"` tags (not `@kind`) and merges map keys in
 // as `"id"` (scalar values become `{id, value}`). See rulesEngine/docs/api-reference.md §9.4.
+//
+// ── schemaVersion 36 -> 65 (the Brood War arc, engine BW1-BW10) ──────────────────────────────
+// The catalog record was RESHAPED, not merely extended, so several of these are breaking reads:
+//
+//   * Seven per-faction/per-race scalars left the top level for `factionSheets` (and its Brood War
+//     twin `broodWarFactionSheets`): `normalOrderTokenCounts`, `specialOrderTokenCounts`,
+//     `combatCardHandLimit`, `startingUnits`, `startingWorkers`, `startingTransports`,
+//     `moduleSpaceLimit`. Note the re-keying that came with the move: the three that used to be
+//     per-RACE (`combatCardHandLimit`, `moduleSpaceLimit`) are now per-FACTION, because a Brood War
+//     Leadership card can change them for one faction of a race and not the other.
+//   * `PlanetDefJson.areaCount`/`conquestPointValues`/`unitLimitPerArea` collapsed into one
+//     `areas: AreaDefJson[]`, which also carries the new `restriction` and `strategic` flags.
+//   * `BuildingDefJson.unlocksUnit` (one) became `unlocksUnits` (a list) — a Brood War building
+//     can unlock more than one unit.
+//   * Every def gained `availability` (`BASE_ONLY`/`BOTH`/`BROOD_WAR_ONLY`). A client that renders
+//     the catalog for a base-ruleset game must filter on it, or it will offer Brood War components
+//     the engine will refuse with `ComponentNotAvailableUnderRuleset`.
+//   * New top-level entries: `installations`, `leadershipCards`, `broodWarUnitOverlays` (units
+//     whose stats a Brood War game replaces) and `guardTokenComponentLimit`.
 
 import type {
+  AreaRestriction,
+  ComponentAvailability,
   EventCardKind,
   Faction,
   ModuleType,
@@ -42,7 +65,76 @@ export interface IdValue<K, V> {
   value: V
 }
 
-export type UnitIconSetJson = { kind: 'Specific'; units: string[] } | { kind: 'Any' }
+export type UnitIconSetJson =
+  | { kind: 'Specific'; units: string[] }
+  | { kind: 'Any' }
+  // schemaVersion 65: two new ways a Combat card can name what it matches.
+  /** Every unit of one type — Brood War's "any ground unit" / "any flying unit" icons. */
+  | { kind: 'OfType'; type: UnitType }
+  /** The hero figure a specific Stage II Leadership card grants (BW10.3). */
+  | { kind: 'Hero'; card: LeadershipCardIdJson }
+
+/** `engine.state.LeadershipCardId` as the catalog exporter writes it (a composite map key). */
+export interface LeadershipCardIdJson {
+  faction: Faction
+  stage: Stage
+  index: number
+}
+
+/** schemaVersion 65: one planet area (`engine.catalog.AreaDef`). */
+export interface AreaDefJson {
+  unitLimit: number
+  /** Which unit types may stand here (`UNIT-BW-015`). `ANY` for every base-game area. */
+  restriction: AreaRestriction
+  /** Brood War (`SPO-BW-037`): an ordinary order placed here executes as a special order. */
+  strategic: boolean
+  conquestPoints: number
+}
+
+/** schemaVersion 65: a per-faction Faction Sheet (`engine.catalog.FactionSheetDef`). */
+export interface FactionSheetDefJson {
+  id: Faction
+  normalOrderTokenCounts: IdValue<OrderType, number>[]
+  specialOrderTokenCounts: IdValue<OrderType, number>[]
+  combatCardHandLimit: number
+  startingUnits: string[]
+  startingWorkers: number
+  startingTransports: number
+  moduleSpaceLimit: number
+  /** Brood War (`DEF-BW-050`): how many Defend order tokens this faction has. `0` under the base sheet. */
+  defendOrderTokenCount: number
+}
+
+/** schemaVersion 65: a board installation (`engine.catalog.InstallationDef`, BW4). */
+export interface InstallationDefJson {
+  id: string
+  race: Race
+  printedName: string
+  componentCount: number
+  unlocksUnits: string[]
+}
+
+/**
+ * schemaVersion 65: a Leadership card (`engine.catalog.LeadershipCardDef`, BW3.2). `effects` is
+ * the machine-readable half of `cardText`; like `CardDefJson.abilities` it is left loosely typed,
+ * because the console describes effects rather than evaluating them and the engine keeps adding
+ * sealed subtypes. The two fields worth reading structurally — is this a hero card, does it stay
+ * in the play area — are hoisted to real booleans by the engine itself.
+ */
+export interface LeadershipCardDefJson {
+  id: LeadershipCardIdJson
+  faction: Faction
+  stage: Stage
+  printedName: string
+  startingUnits: string[]
+  startingWorkers: number
+  startingTransports: number
+  cardText: string
+  specialVictoryTrait: boolean
+  heroTrait: boolean
+  keepInPlayArea: boolean
+  effects: unknown[]
+}
 
 /**
  * `engine.catalog.TechRequiredUnitUnlock` (M10.1) — a `TechnologyOutcome.PermanentPlayAreaEffect`
@@ -86,6 +178,7 @@ export type CardDefJson =
        *  commands/events/rejections but not the catalog. Battle-modifier/keyword ability data;
        *  catalog-internal, no console feature reads it — kept as `unknown[]`. */
       abilities: unknown[]
+      availability: ComponentAvailability
     }
   | {
       kind: 'Reinforcement'
@@ -95,6 +188,7 @@ export type CardDefJson =
       matchesSupportUnits: boolean
       cardText: string
       abilities: unknown[]
+      availability: ComponentAvailability
     }
   | {
       kind: 'TechnologyCard'
@@ -104,6 +198,7 @@ export type CardDefJson =
       cost: Cost
       outcome: TechnologyOutcomeJson
       cardText: string
+      availability: ComponentAvailability
     }
 
 export interface UnitDefJson {
@@ -129,15 +224,17 @@ export interface UnitDefJson {
    *  reason `CardDefJson.abilities` is — the console never evaluates an ability, it only ever
    *  describes one, and the engine keeps adding sealed subtypes. */
   abilities: unknown[]
+  /** schemaVersion 65 — see the header note. */
+  availability: ComponentAvailability
 }
 
 export interface PlanetDefJson {
   id: string
   printedName: string
-  areaCount: number
-  conquestPointValues: number[]
+  /** schemaVersion 65: **replaces** `areaCount` + `conquestPointValues` + `unitLimitPerArea`. */
+  areas: AreaDefJson[]
   connectorSides: Side[]
-  unitLimitPerArea: number[]
+  availability: ComponentAvailability
 }
 
 export interface BuildingDefJson {
@@ -146,8 +243,10 @@ export interface BuildingDefJson {
   printedName: string
   level: number
   cost: Cost
-  unlocksUnit: string
+  /** schemaVersion 65: **replaces** the single `unlocksUnit`. */
+  unlocksUnits: string[]
   track: BuildingType
+  availability: ComponentAvailability
 }
 
 export interface ModuleDefJson {
@@ -157,6 +256,7 @@ export interface ModuleDefJson {
   /** M10.3 — module-granted abilities; catalog-internal, kept as `unknown[]` (see CardDefJson's
    *  note). */
   abilities: unknown[]
+  availability: ComponentAvailability
 }
 
 export interface RaceDefJson {
@@ -283,8 +383,6 @@ export interface CatalogJson {
   cards: CardDefJson[]
   units: UnitDefJson[]
   planets: PlanetDefJson[]
-  normalOrderTokenCounts: IdValue<OrderType, number>[]
-  specialOrderTokenCounts: IdValue<OrderType, number>[]
   buildings: BuildingDefJson[]
   workers: RaceDefJson[]
   transports: RaceDefJson[]
@@ -293,16 +391,25 @@ export interface CatalogJson {
   resourceCards: ResourceCardDefJson[]
   permanentResources: PermanentResourceDefJson[]
   eventCards: EventCardDefJson[]
-  combatCardHandLimit: IdValue<Race, number>[]
   ordersPerRound: number
   factionCardPool: IdValue<Faction, number[]>[]
-  startingUnits: IdValue<Faction, string[]>[]
-  startingWorkers: IdValue<Faction, number>[]
-  startingTransports: IdValue<Faction, number>[]
   eventDeckRemovalCounts: IdValue<number, number>[]
-  /** M10.3 — each race's own combined Faction-Sheet module-space cap (Protoss 5, Terran 5, Zerg
-   *  3), checked against the sum of a `Player.moduleCounts` player's module counts. */
-  moduleSpaceLimit: IdValue<Race, number>[]
   /** Gap-fix — per-faction Special Victory objective; Aldaris deliberately has no entry. */
   specialVictoryObjectives: IdValue<Faction, SpecialVictoryObjectiveJson>[]
+  // ── schemaVersion 65 (the Brood War arc) ───────────────────────────────────
+  /**
+   * The base-ruleset Faction Sheets. **Replaces** the seven top-level per-faction/per-race
+   * scalars listed in this file's header — read `factionSheets` for all of them now.
+   */
+  factionSheets: FactionSheetDefJson[]
+  /** The Brood War Faction Sheets. Same shape, different printed numbers; use these iff the
+   *  game's `ruleset.broodWar` is set. */
+  broodWarFactionSheets: FactionSheetDefJson[]
+  /** Units whose stats a Brood War game REPLACES. Overlay these onto `units` by `id` when
+   *  `ruleset.broodWar` is set; leave `units` alone otherwise. */
+  broodWarUnitOverlays: UnitDefJson[]
+  installations: InstallationDefJson[]
+  leadershipCards: LeadershipCardDefJson[]
+  /** The shared guard-token supply (`DEF-BW-030`) — 12 across all players, not per player. */
+  guardTokenComponentLimit: number
 }

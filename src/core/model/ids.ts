@@ -2,7 +2,7 @@
 // (server/docs/api-reference.md §4): single-scalar ids are bare scalars, composite ids are
 // objects, the sealed ResourceCardId carries an `@kind` tag.
 
-import type { OrderType, Side } from './enums.js'
+import type { Faction, OrderType, Side, Stage } from './enums.js'
 
 export type PlayerId = string
 export type PlanetId = string
@@ -32,6 +32,36 @@ export interface TransportId {
   owner: PlayerId
   index: number
 }
+
+/**
+ * `engine.state.LeadershipCardId` (BW3.2). A Leadership card is identified by its own printed
+ * coordinates — faction, stage, and index within that faction's stage — never by a global number,
+ * because the physical cards are dealt per faction. Three components, so no scalar unwrap.
+ */
+export interface LeadershipCardId {
+  faction: Faction
+  stage: Stage
+  index: number
+}
+
+/** `engine.state.GuardTokenId` (BW6) — one of the shared 12-token supply, owned once placed. */
+export interface GuardTokenId {
+  owner: PlayerId
+  index: number
+}
+
+/**
+ * `engine.state.InstallationId` (BW4). `type` is an `InstallationDefId`, itself a single-component
+ * id record and therefore scalar-unwrapped to its bare `key` string by the server codec.
+ */
+export interface InstallationId {
+  owner: PlayerId
+  type: InstallationDefId
+  index: number
+}
+
+/** `engine.catalog.InstallationDefId` — scalar-unwrapped (single `String` component). */
+export type InstallationDefId = string
 
 export interface RouteEndpoint {
   planet: PlanetId

@@ -7,7 +7,13 @@ export interface RedactedEvent {
   [field: string]: unknown
 }
 
-/** Every RedactedEvent kind the base game emits — the formatter must cover each. */
+/**
+ * Every RedactedEvent kind the engine emits — the formatter must cover each. Not "the base game":
+ * since engine BW1-BW10 the list includes 56 Brood War kinds a base-ruleset game never produces.
+ * They are all listed anyway, because the roster's job is to match the engine's sealed hierarchy
+ * exactly (`model/wireManifest.test.ts` diffs it against the engine's own generated manifest), not
+ * to predict which ones a given game will use.
+ */
 export const EVENT_KINDS = [
   // Planning & round flow
   'OrderPlaced',
@@ -140,6 +146,72 @@ export const EVENT_KINDS = [
   'UnexpectedActionDeclined',
   'PlanningPhaseCloseChoicesOpened',
   'DoubleTimeUsed',
+  // ── Brood War (engine BW1-BW10) ────────────────────────────────────────────
+  // Leadership cards (BW3). `LeadershipCardCommitted` is per-viewer redacted: `card`/`resolution`
+  // are blanked for everyone but the committer until `LeadershipCardsRevealed` fires.
+  'LeadershipChoiceOpened',
+  'LeadershipCardCommitted',
+  'LeadershipCardsRevealed',
+  'FirstPlayerReassigned',
+  'ResourceTokensGranted',
+  'UndepleteChoiceOpened',
+  'ResourceCardsUndepletedByLeadershipCard',
+  'UnitBuiltOntoLeadershipCard',
+  'UnitsMintedOnLeadershipCard',
+  'UnitsMovedFromLeadershipCard',
+  // Order-reveal reaction window (D12) & Maelstrom.
+  'OrderRevealReactionsOpened',
+  'OrderRevealReactionDeclined',
+  'MaelstromUsed',
+  // Board installations (BW4).
+  'InstallationDecisionPending',
+  'InstallationPlaced',
+  'InstallationDestroyed',
+  'WarpGateRelocationChoiceOpened',
+  'UnitsRelocatedByWarpGate',
+  'WarpGateRelocationDeclined',
+  // Special Order Pool & the Star order (BW5).
+  'SpecialOrdersRetrievedFromPool',
+  'StarOrderTreatedAsSpecial',
+  // The Defend order & guard tokens (BW6).
+  'DefendOrderBegan',
+  'GuardTokenPlaced',
+  'GuardTokenDiscarded',
+  'GuardTokenDiscardedForHealthBonus',
+  // The new modules (BW7).
+  'DefensiveModuleUnitsSwapped',
+  // New combat keywords (BW8/BW9).
+  'CombatCardsFlipped',
+  'CollateralDamageChoiceAwaited',
+  'ForcedDestroyChoiceAwaited',
+  'PreValueForcedDestroyChoiceAwaited',
+  'StartOfBattleForcedDestroyChoiceAwaited',
+  'StartOfBattleForcedDestroyResolved',
+  'RechargeChoiceAwaited',
+  'RechargeChoiceResolved',
+  'CardRecharged',
+  'UnitMindControlled',
+  'WorkersDestroyedOnResourceCard',
+  'InstallationSwapOfferAwaited',
+  'InstallationSwapOfferResolved',
+  'InstallationSwapUsed',
+  // Heroes & Stage II Leadership cards (BW10).
+  'HeroPlacementPending',
+  'HeroPlaced',
+  'HeroPlacementImpossible',
+  'HeroRespawnChoiceOpened',
+  'HeroRespawned',
+  'HeroRespawnDeclined',
+  'HeroRetaliationPending',
+  'HeroRetaliationTargetDestroyed',
+  'HeroRetaliationDeclined',
+  'HeroRetaliationImpossible',
+  'HeroBattleWideBonusGranted',
+  'FreeHeroResearchPending',
+  'FreeHeroResearchDeclined',
+  'TechnologyGrantedByHeroGain',
+  'CombatDeckSearchPending',
+  'CombatCardSearchedByHero',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

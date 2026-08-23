@@ -8,8 +8,17 @@ import type { PlayerView } from '../model/view.js'
 import { labelCard, labelCost } from './idLabels.js'
 
 function matchesText(set: UnitIconSetJson, catalog?: CatalogIndex): string {
-  if (set.kind === 'Any') return 'Any'
-  return set.units.map((u) => (catalog ? catalog.unitName(u) : u)).join(', ')
+  switch (set.kind) {
+    case 'Any':
+      return 'Any'
+    // Brood War (schemaVersion 65): two more ways a card names what it matches.
+    case 'OfType':
+      return `Any ${set.type === 'GROUND' ? 'ground' : 'flying'} unit`
+    case 'Hero':
+      return catalog?.leadershipCardName(set.card) ?? `${set.card.faction} hero`
+    case 'Specific':
+      return set.units.map((u) => (catalog ? catalog.unitName(u) : u)).join(', ')
+  }
 }
 
 export function buildHand(view: PlayerView, catalog?: CatalogIndex): string[] {

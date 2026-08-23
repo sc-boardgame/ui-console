@@ -16,7 +16,7 @@ import type {
 import type { CardId, EventCardId, MapEntry, UnitId } from '../model/ids.js'
 import { idKey } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
-import { findFrame } from '../model/view.js'
+import { findFrame, unitArea } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import { labelCard } from '../format/idLabels.js'
 import { resolvedCardsOf } from './resolutionEditor.js'
@@ -77,7 +77,11 @@ export function retreatUnitChoices(view: PlayerView, preselected: UnitId[], cata
   const chosen = new Set(preselected.map((u) => idKey(u)))
   const owned = view.state.units
     .map((e) => e.value)
-    .filter((u) => u.id.owner === view.player && u.planet === battle.planet && u.areaIndex === battle.areaIndex)
+    .filter((u) => {
+      if (u.id.owner !== view.player) return false
+      const area = unitArea(u)
+      return area?.planet === battle.planet && area.areaIndex === battle.areaIndex
+    })
   return owned.map((u) => ({
     value: u.id,
     label: catalog ? `${catalog.unitName(u.id.type)} #${u.id.index}` : `${u.id.type} #${u.id.index}`,

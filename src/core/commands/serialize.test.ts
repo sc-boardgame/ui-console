@@ -267,7 +267,12 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
     case 'upgrade':
       return { '@kind': 'Building', id: 'terran_barracks' }
     case 'payment':
-      return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+      // Brood War (engine BW2): `Payment` is an OBJECT with two wire maps, not the bare worker
+      // array it used to be. A client still sending the array gets a 400.
+      return {
+        workers: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+        tokens: [],
+      }
     case 'enum':
       return 'BUILD'
     case 'string':
@@ -282,6 +287,21 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return [47]
     case 'bool':
       return true
+    // ── Brood War field kinds ────────────────────────────────────────────────
+    case 'leadershipCardId':
+      return { faction: 'MENGSK', stage: 'I', index: 0 }
+    case 'guardTokenId':
+      return { owner: 'raynor', index: 0 }
+    case 'areaResourceCardIdSet':
+      return [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }]
+    case 'resourceTokenMap':
+      return [{ key: 'MINERAL', value: 1 }]
+    case 'leadershipCardResolution':
+      return { '@kind': 'GrantsResourceTokensChoice', tokens: [{ key: 'GAS', value: 1 }] }
+    case 'heroRetaliationTarget':
+      return { '@kind': 'DestroyUnit', unit: { owner: 'raynor', type: 'terran_marine', index: 0 } }
+    case 'collateralDamageChoice':
+      return { '@kind': 'DestroyBase' }
   }
 }
 
