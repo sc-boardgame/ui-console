@@ -17,6 +17,7 @@ import { unitArea } from '../model/view.js'
 import type {
   AreaResourceCardId,
   EventCardId,
+  GuardTokenId,
   LeadershipCardId,
   MapEntry,
   PlanetId,
@@ -670,6 +671,35 @@ export function labelFieldValue(
       )
     case 'resourceCardId':
       return labelResourceCard(value as Parameters<typeof labelResourceCard>[0], ctx.catalog)
+    // ── Brood War (engine BW1-BW10) ────────────────────────────────────────
+    // Every one of these is a groupBy field on at least one command, so a missing case here is
+    // not cosmetic: it is a menu whose levels all read `[object Object]`, which is exactly what
+    // shipped in the first Brood War catch-up. `ChooseLeadershipCard`, `UseGuardToken`,
+    // `ChooseCollateralDamageTarget`, `ChooseHeroRetaliationTarget` and
+    // `BuildUnitOntoLeadershipCard` are the five affected.
+    case 'leadershipCardId':
+      return leadershipCardName(value as LeadershipCardId, ctx)
+    case 'guardTokenId':
+      return `guard token #${(value as GuardTokenId).index}`
+    case 'collateralDamageChoice':
+      return collateralDamageLabel(value as CollateralDamageChoice)
+    case 'heroRetaliationTarget':
+      return heroRetaliationLabel(value as HeroRetaliationTarget, ctx)
+    case 'leadershipCardResolution':
+      // The suffix form reads "(taking 2 mineral)" — as a drill LEVEL it wants the bare phrase,
+      // so the parenthetical wrapper is stripped rather than a second formatter written.
+      return leadershipResolutionSuffix(value as LeadershipCardResolution, ctx).trim().replace(/^\(|\)$/g, '')
+        || '(no extra choice)'
+    case 'areaResourceCardIdSet': {
+      const areas = (value as AreaResourceCardId[]) ?? []
+      // The engine's decline convention for `UndepleteResourceCards` is the EMPTY set, so an
+      // empty level is a real, selectable choice and must say what it means.
+      return areas.length === 0
+        ? 'none (decline)'
+        : areas.map((a) => resourceAreaName(a, ctx)).join(', ')
+    }
+    case 'resourceTokenMap':
+      return resourceTokensLabel((value as MapEntry<ResourceType, number>[]) ?? [])
     case 'attachment':
     case 'upgrade':
     case 'payment':

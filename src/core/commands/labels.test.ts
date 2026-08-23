@@ -517,6 +517,11 @@ describe('no user-visible label ever contains the text `undefined`', () => {
         const label = labelCommand(record as never, ctx)
         expect(label, `${type} label: ${label}`).not.toContain('undefined')
         expect(label, `${type} label: ${label}`).not.toContain('NaN')
+        // `[object Object]` is what a MISSING case in a `switch (kind)` produces for a composite
+        // id or a nested union — the default arm's `String(value)`. It is not `undefined`, so the
+        // two assertions above sailed past it, and five Brood War menus shipped reading
+        // `[object Object]` at every level. Assert it by name.
+        expect(label, `${type} label: ${label}`).not.toContain('[object Object]')
         expect(label.length).toBeGreaterThan(0)
       })
     }
@@ -543,9 +548,13 @@ describe('no user-visible label ever contains the text `undefined`', () => {
         if (!field) continue
         const present = labelFieldValue(field.kind, syntheticValue(field.kind, 'new'), ctx, { type: type as never, fieldName })
         expect(present, `${type}.${fieldName}`).not.toContain('undefined')
+        // See the sweep above: a `kind` with no case in `labelFieldValue`'s switch renders every
+        // drill level of that menu as `[object Object]`, and the `undefined` check does not see it.
+        expect(present, `${type}.${fieldName}`).not.toContain('[object Object]')
         // A drill level whose field the wire did not carry must name the gap, not render it.
         const absent = labelFieldValue(field.kind, undefined, ctx, { type: type as never, fieldName })
         expect(absent, `${type}.${fieldName} (absent)`).not.toContain('undefined')
+        expect(absent, `${type}.${fieldName} (absent)`).not.toContain('[object Object]')
       }
     }
   })
