@@ -71,9 +71,13 @@ const REAL_PERMANENT_RESOURCES = [
   { type: 'GAS', capacity: 2 },
 ]
 
+// ⚠ `unlocksUnits` is a LIST and `availability` is present since the Brood War catch-up
+// (`model/catalog.ts`'s header), and `terran_barracks_2`'s printed cost moved from 1m 1g to 1m 0g
+// in the same engine revision. These rows are asserted field-for-field against the engine's own
+// `catalog.golden.json` at the bottom of this file, which is what caught all three.
 const REAL_BUILDINGS = [
-  { id: 'terran_factory_1', race: 'TERRAN', printedName: 'Factory', level: 1, cost: { mineral: 2, gas: 0 }, unlocksUnit: 'terran_vulture', track: 'SECOND' },
-  { id: 'terran_barracks_2', race: 'TERRAN', printedName: 'Barracks', level: 2, cost: { mineral: 1, gas: 1 }, unlocksUnit: 'terran_firebat', track: 'FIRST' },
+  { id: 'terran_factory_1', race: 'TERRAN', printedName: 'Factory', level: 1, cost: { mineral: 2, gas: 0 }, unlocksUnits: ['terran_vulture'], track: 'SECOND', availability: 'BOTH' },
+  { id: 'terran_barracks_2', race: 'TERRAN', printedName: 'Barracks', level: 2, cost: { mineral: 1, gas: 0 }, unlocksUnits: ['terran_firebat'], track: 'FIRST', availability: 'BASE_ONLY' },
 ]
 
 const REAL_RESOURCE_CARDS = [
@@ -170,9 +174,12 @@ describe('a discount-granting card discounts the suggested payment', () => {
   })
 
   it('Base Construction discounts a building purchase the same way', () => {
-    const model = upgradeModel(5, [upgradeCandidate(5, 'terran_barracks_2', pay([MINERAL, 1], [GAS, 1]))])
+    // Factory I prints 2 mineral, so the discounted suggestion is one mineral worker short —
+    // still a payment, not an empty one, which is what makes this a real building analogue of the
+    // technology case above rather than a restatement of the "one printed resource" case.
+    const model = upgradeModel(5, [upgradeCandidate(5, 'terran_factory_1', pay([MINERAL, 2]))])
     expect(model.discount).toBe('oneResource')
-    expect(model.upgrades.items[0]!.payment).toEqual(pay([GAS, 1]))
+    expect(model.upgrades.items[0]!.payment).toEqual(pay([MINERAL, 1]))
   })
 
   it('discounts an area-resource-card payment, not just the permanent resources', () => {

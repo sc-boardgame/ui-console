@@ -33,10 +33,12 @@ export function buildPlayer(playerId: string, view: PlayerView, catalog?: Catalo
   const levelOf = (track: BuildingType) => player.buildingLevels.find((e) => e.key === track)?.value ?? 0
   lines.push(`buildings: ${BUILDING_TRACKS.map((t) => `${t} ${levelOf(t)}`).join(' · ')}`)
 
-  // `modules: 2/5` is a DISPLAY against `catalog.moduleSpaceLimit(race)`, not a gate — the
-  // server, not this line, decides whether a module purchase is still legal.
+  // `modules: 2/5` is a DISPLAY against `catalog.moduleSpaceLimit(faction)`, not a gate — the
+  // server, not this line, decides whether a module purchase is still legal. ⚠ Keyed by FACTION,
+  // not race: the cap moved onto the Faction Sheet in the Brood War catch-up, where the two
+  // factions of one race can print different caps (`catalogIndex.ts`'s own note).
   const moduleTotal = player.moduleCounts.reduce((sum, e) => sum + e.value, 0)
-  const moduleLimit = catalog?.moduleSpaceLimit(race)
+  const moduleLimit = catalog?.moduleSpaceLimit(player.faction)
   const moduleDetail =
     player.moduleCounts.length > 0 ? player.moduleCounts.map((e) => `${e.key} ×${e.value}`).join(', ') : '(none)'
   lines.push(`modules: ${moduleTotal}${moduleLimit !== undefined ? `/${moduleLimit}` : ''} — ${moduleDetail}`)

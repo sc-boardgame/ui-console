@@ -39,7 +39,7 @@ function def(effects: EventCardEffectJson[], id = 20, printedName = 'Scouting Pa
 
 function catalogOf(eventCards: EventCardDefJson[], extra: Partial<CatalogJson> = {}): CatalogIndex {
   return new CatalogIndex({
-    schemaVersion: 31,
+    schemaVersion: 65,
     cards: [],
     units: [{ id: 'terran_marine', printedName: 'Marine' }],
     planets: [{ id: 'char', printedName: 'Char' }],

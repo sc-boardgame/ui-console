@@ -3,7 +3,23 @@
 
 export type Phase = 'SETUP' | 'PLANNING' | 'EXECUTION' | 'REGROUPING' | 'GAME_OVER'
 
-export type OrderType = 'BUILD' | 'MOBILIZE' | 'RESEARCH'
+// `STAR` is Mengsk's Brood War Star order (`ORD-BW-*`, engine `OrderType.STAR`), granted only by
+// the Stage I Leadership card *The Sons Of Korhal*: a token whose concrete effect is chosen at
+// EXECUTION time, which is why `ExecuteOrder` carries the two trailing `star*` fields. The Brood
+// War DEFEND order is deliberately not a fifth value — it never sits in an order stack and is
+// never an `OrderId` at all (engine `OrderType`'s own javadoc, Decision D7); it is reached through
+// `UseDefendOrder` instead.
+export type OrderType = 'BUILD' | 'MOBILIZE' | 'RESEARCH' | 'STAR'
+
+// `engine.catalog.ComponentAvailability` (`SET-BW-007`) — which ruleset a printed component exists
+// under. Every catalog section that can differ between the base game and Brood War carries one.
+// `BOTH` for a component Brood War does not touch, `BASE_ONLY` for one its revision list removes,
+// `BROOD_WAR_ONLY` for a replacement or addition.
+export type ComponentAvailability = 'BASE_ONLY' | 'BOTH' | 'BROOD_WAR_ONLY'
+
+// `engine.catalog.AreaRestriction` (`UNIT-BW-015`) — a printed ground-only/flying-only icon on one
+// area. Every base-game area is `ANY`.
+export type AreaRestriction = 'ANY' | 'GROUND_ONLY' | 'FLYING_ONLY'
 export type BuildStep = 'UNITS' | 'UPGRADES' | 'BASE'
 export type BattleSide = 'ATTACKER' | 'DEFENDER'
 export type CombatCardSlot = 'STANDARD' | 'REINFORCEMENT'

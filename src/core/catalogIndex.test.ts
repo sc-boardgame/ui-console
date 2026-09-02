@@ -5,16 +5,15 @@
 
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from './catalogIndex.js'
-import type { CatalogJson } from './model/catalog.js'
+import type { CatalogJson, FactionSheetJson } from './model/catalog.js'
+import type { Faction } from './model/enums.js'
 
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
   return {
-    schemaVersion: 31,
+    schemaVersion: 65,
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -23,32 +22,62 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 3,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
     specialVictoryObjectives: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 0,
     ...overrides,
   }
 }
 
+function sheet(id: Faction, over: Partial<FactionSheetJson> = {}): FactionSheetJson {
+  return {
+    id,
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 6,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit: 0,
+    defendOrderTokenCount: 0,
+    ...over,
+  }
+}
+
 describe('CatalogIndex.moduleSpaceLimit', () => {
-  it('looks up a race, undefined when absent', () => {
+  // ⚠ Keyed by FACTION since the Brood War catch-up, and read off the Faction Sheet — it used to
+  // be a per-RACE top-level table. The two factions of one race can print different caps, which is
+  // exactly what the second assertion pins.
+  it('looks up a faction, undefined when absent', () => {
     const idx = new CatalogIndex(
       minimalCatalog({
-        moduleSpaceLimit: [
-          { id: 'TERRAN', value: 5 },
-          { id: 'ZERG', value: 3 },
-        ],
+        factionSheets: [sheet('MENGSK', { moduleSpaceLimit: 5 }), sheet('OVERMIND', { moduleSpaceLimit: 3 })],
       }),
     )
-    expect(idx.moduleSpaceLimit('TERRAN')).toBe(5)
-    expect(idx.moduleSpaceLimit('ZERG')).toBe(3)
-    expect(idx.moduleSpaceLimit('PROTOSS')).toBeUndefined()
+    expect(idx.moduleSpaceLimit('MENGSK')).toBe(5)
+    expect(idx.moduleSpaceLimit('OVERMIND')).toBe(3)
+    expect(idx.moduleSpaceLimit('ALDARIS')).toBeUndefined()
+  })
+
+  it('reads the BROOD WAR sheet when asked, falling back to the base-game one', () => {
+    const idx = new CatalogIndex(
+      minimalCatalog({
+        factionSheets: [sheet('ALDARIS', { moduleSpaceLimit: 5 }), sheet('MENGSK', { moduleSpaceLimit: 5 })],
+        broodWarFactionSheets: [sheet('ALDARIS', { moduleSpaceLimit: 6, defendOrderTokenCount: 1 })],
+      }),
+    )
+    expect(idx.moduleSpaceLimit('ALDARIS', true)).toBe(6)
+    expect(idx.defendOrderTokenCount('ALDARIS', true)).toBe(1)
+    // No expansion row for Mengsk in this fixture — the base-game sheet answers rather than
+    // nothing, the same degrade-gracefully rule every other lookup in this class follows.
+    expect(idx.moduleSpaceLimit('MENGSK', true)).toBe(5)
   })
 })
 
@@ -65,6 +94,7 @@ describe('CatalogIndex.technologyOutcome', () => {
             cost: { mineral: 2, gas: 1 },
             outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
             cardText: '',
+            availability: 'BOTH',
           },
           {
             kind: 'Standard',
@@ -77,6 +107,7 @@ describe('CatalogIndex.technologyOutcome', () => {
             matchingUnits: { kind: 'Any' },
             cardText: '',
             abilities: [],
+            availability: 'BOTH',
           },
         ],
       }),
@@ -99,6 +130,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           cost: { mineral: 2, gas: 1 },
           outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
           cardText: '',
+          availability: 'BOTH',
         },
         {
           kind: 'TechnologyCard',
@@ -108,6 +140,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           cost: { mineral: 2, gas: 1 },
           outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
           cardText: '',
+          availability: 'BOTH',
         },
         {
           kind: 'TechnologyCard',
@@ -117,6 +150,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           cost: { mineral: 3, gas: 2 },
           outcome: { kind: 'JoinsCombatDeckAsStandard' },
           cardText: '',
+          availability: 'BOTH',
         },
         {
           kind: 'Standard',
@@ -129,6 +163,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           matchingUnits: { kind: 'Any' },
           cardText: '',
           abilities: [],
+          availability: 'BOTH',
         },
       ],
     }),
@@ -151,14 +186,17 @@ describe('CatalogIndex.startingTransports', () => {
   it('looks up a faction, undefined when absent', () => {
     const idx = new CatalogIndex(
       minimalCatalog({
-        startingTransports: [
-          { id: 'MENGSK', value: 1 },
-          { id: 'OVERMIND', value: 1 },
+        factionSheets: [
+          sheet('MENGSK', { startingTransports: 1, startingWorkers: 7, startingUnits: ['terran_marine'] }),
+          sheet('OVERMIND', { startingTransports: 1 }),
         ],
       }),
     )
     expect(idx.startingTransports('MENGSK')).toBe(1)
+    expect(idx.startingWorkers('MENGSK')).toBe(7)
+    expect(idx.startingUnits('MENGSK')).toEqual(['terran_marine'])
     expect(idx.startingTransports('ALDARIS')).toBeUndefined()
+    expect(idx.startingUnits('ALDARIS')).toEqual([])
   })
 })
 
@@ -217,8 +255,9 @@ describe('eventCardDef / buildingDef aliases', () => {
             printedName: 'Barracks',
             level: 1,
             cost: { mineral: 2, gas: 0 },
-            unlocksUnit: 'terran_marine',
+            unlocksUnits: ['terran_marine'],
             track: 'FIRST',
+            availability: 'BOTH',
           },
         ],
       }),

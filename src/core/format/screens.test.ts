@@ -21,12 +21,10 @@ import type { PendingSkirmishResolution, PlayerView } from '../model/view.js'
  *  raynor.technologyDeck = [101, 102, 110]). */
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
   const base: CatalogJson = {
-    schemaVersion: 31,
+    schemaVersion: 65,
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -35,15 +33,16 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 3,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
     specialVictoryObjectives: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 0,
     ...overrides,
   }
   return new CatalogIndex(base)
@@ -63,6 +62,7 @@ const iteration5Catalog = minimalCatalog({
       assist: true,
       supportValue: 0,
       abilities: [],
+      availability: 'BOTH',
     },
     {
       id: 'protoss_archon',
@@ -76,6 +76,7 @@ const iteration5Catalog = minimalCatalog({
       assist: false,
       supportValue: 2,
       abilities: [],
+      availability: 'BOTH',
     },
   ],
   cards: [
@@ -95,6 +96,7 @@ const iteration5Catalog = minimalCatalog({
         },
       },
       cardText: '',
+      availability: 'BOTH',
     },
     {
       kind: 'TechnologyCard',
@@ -104,6 +106,7 @@ const iteration5Catalog = minimalCatalog({
       cost: { mineral: 2, gas: 1 },
       outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
       cardText: '',
+      availability: 'BOTH',
     },
     {
       kind: 'TechnologyCard',
@@ -113,6 +116,7 @@ const iteration5Catalog = minimalCatalog({
       cost: { mineral: 2, gas: 1 },
       outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
       cardText: '',
+      availability: 'BOTH',
     },
     {
       kind: 'TechnologyCard',
@@ -122,6 +126,7 @@ const iteration5Catalog = minimalCatalog({
       cost: { mineral: 3, gas: 2 },
       outcome: { kind: 'JoinsCombatDeckAsStandard' },
       cardText: '',
+      availability: 'BOTH',
     },
   ],
   eventCards: [
@@ -139,7 +144,19 @@ const iteration5Catalog = minimalCatalog({
     },
     { id: 41, printedName: 'Sabotage', kind: 'NORMAL', stage: 'I', keepInPlayArea: true, cardText: 'text', abilities: [], strategy: false, effects: [] },
   ],
-  moduleSpaceLimit: [{ id: 'TERRAN', value: 5 }],
+  factionSheets: [
+    {
+      id: 'RAYNOR',
+      normalOrderTokenCounts: [],
+      specialOrderTokenCounts: [],
+      combatCardHandLimit: 6,
+      startingUnits: [],
+      startingWorkers: 0,
+      startingTransports: 0,
+      moduleSpaceLimit: 5,
+      defendOrderTokenCount: 0,
+    },
+  ],
 })
 
 describe('viewIndex', () => {

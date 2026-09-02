@@ -12,12 +12,10 @@ import { subFieldsOf, suggestionsFor } from './composer.js'
 
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
   return {
-    schemaVersion: 31,
+    schemaVersion: 65,
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -26,15 +24,16 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
     resourceCards: [],
     permanentResources: [],
     eventCards: [],
-    combatCardHandLimit: [],
     ordersPerRound: 3,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
     specialVictoryObjectives: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 0,
     ...overrides,
   }
 }
@@ -57,9 +56,9 @@ describe('suggestionsFor — techName', () => {
     const catalog = new CatalogIndex(
       minimalCatalog({
         cards: [
-          { kind: 'TechnologyCard', id: 101, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
-          { kind: 'TechnologyCard', id: 102, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
-          { kind: 'TechnologyCard', id: 201, printedName: 'Cloaking Field', techName: 'Cloaking Field', cost: { mineral: 1, gas: 3 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+          { kind: 'TechnologyCard', id: 101, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
+          { kind: 'TechnologyCard', id: 102, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
+          { kind: 'TechnologyCard', id: 201, printedName: 'Cloaking Field', techName: 'Cloaking Field', cost: { mineral: 1, gas: 3 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
         ],
       }),
     )
