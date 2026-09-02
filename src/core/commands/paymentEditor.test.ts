@@ -21,6 +21,10 @@ import {
 } from './paymentEditor.js'
 import { EMPTY_PAYMENT, paymentOf } from './payment.js'
 
+/** A real composite `OrderId` — these fixtures carried a bare `1` (an `OrderId` is `{owner, type,
+ *  special, index}` on the wire), which type-checked nowhere and would have serialized wrong. */
+const BUILD_ORDER = { owner: 'raynor', type: 'BUILD', special: false, index: 1 } as const
+
 const areaCardId = { '@kind': 'AreaResourceCardId' as const, planet: 'char', areaIndex: 0 }
 const areaCardKey = idKey(areaCardId)
 
@@ -378,7 +382,7 @@ describe('classifyPayment', () => {
 describe('buildCostOf', () => {
   it('BuildUnit: resolves the unit def cost directly from the catalog, no view needed', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildUnit', player: 'raynor', order: 1, unit: 'terran_marine', areaIndex: 0, payment: EMPTY_PAYMENT },
+      { '@type': 'BuildUnit', player: 'raynor', order: BUILD_ORDER, unit: 'terran_marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false },
       fakeCostCatalog(),
     )
     expect(cost).toEqual({ mineral: 2, gas: 0 })
@@ -389,9 +393,10 @@ describe('buildCostOf', () => {
       {
         '@type': 'PurchaseBuildingOrModule',
         player: 'raynor',
-        order: 1,
+        order: BUILD_ORDER,
         upgrade: { '@kind': 'Building', id: 'terran_first' },
         payment: EMPTY_PAYMENT,
+        useSpecialDiscount: false,
       },
       fakeCostCatalog(),
     )
@@ -403,9 +408,10 @@ describe('buildCostOf', () => {
       {
         '@type': 'PurchaseBuildingOrModule',
         player: 'raynor',
-        order: 1,
+        order: BUILD_ORDER,
         upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
         payment: EMPTY_PAYMENT,
+        useSpecialDiscount: false,
       },
       fakeCostCatalog(),
     )
@@ -414,7 +420,7 @@ describe('buildCostOf', () => {
 
   it('BuildBase: resolves the player race (via view faction) then the base def cost', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildBase', player: 'raynor', order: 1, areaIndex: 0, payment: EMPTY_PAYMENT },
+      { '@type': 'BuildBase', player: 'raynor', order: BUILD_ORDER, areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
       sampleMidGameView(),
     )
@@ -423,7 +429,7 @@ describe('buildCostOf', () => {
 
   it('BuildTransport: resolves the player race then the transport def cost', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildTransport', player: 'raynor', order: 1, route: 4, payment: EMPTY_PAYMENT },
+      { '@type': 'BuildTransport', player: 'raynor', order: BUILD_ORDER, route: 4, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
       sampleMidGameView(),
     )
@@ -432,7 +438,7 @@ describe('buildCostOf', () => {
 
   it('BuildWorkers: multiplies the per-worker cost by count', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildWorkers', player: 'raynor', order: 1, count: 3, payment: EMPTY_PAYMENT },
+      { '@type': 'BuildWorkers', player: 'raynor', order: BUILD_ORDER, count: 3, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
       sampleMidGameView(),
     )
@@ -441,7 +447,7 @@ describe('buildCostOf', () => {
 
   it('BuildBase without a view cannot resolve the player race — returns undefined, not a false cost', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildBase', player: 'raynor', order: 1, areaIndex: 0, payment: EMPTY_PAYMENT },
+      { '@type': 'BuildBase', player: 'raynor', order: BUILD_ORDER, areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
     )
     expect(cost).toBeUndefined()
@@ -449,7 +455,7 @@ describe('buildCostOf', () => {
 
   it('returns undefined when the catalog does not know the referenced def', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildUnit', player: 'raynor', order: 1, unit: 'unknown_unit', areaIndex: 0, payment: EMPTY_PAYMENT },
+      { '@type': 'BuildUnit', player: 'raynor', order: BUILD_ORDER, unit: 'unknown_unit', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false },
       fakeCostCatalog(),
     )
     expect(cost).toBeUndefined()
@@ -489,7 +495,7 @@ describe('buildCostOf', () => {
 
   it('PurchaseTechnology: resolves the printed cost of the named technology (paid once, not per copy)', () => {
     const cost = buildCostOf(
-      { '@type': 'PurchaseTechnology', player: 'raynor', order: 1, techName: 'Siege Tech', payment: EMPTY_PAYMENT },
+      { '@type': 'PurchaseTechnology', player: 'raynor', order: BUILD_ORDER, techName: 'Siege Tech', payment: EMPTY_PAYMENT },
       fakeTechAndEventCatalog(),
     )
     expect(cost).toEqual({ mineral: 2, gas: 1 })
@@ -497,7 +503,7 @@ describe('buildCostOf', () => {
 
   it('PurchaseTechnology: returns undefined (not a false cost) when the tech name misses the catalog', () => {
     const cost = buildCostOf(
-      { '@type': 'PurchaseTechnology', player: 'raynor', order: 1, techName: 'Nonexistent', payment: EMPTY_PAYMENT },
+      { '@type': 'PurchaseTechnology', player: 'raynor', order: BUILD_ORDER, techName: 'Nonexistent', payment: EMPTY_PAYMENT },
       fakeTechAndEventCatalog(),
     )
     expect(cost).toBeUndefined()
