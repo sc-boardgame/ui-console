@@ -2,7 +2,7 @@
 // (server/docs/api-reference.md §4): single-scalar ids are bare scalars, composite ids are
 // objects, the sealed ResourceCardId carries an `@kind` tag.
 
-import type { OrderType, Side } from './enums.js'
+import type { Faction, OrderType, Side, Stage } from './enums.js'
 
 export type PlayerId = string
 export type PlanetId = string
@@ -51,6 +51,54 @@ export interface PermanentResourceId {
 }
 
 export type ResourceCardId = AreaResourceCardId | PermanentResourceId
+
+// ── Brood War ids ────────────────────────────────────────────────────────────
+
+/** `engine.state.GuardTokenId` (`DEF-BW-040`) — one physical guard token. Same shape as
+ *  {@link BaseId}: there is only one kind of guard token. */
+export interface GuardTokenId {
+  owner: PlayerId
+  index: number
+}
+
+/** `engine.catalog.InstallationDefId` (`INST-BW-040`) — the catalog key for one installation TYPE
+ *  (`infested_command_center`, `cerebrate_token`, `overmind_token`, `warp_gate_token`). A
+ *  single-component record, so the codec unwraps it to a bare string, like `UnitDefId`. */
+export type InstallationDefId = string
+
+/** `engine.state.InstallationId` — one physical installation token on the board. Shaped like
+ *  {@link UnitId}, not {@link BaseId}: `INST-BW-040` names four distinct types and one player can
+ *  hold more than one at a time, so the type must be carried per token. */
+export interface InstallationId {
+  owner: PlayerId
+  type: InstallationDefId
+  index: number
+}
+
+/** `engine.catalog.LeadershipCardId` (`LEAD-BW-010`) — the PRINTED position, not an index into a
+ *  shuffled pool: Leadership cards are per-faction and never randomized, so unlike {@link CardId}
+ *  the id is `{faction, stage, index}` itself. */
+export interface LeadershipCardId {
+  faction: Faction
+  stage: Stage
+  index: number
+}
+
+/** `engine.command.CollateralDamageChoice` (`KEY-BW-240`) — a three-way choice with NO fields on
+ *  any variant: an area holds at most one enemy base and one enemy installation and names exactly
+ *  one Resource card, so the variant alone determines the target. */
+export type CollateralDamageChoice =
+  | { '@kind': 'DestroyBase' }
+  | { '@kind': 'DestroyInstallation' }
+  | { '@kind': 'DestroyAllWorkers' }
+
+/** `engine.state.HeroRetaliationTarget` (`HERO-BW-030`, Gantrithor) — unlike
+ *  {@link CollateralDamageChoice}, a planet can hold many enemy entities at once, so each variant
+ *  names the concrete id it destroys. */
+export type HeroRetaliationTarget =
+  | { '@kind': 'DestroyUnit'; unit: UnitId }
+  | { '@kind': 'DestroyBase'; base: BaseId }
+  | { '@kind': 'DestroyInstallation'; installation: InstallationId }
 
 /**
  * Stable string key for any wire id (scalar or composite object) — used to key Maps,

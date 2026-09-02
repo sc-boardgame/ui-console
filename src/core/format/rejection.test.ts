@@ -312,3 +312,104 @@ describe('wire-mirror catch-up — 7794f23 (two independent gap-fixes)', () => {
     )
   })
 })
+
+// The Brood War catch-up (BW2–BW11) — 61 new variants. The exhaustiveness block above already
+// proves each has a message; these pin the ones whose message READS FIELDS, because that is where
+// a wrong field name degrades silently to a plausible-looking sentence with a `?` in it rather
+// than throwing. One per distinct field shape, not one per kind.
+describe('Brood War rejections — the field-reading messages', () => {
+  it('InsufficientResourceTokens names the resource type in lower case', () => {
+    const r: Rejection = { '@kind': 'InsufficientResourceTokens', type: 'GAS', rule: 'RES_BW_105' }
+    expect(formatRejection(r, ctx)[1]).toBe(`you don't hold that many gas tokens`)
+  })
+
+  it('AreaAlreadyHasBaseOrInstallation names planet and area, and says the limit is per-area', () => {
+    const r: Rejection = { '@kind': 'AreaAlreadyHasBaseOrInstallation', planet: 'abaddon', areaIndex: 2, rule: 'INST_BW_010' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      'abaddon/area 2 already holds a base or an installation — one per area, whoever owns it',
+    )
+  })
+
+  it('BlockedByMaelstrom uses the same planet/area rendering', () => {
+    const r: Rejection = { '@kind': 'BlockedByMaelstrom', planet: 'antiga_prime', areaIndex: 0, rule: 'MOB_BG_030' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      'antiga_prime/area 0 is blocked by Maelstrom — an opposing Dark Archon is there',
+    )
+  })
+
+  it('WrongLeadershipCardFactionOrStage renders the printed position, not a catalog name', () => {
+    const r: Rejection = {
+      '@kind': 'WrongLeadershipCardFactionOrStage',
+      player: 'raynor',
+      card: { faction: 'ALDARIS', stage: 'I', index: 1 },
+      rule: 'LEAD_BW_020',
+    }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      `Leadership card ALDARIS I/1 isn't one of your faction's cards for the stage being resolved`,
+    )
+  })
+
+  it('SpecialOrderPoolExhausted quotes the pool as size/capacity', () => {
+    const r: Rejection = { '@kind': 'SpecialOrderPoolExhausted', poolSize: 3, poolCapacity: 3, rule: 'SPO_BW_035' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      'your Special Order Pool is full (3/3) — take the event-card option instead',
+    )
+  })
+
+  it('GuardTokenComponentLimitExceeded says the supply is shared, not per-player', () => {
+    const r: Rejection = { '@kind': 'GuardTokenComponentLimitExceeded', limit: 12, rule: 'DEF_BW_040' }
+    expect(formatRejection(r, ctx)[1]).toContain('all 12 guard tokens')
+    expect(formatRejection(r, ctx)[1]).toContain('shared across every player')
+  })
+
+  it('InstallationComponentLimitExceeded names the installation type and its printed count', () => {
+    const r: Rejection = {
+      '@kind': 'InstallationComponentLimitExceeded',
+      installation: 'infested_command_center',
+      limit: 2,
+      rule: 'UNIT_BG_050',
+    }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      'you already have all 2 of your printed infested_command_center components in play',
+    )
+  })
+
+  it('BaseNotAnEligibleInstallationSwapTarget reads `target`, the field the engine actually sends', () => {
+    const r: Rejection = {
+      '@kind': 'BaseNotAnEligibleInstallationSwapTarget',
+      target: { owner: 'kerrigan', index: 0 },
+      rule: 'INST_BW_050',
+    }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      `base #0 of kerrigan isn't the opposing base this swap can take`,
+    )
+  })
+
+  it('UnitHeldOnLeadershipCard and NotAHeroStartOfBattleAbility each label their own unit field', () => {
+    const held: Rejection = {
+      '@kind': 'UnitHeldOnLeadershipCard',
+      unit: { owner: 'mengsk', type: 'terran_ghost', index: 0 },
+      rule: 'MOB_BG_070',
+    }
+    expect(formatRejection(held, ctx)[1]).toContain('terran_ghost')
+    const hero: Rejection = {
+      '@kind': 'NotAHeroStartOfBattleAbility',
+      // ⚠ `hero`, not `unit` — the one variant in this family that names its field differently.
+      hero: { owner: 'mengsk', type: 'terran_hero_edmund_duke', index: 0 },
+      rule: 'HERO_BW_030',
+    }
+    expect(formatRejection(hero, ctx)[1]).toContain('terran_hero_edmund_duke')
+  })
+
+  it('ModuleNotOwned names the module type verbatim', () => {
+    const r: Rejection = { '@kind': 'ModuleNotOwned', type: 'DEFENSIVE', rule: 'MOD_BW_120' }
+    expect(formatRejection(r, ctx)[1]).toBe(`you haven't built a DEFENSIVE module`)
+  })
+
+  it('a missing field degrades to a stand-in rather than printing `undefined`', () => {
+    const r: Rejection = { '@kind': 'DefensiveModuleTargetIneligible', rule: 'BTL_BW_065' }
+    const line = formatRejection(r, ctx)[1]
+    expect(line).toContain('that unit')
+    expect(line).not.toContain('undefined')
+  })
+})

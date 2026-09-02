@@ -6,7 +6,7 @@ import { REJECTION_KINDS } from '../model/rejections.js'
 import type { Rejection } from '../model/rejections.js'
 import type { FmtCtx } from './event.js'
 import { labelBase, labelOrder, labelResourceCard, labelUnit } from './idLabels.js'
-import type { BaseId, OrderId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
+import type { BaseId, LeadershipCardId, OrderId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
 
 export type { FmtCtx }
 
@@ -16,6 +16,26 @@ function get<T>(r: Rejection, key: string): T | undefined {
 
 function pname(ctx: FmtCtx, id: string): string {
   return ctx.catalog ? ctx.catalog.planetName(id) : id
+}
+
+/** `Abaddon/area 2` — the `planet` + `areaIndex` pair a dozen Brood War rejections carry, written
+ *  once so they can't drift apart from the base-game messages that already spell it inline. */
+function areaOf(r: Rejection, ctx: FmtCtx): string {
+  return `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'}`
+}
+
+/** A `UnitId`-valued field, or a neutral stand-in when the field is missing — the same
+ *  degrade-rather-than-throw rule this whole module follows. */
+function labelUnitOr(r: Rejection, ctx: FmtCtx, key: string): string {
+  const unit = get<UnitId>(r, key)
+  return unit ? labelUnit(unit, ctx.catalog) : 'that unit'
+}
+
+/** `Aldaris I/1` — a Leadership card's own printed position. Deliberately NOT catalog-resolved to
+ *  a printed name: the console reaches this formatter on a rejection, where the catalog may be
+ *  absent, and the id already reads as the physical card the player is holding. */
+function labelLeadershipCard(id: LeadershipCardId | undefined): string {
+  return id ? `Leadership card ${id.faction} ${id.stage}/${id.index}` : 'that Leadership card'
 }
 
 // ── one bespoke explanation per REJECTION_KINDS entry ────────────────────────
@@ -290,6 +310,119 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     const card = get<number>(r, 'card')
     return `the extra choice supplied for ${card != null ? (ctx.catalog?.eventCardName(card) ?? `event card #${card}`) : 'that card'} isn't legal`
   },
+
+  // ── Brood War (BW2–BW11) ───────────────────────────────────────────────────
+  // Same order as `model/rejections.ts`'s own Brood War block, and the same discipline as every
+  // message above: state what the engine actually checked, never a guess at what the player meant.
+
+  // Resource tokens (`RES-BW-105`)
+  InsufficientResourceTokens: (r) =>
+    `you don't hold that many ${(get<string>(r, 'type') ?? 'resource').toLowerCase()} tokens`,
+  InvalidResourceTokenChoice: () =>
+    `that token split is out of range — a negative amount, or more than your available workers and the card's per-phase cap allow`,
+  NoResourceTokenChoicePending: () => `you don't owe a resource-token choice this Regrouping phase`,
+
+  // Leadership cards (`LEAD-BW-*`) and the units a Stage I card holds off-board
+  NoLeadershipChoicePending: () => `no Leadership-card choice is open right now`,
+  NotAwaitingLeadershipChoice: () => `you aren't on the roster for this Leadership-card choice — you may already have committed one`,
+  WrongLeadershipCardFactionOrStage: (r) =>
+    `${labelLeadershipCard(get<LeadershipCardId>(r, 'card'))} isn't one of your faction's cards for the stage being resolved`,
+  LeadershipCardEffectNotYetAvailable: (r) =>
+    `${labelLeadershipCard(get<LeadershipCardId>(r, 'card'))}'s effect isn't implemented by the engine yet`,
+  IllegalLeadershipCardResolution: (r) =>
+    `the extra choice supplied for ${labelLeadershipCard(get<LeadershipCardId>(r, 'card'))} isn't legal for that card's effect`,
+  IllegalLeadershipCardBuildDestination: (r) =>
+    `${labelLeadershipCard(get<LeadershipCardId>(r, 'card'))} can't hold that unit — it isn't yours, isn't in your play area, or its grant doesn't cover that unit type`,
+  UnitNotHeldOnLeadershipCard: () => `that unit isn't currently held on the Leadership card you named`,
+  UnitHeldOnLeadershipCard: (r, ctx) =>
+    `${labelUnitOr(r, ctx, 'unit')} is held off-board on a Leadership card — transporting needs a source planet, so move it onto the board with that card's own command first`,
+
+  // The Brood War board: unit-limit areas and installations
+  AreaRestrictsUnitType: (r, ctx) => `${areaOf(r, ctx)}'s printed unit-limit icon doesn't admit that unit's ground/flying type`,
+  AreaRestrictsBaseOrInstallation: (r, ctx) => `${areaOf(r, ctx)} is a flying-only area — a base or installation may never be there`,
+  AreaAlreadyHasBaseOrInstallation: (r, ctx) =>
+    `${areaOf(r, ctx)} already holds a base or an installation — one per area, whoever owns it`,
+  NoInstallationDecisionPending: () => `no installation placement is open for you right now`,
+  InstallationComponentLimitExceeded: (r) =>
+    `you already have all ${get<number>(r, 'limit') ?? '?'} of your printed ${get<string>(r, 'installation') ?? 'installation'} components in play`,
+  NoInstallationSwapOfferPending: () => `nobody owes an Infest Command Center swap decision right now`,
+  BaseNotAnEligibleInstallationSwapTarget: (r) => {
+    const base = get<BaseId>(r, 'target')
+    return `${base ? labelBase(base) : 'that base'} isn't the opposing base this swap can take`
+  },
+  ComponentNotAvailableUnderRuleset: () =>
+    `that component doesn't exist under this game's ruleset — the base game and Brood War print different sets`,
+
+  // The Special Order Pool, strategic areas and the Star order
+  SpecialOrderPoolExhausted: (r) =>
+    `your Special Order Pool is full (${get<number>(r, 'poolSize') ?? '?'}/${get<number>(r, 'poolCapacity') ?? '?'}) — take the event-card option instead`,
+  NoStarOrderTokenGranted: () => `no Leadership card of yours grants the Star order`,
+  StarOrderTypeChoiceRequired: () => `a Star order needs its effective type (BUILD/MOBILIZE/RESEARCH) chosen at execution`,
+
+  // The Defend order and guard tokens
+  NoDefendOrderInProgress: () => `no Defend order is open for you`,
+  NoDefendOrderTokenAvailable: () => `your Faction Sheet prints no Defend order token`,
+  DefendOrderAlreadyUsedThisPhase: () => `you have already used your Defend order this Planning phase`,
+  GuardTokenComponentLimitExceeded: (r) =>
+    `all ${get<number>(r, 'limit') ?? '?'} guard tokens in the box are already in play — the supply is shared across every player`,
+  GuardTokenNotInContestedArea: () => `that guard token isn't yours, or isn't in this battle's contested area`,
+  HealthBonusAlreadyGranted: () => `your side already has a health bonus this battle — they never stack`,
+
+  // The new modules
+  ModuleNotOwned: (r) => `you haven't built a ${get<string>(r, 'type') ?? '?'} module`,
+  DefensiveModuleDefenderOnly: () => `the Defensive module only triggers when you are defending`,
+  DefensiveModuleAlreadyUsed: () => `the Defensive module's one switch is already spent this battle`,
+  DefensiveModuleUnitsMustDifferSkirmishes: () => `those two units are in the same skirmish — a switch needs two different ones`,
+  DefensiveModuleTargetIneligible: (r, ctx) =>
+    `the opposing front-line unit can't target ${labelUnitOr(r, ctx, 'unit')}, so it may not be switched in`,
+  UnitNotFrontLineOrSupport: (r, ctx) =>
+    `${labelUnitOr(r, ctx, 'unit')} is in the area but not yet a front-line or supporting unit`,
+
+  // The new combat keywords and the Step-2 forced destroy
+  NoCollateralDamageChoicePending: () => `no Collateral Damage choice is pending for that skirmish`,
+  CollateralDamageChoiceNotEligible: () => `that Collateral Damage target isn't available — no enemy base, no enemy installation, or no enemy workers on the area's Resource card`,
+  NoRechargeChoicePending: () => `no Recharge choice is pending for that skirmish`,
+  NoForcedDestroyChoicePending: () => `no forced-destroy choice is pending for that skirmish`,
+  NoStartOfBattleForcedDestroyChoicePending: () => `no start-of-battle forced-destroy choice is owed`,
+  StartOfBattleForcedDestroyChoicePending: () =>
+    `the start-of-battle step is paused until the opponent resolves the forced destroy you triggered`,
+  ForcedDestroyAbilityRequiredUnitAbsent: () => `that ability needs its own required unit in the contested area, and you have none there`,
+  ForcedDestroyAbilityWrongBattleSide: () => `that ability only triggers for the other side of the battle`,
+  RestorationRequiresUnitPresent: () => `Restoration needs a Medic of yours in the contested area`,
+
+  // The order-reveal reaction window
+  OrderRevealReactionPending: () => `the revealed order is paused until every player with a reaction has used or declined it`,
+  NoOrderRevealReactionPending: () => `you have no reaction pending to that order reveal`,
+  NotAMaelstromCard: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.cardName(card) ?? `#${card}`) : 'that card'} has no Maelstrom ability`
+  },
+  BlockedByMaelstrom: (r, ctx) => `${areaOf(r, ctx)} is blocked by Maelstrom — an opposing Dark Archon is there`,
+
+  // Heroes
+  NoHeroPlacementPending: () => `you don't owe a hero placement right now`,
+  NoHeroRespawnPending: () => `you don't owe a hero respawn choice right now`,
+  AreaLacksBaseOrOvermindInstallation: (r, ctx) =>
+    `${areaOf(r, ctx)} holds neither a base of yours nor your Overmind — a respawn needs one of the two`,
+  NoHeroRetaliationPending: () => `no hero retaliation is waiting on you`,
+  HeroRetaliationTargetNotEligible: () => `that retaliation target isn't an enemy on the hero's own planet any more`,
+  NoFreeHeroResearchPending: () => `you don't owe a free hero technology choice right now`,
+  NoCombatDeckSearchPending: () => `you don't owe a Combat-deck search right now`,
+  CardNotInCombatDeckDrawPile: (r, ctx) => {
+    const card = get<number>(r, 'card')
+    return `${card != null ? (ctx.catalog?.cardName(card) ?? `#${card}`) : 'that card'} isn't in your Combat-deck draw pile (a card in hand or in the discard pile is out of reach here)`
+  },
+  NotAHeroStartOfBattleAbility: (r, ctx) =>
+    `${labelUnitOr(r, ctx, 'hero')} has no start-of-battle ability you can trigger with a command`,
+
+  // Regrouping-phase Leadership-card windows
+  NoUndepleteChoicePending: () => `you don't owe an undeplete choice this Regrouping phase`,
+  IllegalUndepleteChoice: () => `those Resource cards can't be undepleted — check the per-phase count, and that each is one of yours and only partially depleted`,
+  NoWarpGateRelocationChoicePending: () => `you don't owe a Warp Gate relocation this Regrouping phase`,
+  UnitsNotInWarpGateArea: () => `name at least one unit, and only units sharing your Warp Gate's own area`,
+
+  // Forward Planning's mandatory base decision
+  ForwardPlanningBaseIsMandatory: () => `Forward Planning makes your base decision mandatory on every planet you place`,
 }
 
 /** Confirms `REJECTION_MESSAGES`'s keys exactly match `REJECTION_KINDS` — exhaustiveness test. */
