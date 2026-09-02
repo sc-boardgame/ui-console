@@ -268,7 +268,12 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
     case 'upgrade':
       return { '@kind': 'Building', id: 'terran_barracks' }
     case 'payment':
-      return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+      // `{workers, tokens}` since the engine's BW2 refactor, never a bare array
+      // (`model/commands.ts`'s `PaymentWire` note).
+      return {
+        workers: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+        tokens: [],
+      }
     case 'enum':
       return 'BUILD'
     case 'string':
@@ -283,6 +288,21 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return [47]
     case 'bool':
       return true
+    // ── Brood War ────────────────────────────────────────────────────────
+    case 'leadershipCardId':
+      return { faction: 'RAYNOR', stage: 'I', index: 0 }
+    case 'leadershipCardResolution':
+      return { '@kind': 'GrantsResourceTokensChoice', tokens: [{ key: 'MINERAL', value: 2 }] }
+    case 'guardTokenId':
+      return { owner: 'raynor', index: 0 }
+    case 'collateralDamageChoice':
+      return { '@kind': 'DestroyBase' }
+    case 'heroRetaliationTarget':
+      return { '@kind': 'DestroyBase', base: { owner: 'raynor', index: 0 } }
+    case 'resourceTokens':
+      return [{ key: 'MINERAL', value: 2 }, { key: 'GAS', value: 1 }]
+    case 'areaResourceCardIdSet':
+      return [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }]
   }
 }
 

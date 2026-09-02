@@ -1,4 +1,4 @@
-// The full inbound Command union — all 65 variants, field-for-field from
+// The full inbound Command union — all 99 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
 // maps as `{key, value}[]`, Optionals as value-or-null).
 
@@ -6,7 +6,11 @@ import type {
   AreaResourceCardId,
   BaseId,
   CardId,
+  CollateralDamageChoice,
   EventCardId,
+  GuardTokenId,
+  HeroRetaliationTarget,
+  LeadershipCardId,
   MapEntry,
   OrderId,
   PlanetId,
@@ -184,6 +188,19 @@ export interface RevealOrder extends Base<'RevealOrder'> {
 }
 export interface ExecuteOrder extends Base<'ExecuteOrder'> {
   order: OrderId
+  /**
+   * Brood War, Decision D13: which ordinary type a Mengsk STAR order resolves as — a Star token's
+   * effect is never fixed by the token, it is chosen HERE, at execution. `null` for every other
+   * order type (and refused as unexpected if set on one); mandatory for a STAR order, and never
+   * `'STAR'` itself.
+   */
+  starEffectiveType: OrderType | null
+  /**
+   * Brood War, Decision D13: the independent execution-time choice to additionally treat a STAR
+   * order as special. Orthogonal to `OrderId.special`, which is always `false` for a Star order —
+   * no physical gold Star token exists — and this never touches the Special Order Pool.
+   */
+  starTreatAsSpecial: boolean
 }
 export interface TakeEventCardOption extends Base<'TakeEventCardOption'> {
   order: OrderId
@@ -261,6 +278,13 @@ export interface TransportUnit extends Base<'TransportUnit'> {
   unit: UnitId
   route: RouteId
   destAreaIndex: number
+  /**
+   * `MOD-BW-140`/`MOB-BW-135` — claim the Offensive module's override: when the destination holds
+   * an enemy base, this transport ignores an opponent's Limited Orbital Defense for this move, at
+   * the mandatory cost of destroying the transport used. A destination with no enemy base never
+   * engages the flag at all, so there is no "used but nothing was blocked" rejection.
+   */
+  useOffensiveModule: boolean
 }
 export interface LiftBase extends Base<'LiftBase'> {
   order: OrderId
@@ -472,6 +496,173 @@ export interface UseDoubleTime extends Base<'UseDoubleTime'> {
   card: EventCardId
 }
 
+// ── Brood War (BW2–BW11) — §3.7 onward ──────────────────────────────────────
+
+/**
+ * `engine.state.LeadershipCardResolution` — the extra choice `ChooseLeadershipCard` carries for a
+ * card whose effect needs more than "which card". Mirrors {@link EventCardResolution}'s role for
+ * `PlayEventCard`, but unlike one of those it is PERSISTED from the moment its owner commits until
+ * the whole roster reveals, because the command that resolves it may belong to a different player.
+ */
+export type LeadershipCardResolution =
+  | {
+      '@kind': 'SelectsStartingPlanetsAndReassignsFirstPlayer'
+      /** Exactly two distinct planets from the still-undrawn pool, or `null` to draw at random. */
+      chosenPlanets: PlanetId[] | null
+      /** Any seated player (the chooser included, a legal no-op), or `null` to leave it alone. */
+      newFirstPlayer: PlayerId | null
+    }
+  | { '@kind': 'GrantsResourceTokensChoice'; tokens: MapEntry<ResourceType, number>[] }
+
+// Resource tokens (`RES-BW-105`)
+export interface ChooseRegroupingResourceTokens extends Base<'ChooseRegroupingResourceTokens'> {
+  tokens: MapEntry<ResourceType, number>[]
+}
+
+// Leadership cards (`LEAD-BW-*`) and the units a Stage I card holds off-board (Decision D11)
+export interface ChooseLeadershipCard extends Base<'ChooseLeadershipCard'> {
+  card: LeadershipCardId
+  resolution: LeadershipCardResolution | null
+}
+export interface BuildUnitOntoLeadershipCard extends Base<'BuildUnitOntoLeadershipCard'> {
+  order: OrderId
+  /** A catalog `UnitDefId` (a bare string), exactly like `BuildUnit.unit` — not a `UnitId`. */
+  unit: string
+  card: LeadershipCardId
+  payment: PaymentWire
+  useSpecialDiscount: boolean
+}
+export interface MoveUnitsFromLeadershipCard extends Base<'MoveUnitsFromLeadershipCard'> {
+  order: OrderId
+  units: UnitId[]
+  areaIndex: number
+}
+
+// Installations (`INST-BW-*`)
+export interface PlaceInstallation extends Base<'PlaceInstallation'> {
+  planet: PlanetId
+  areaIndex: number
+}
+export interface UseInfestCommandCenterSwap extends Base<'UseInfestCommandCenterSwap'> {
+  order: OrderId
+  target: BaseId
+}
+export interface DeclineInfestCommandCenterSwap extends Base<'DeclineInfestCommandCenterSwap'> {
+  order: OrderId
+}
+
+// The Defend order and guard tokens (`DEF-BW-*`)
+export interface UseDefendOrder extends Base<'UseDefendOrder'> {
+  planet: PlanetId
+  areaIndex: number
+}
+/** ⚠ No destination field, deliberately: `DEF-BW-030` restricts every Defend move to landing in
+ *  the area the Defend order was placed in, which the open frame already names. */
+export interface MoveUnitForDefend extends Base<'MoveUnitForDefend'> {
+  unit: UnitId
+}
+export interface TransportUnitForDefend extends Base<'TransportUnitForDefend'> {
+  unit: UnitId
+  route: RouteId
+}
+export type PassDefendMoveUnits = Base<'PassDefendMoveUnits'>
+export interface UseGuardToken extends Base<'UseGuardToken'> {
+  order: OrderId
+  token: GuardTokenId
+}
+
+// The new modules (`MOD-BW-120`)
+export interface UseDefensiveModule extends Base<'UseDefensiveModule'> {
+  order: OrderId
+  unitA: UnitId
+  unitB: UnitId
+}
+
+// The new combat keywords (`KEY-BW-240`/`270`) and the forced-destroy pauses
+export interface ChooseCollateralDamageTarget extends Base<'ChooseCollateralDamageTarget'> {
+  order: OrderId
+  skirmishIndex: number
+  choice: CollateralDamageChoice
+}
+export interface UseRecharge extends Base<'UseRecharge'> {
+  order: OrderId
+  skirmishIndex: number
+}
+export interface DeclineRecharge extends Base<'DeclineRecharge'> {
+  order: OrderId
+  skirmishIndex: number
+}
+export interface ChooseForcedDestroyTarget extends Base<'ChooseForcedDestroyTarget'> {
+  order: OrderId
+  skirmishIndex: number
+  target: UnitId
+}
+/** Step 2 precedes any skirmish, so unlike {@link ChooseForcedDestroyTarget} this carries no
+ *  `skirmishIndex` — the pause is battle-scoped by construction. */
+export interface ChooseStartOfBattleForcedDestroyTarget
+  extends Base<'ChooseStartOfBattleForcedDestroyTarget'> {
+  order: OrderId
+  target: UnitId
+}
+export interface UseHeroStartOfBattleAbility extends Base<'UseHeroStartOfBattleAbility'> {
+  order: OrderId
+  /** The hero UNIT, not a card — the same way `UseGuardToken` names a `GuardTokenId`. */
+  hero: UnitId
+}
+
+// The order-reveal reaction window (Decision D12)
+export type DeclineOrderRevealReaction = Base<'DeclineOrderRevealReaction'>
+export interface UseMaelstromReaction extends Base<'UseMaelstromReaction'> {
+  card: CardId
+}
+export interface UseConclaveFleetReaction extends Base<'UseConclaveFleetReaction'> {
+  units: UnitId[]
+  planet: PlanetId
+  areaIndex: number
+}
+
+// Heroes (`HERO-BW-*`)
+export interface PlaceHero extends Base<'PlaceHero'> {
+  card: LeadershipCardId
+  planet: PlanetId
+  areaIndex: number
+  /** `HERO-BW-050`'s fallback: an already-in-play unit of the figure's type to destroy, when no
+   *  unbuilt figure remains. `null` in the ordinary case. */
+  destroyedForFigure: UnitId | null
+}
+/** ⚠ Carries no `card`, unlike {@link PlaceHero}: a player is dealt exactly one Stage II card, so
+ *  the engine derives it from `Player.chosenLeadershipCards`. */
+export interface RespawnHero extends Base<'RespawnHero'> {
+  planet: PlanetId
+  areaIndex: number
+  destroyedForFigure: UnitId | null
+}
+export type DeclineHeroRespawn = Base<'DeclineHeroRespawn'>
+export interface ChooseHeroRetaliationTarget extends Base<'ChooseHeroRetaliationTarget'> {
+  target: HeroRetaliationTarget
+}
+export type DeclineHeroRetaliation = Base<'DeclineHeroRetaliation'>
+export type ResearchFreeHeroTechnology = Base<'ResearchFreeHeroTechnology'>
+export type DeclineFreeHeroTechnology = Base<'DeclineFreeHeroTechnology'>
+/** Mandatory — the printed text carries no "may", so there is no decline counterpart. */
+export interface SearchCombatDeck extends Base<'SearchCombatDeck'> {
+  card: CardId
+}
+
+// Regrouping-phase Leadership-card windows: Riches Of Aiur and the Warp Gate
+/** An EMPTY `cards` is the legal decline here (the printed text is "you may") — unlike the Warp
+ *  Gate below, which needs its own decline command because a relocation always needs a
+ *  destination. */
+export interface UndepleteResourceCards extends Base<'UndepleteResourceCards'> {
+  cards: AreaResourceCardId[]
+}
+export interface UseWarpGateRelocation extends Base<'UseWarpGateRelocation'> {
+  units: UnitId[]
+  planet: PlanetId
+  areaIndex: number
+}
+export type DeclineWarpGateRelocation = Base<'DeclineWarpGateRelocation'>
+
 export type Command =
   | ChooseFaction
   | PlacePlanet
@@ -539,5 +730,39 @@ export type Command =
   | UseUnexpectedAction
   | DeclineUnexpectedAction
   | UseDoubleTime
+  // ── Brood War (BW2–BW11) ───────────────────────────────────────────────────
+  | ChooseRegroupingResourceTokens
+  | ChooseLeadershipCard
+  | BuildUnitOntoLeadershipCard
+  | MoveUnitsFromLeadershipCard
+  | PlaceInstallation
+  | UseInfestCommandCenterSwap
+  | DeclineInfestCommandCenterSwap
+  | UseDefendOrder
+  | MoveUnitForDefend
+  | TransportUnitForDefend
+  | PassDefendMoveUnits
+  | UseGuardToken
+  | UseDefensiveModule
+  | ChooseCollateralDamageTarget
+  | UseRecharge
+  | DeclineRecharge
+  | ChooseForcedDestroyTarget
+  | ChooseStartOfBattleForcedDestroyTarget
+  | UseHeroStartOfBattleAbility
+  | DeclineOrderRevealReaction
+  | UseMaelstromReaction
+  | UseConclaveFleetReaction
+  | PlaceHero
+  | RespawnHero
+  | DeclineHeroRespawn
+  | ChooseHeroRetaliationTarget
+  | DeclineHeroRetaliation
+  | ResearchFreeHeroTechnology
+  | DeclineFreeHeroTechnology
+  | SearchCombatDeck
+  | UndepleteResourceCards
+  | UseWarpGateRelocation
+  | DeclineWarpGateRelocation
 
 export type CommandType = Command['@type']
