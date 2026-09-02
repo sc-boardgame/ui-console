@@ -42,6 +42,7 @@ import {
   resourceTypeOf,
 } from './paymentEditor.js'
 import { candidateResolutionsFor, purchaseCostHint, resolutionModelsFor } from './resolutionEditor.js'
+import { EMPTY_PAYMENT, paymentOf } from './payment.js'
 
 // ── real catalog rows ────────────────────────────────────────────────────────
 // `rulesEngine/src/test/java/engine/catalog/catalog.golden.json`, verbatim.
@@ -96,7 +97,7 @@ const AREA_MINERAL = { '@kind': 'AreaResourceCardId', planet: 'abaddon', areaInd
 const AREA_GAS = { '@kind': 'AreaResourceCardId', planet: 'antiga_prime', areaIndex: 0 } as const
 
 function pay(...entries: [typeof MINERAL | typeof GAS | typeof AREA_MINERAL | typeof AREA_GAS, number][]): PaymentWire {
-  return entries.map(([key, value]) => ({ key, value })) as PaymentWire
+  return paymentOf(entries.map(([key, value]) => ({ key, value })))
 }
 
 /**
@@ -165,7 +166,7 @@ describe('a discount-granting card discounts the suggested payment', () => {
   it('a technology whose printed cost is one resource discounts to an empty payment', () => {
     // Verified live: `payments: []` was accepted for Lockdown (printed 1 gas).
     const model = techModel(22, [techCandidate(22, 'Lockdown', pay([GAS, 1]))])
-    expect(model.techs.items[0]!.payment).toEqual([])
+    expect(model.techs.items[0]!.payment).toEqual(EMPTY_PAYMENT)
   })
 
   it('Base Construction discounts a building purchase the same way', () => {
@@ -201,10 +202,10 @@ describe('a discount-granting card discounts the suggested payment', () => {
 describe('no discount in force means the suggestion is untouched', () => {
   // The other half of the reported defect: a fix that always subtracts is just as wrong.
   it('Technological BREAKTHROUGH (free) leaves the empty payment empty', () => {
-    const model = techModel(65, [techCandidate(65, 'Siege Mode', [])])
+    const model = techModel(65, [techCandidate(65, 'Siege Mode', EMPTY_PAYMENT)])
     expect(model.discount).toBe('free')
     expect(model.free).toBe(true)
-    expect(model.techs.items[0]!.payment).toEqual([])
+    expect(model.techs.items[0]!.payment).toEqual(EMPTY_PAYMENT)
   })
 
   it('a `free` grant never subtracts from a payment that somehow arrives non-empty', () => {
@@ -215,9 +216,9 @@ describe('no discount in force means the suggestion is untouched', () => {
   })
 
   it('Brilliant Engineering (free) leaves a building purchase at zero', () => {
-    const model = upgradeModel(29, [upgradeCandidate(29, 'terran_barracks_2', [])])
+    const model = upgradeModel(29, [upgradeCandidate(29, 'terran_barracks_2', EMPTY_PAYMENT)])
     expect(model.discount).toBe('free')
-    expect(model.upgrades.items[0]!.payment).toEqual([])
+    expect(model.upgrades.items[0]!.payment).toEqual(EMPTY_PAYMENT)
   })
 
   it('an ALREADY-discounted suggestion is not discounted twice', () => {
@@ -271,7 +272,7 @@ describe('each discount applies only where its condition holds', () => {
   it('a zero printed cost has nothing to discount', () => {
     // `paysCost`'s own note: a resource already at zero makes the discounted branch unsatisfiable
     // by any real payment, so there is never a negative total to suggest.
-    expect(discountPayment([], { mineral: 0, gas: 0 }, 'oneResource', catalog)).toEqual([])
+    expect(discountPayment(EMPTY_PAYMENT, { mineral: 0, gas: 0 }, 'oneResource', catalog)).toEqual(EMPTY_PAYMENT)
   })
 })
 
@@ -320,7 +321,7 @@ describe('the cost hint says a discount was applied', () => {
   })
 
   it('a free grant says so instead of quoting a cost', () => {
-    const model = techModel(65, [techCandidate(65, 'Siege Mode', [])])
+    const model = techModel(65, [techCandidate(65, 'Siege Mode', EMPTY_PAYMENT)])
     expect(purchaseCostHint(model, model.techs.items[0])).toBe('free — payment must be empty')
   })
 

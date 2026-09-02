@@ -18,6 +18,7 @@ import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { describeResolution, labelCommand, labelEventCardForViewer, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
+import { EMPTY_PAYMENT } from './payment.js'
 
 // Minimal fake CatalogIndex: labelCommand's RevealOrder case reads planetName from it.
 function fakeCatalog(): CatalogIndex {
@@ -130,13 +131,13 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
 
   it('PurchaseTechnology resolves cost from the catalog by tech name', () => {
     const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Siege Tech', payment: [] }
+    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Siege Tech', payment: EMPTY_PAYMENT }
     expect(labelCommand(cmd, { catalog: techCatalog() })).toBe('purchase technology "Siege Tech" (paying 2 mineral 1 gas)')
   })
 
   it('PurchaseTechnology falls back to the bare name on a catalog miss', () => {
     const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Unknown Tech', payment: [] }
+    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Unknown Tech', payment: EMPTY_PAYMENT }
     expect(labelCommand(cmd, { catalog: techCatalog() })).toBe('purchase technology "Unknown Tech"')
     expect(labelCommand(cmd, {})).toBe('purchase technology "Unknown Tech"')
   })
@@ -144,7 +145,7 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
   it('useSpecialDiscount appends the discount note to a build label', () => {
     const ctx: LabelCtx = {}
     const order = { owner: 'raynor', type: 'BUILD', special: true, index: 0 } as const
-    const cmd = { '@type': 'BuildBase' as const, player: 'raynor', order, areaIndex: 1, payment: [], useSpecialDiscount: true }
+    const cmd = { '@type': 'BuildBase' as const, player: 'raynor', order, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true }
     expect(labelCommand(cmd, ctx)).toBe('build a base in area 1 (−1 resource, special order discount)')
     const noDiscount = { ...cmd, useSpecialDiscount: false }
     expect(labelCommand(noDiscount, ctx)).toBe('build a base in area 1')
@@ -545,9 +546,9 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       { '@kind': 'SwapZAxisRouteEndpointsChoice', routeA: 4, routeAMajorEnd: true, routeB: 5, routeBMajorEnd: false },
       { '@kind': 'RelocateUnitsChoice', units: [], planet: 'char', areaIndex: 0 },
       { '@kind': 'RelocateUnitsChoice', units: [{ type: 'terran_marine', index: 3 }], planet: 'char', areaIndex: 0 },
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: [] },
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: [] },
-      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: [], addOneToHand: false },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: EMPTY_PAYMENT },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: EMPTY_PAYMENT },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: EMPTY_PAYMENT, addOneToHand: false },
       { '@kind': 'ChooseOpponentsEventCardChoice', card: 5 },
       { '@kind': 'GainConquestPointChoice' },
       { '@kind': 'ExecuteAnotherEventCardChoice', card: 5 },

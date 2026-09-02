@@ -49,6 +49,11 @@ export type { SearchHit } from './catalogIndex.js'
 
 // -- Commands: catalog-of-commands, menu tree, serialization, labels, composer ----------------
 export { COMMAND_SPECS, ALL_COMMAND_TYPES } from './commands/catalogOfCommands.js'
+// The payment SHAPE helpers (`commands/payment.ts`) — separate from `paymentEditor.ts`'s
+// payment SEMANTICS below. Exported because `ui-browser` composes and reads payments too, and
+// must not hand-roll `payment.workers`: see `model/commands.ts`'s `PaymentWire` for the engine
+// wire break that makes a hand-rolled read silently report every cost as zero.
+export { EMPTY_PAYMENT, paymentOf, resourceTokensOf, workerAssignmentsOf } from './commands/payment.js'
 export type { EditableAspect, FieldSpec, CommandSpec } from './commands/catalogOfCommands.js'
 export { buildMenuTree } from './commands/grouping.js'
 export type { MenuNode } from './commands/grouping.js'

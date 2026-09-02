@@ -1,6 +1,6 @@
 // The full inbound Command union — all 65 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
-// payment maps as `{key, value}[]`, Optionals as value-or-null).
+// maps as `{key, value}[]`, Optionals as value-or-null).
 
 import type {
   AreaResourceCardId,
@@ -23,11 +23,53 @@ import type {
   ModuleType,
   OrderType,
   Race,
+  ResourceType,
   Side,
   SpecialResearchCapability,
 } from './enums.js'
 
-export type PaymentWire = MapEntry<ResourceCardId, number>[]
+/** The worker → Resource-card assignment half of a payment (`RES-BG-020`) — the whole of a payment
+ *  before the engine's BW2 refactor, and still the only half either frontend composes. */
+export type WorkerAssignmentsWire = MapEntry<ResourceCardId, number>[]
+
+/** The resource-token half (`RES-BW-105`, Brood War): how many mineral/gas tokens to discard
+ *  alongside the workers, each shaving one resource of the matching type off the cost before the
+ *  remainder is paid the ordinary way. Empty for every base-game payment — nothing in the base game
+ *  ever grants a token. */
+export type ResourceTokensWire = MapEntry<ResourceType, number>[]
+
+/**
+ * A payment, as `engine.command.Payment` puts it on the wire.
+ *
+ * ## ⚠⚠ THIS WAS AN ARRAY, AND THE CHANGE IS A REAL WIRE BREAK — NOT A REFACTOR
+ *
+ * It used to be `MapEntry<ResourceCardId, number>[]`, i.e. exactly {@link WorkerAssignmentsWire}
+ * inlined, because the engine's payment-carrying commands used to take a bare
+ * `Map<ResourceCardId,Integer>`. The engine's **BW2** milestone ("Resource tokens & the payment
+ * refactor") replaced that with an `engine.command.Payment(Map<ResourceCardId,Integer> workers,
+ * Map<ResourceType,Integer> tokens)` record on every one of them — `BuildWorkers`, `BuildTransport`,
+ * `BuildUnit`, `BuildBase`, `PurchaseBuildingOrModule`, `PurchaseTechnology`,
+ * `UseIndustrialStrategy`, `UseStartOfBattleAbility`, plus the two nested
+ * `EventCardResolution` choices. `rulesEngine/docs/api-reference.md`'s own status blockquote calls
+ * it *"the expansion's one wire-contract break"*.
+ *
+ * The server needs no code for it and got none: its codec is a generic reflection pass over
+ * `Class.getRecordComponents()`, so a two-component record encodes as an OBJECT
+ * (`{"workers": [...], "tokens": [...]}`) and `IdCodec.decodeRecordObject` rejects any other shape
+ * outright — a bare array now decodes to `DecodeError`, i.e. HTTP 400 on submit. **This type had
+ * not been updated, so every payment this package read or composed was the wrong shape.**
+ *
+ * ⚠ The `server` repo has not absorbed BW2 either — its `CommandCodecRoundTripTest` still builds
+ * commands from a bare `Map<ResourceCardId,Integer>` and therefore does not compile against the
+ * current engine, which is exactly why no drift alarm fired for this. Its main sources never name
+ * `Payment` (the codec is reflective), so they are unaffected; it is the tests that are stale. That
+ * repo needs its own pass. See {@link workerAssignmentsOf} for the one transitional tolerance this
+ * package keeps while that is outstanding.
+ */
+export interface PaymentWire {
+  workers: WorkerAssignmentsWire
+  tokens: ResourceTokensWire
+}
 
 /**
  * `Command.PlacePlanet.Attachment` — the one nested record on the inbound wire whose component
