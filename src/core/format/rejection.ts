@@ -5,7 +5,7 @@
 import { REJECTION_KINDS } from '../model/rejections.js'
 import type { Rejection } from '../model/rejections.js'
 import type { FmtCtx } from './event.js'
-import { labelBase, labelOrder, labelResourceCard, labelUnit } from './idLabels.js'
+import { labelBase, labelLeadershipCard, labelOrder, labelResourceCard, labelUnit } from './idLabels.js'
 import type { BaseId, LeadershipCardId, OrderId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
 
 export type { FmtCtx }
@@ -29,13 +29,6 @@ function areaOf(r: Rejection, ctx: FmtCtx): string {
 function labelUnitOr(r: Rejection, ctx: FmtCtx, key: string): string {
   const unit = get<UnitId>(r, key)
   return unit ? labelUnit(unit, ctx.catalog) : 'that unit'
-}
-
-/** `Aldaris I/1` — a Leadership card's own printed position. Deliberately NOT catalog-resolved to
- *  a printed name: the console reaches this formatter on a rejection, where the catalog may be
- *  absent, and the id already reads as the physical card the player is holding. */
-function labelLeadershipCard(id: LeadershipCardId | undefined): string {
-  return id ? `Leadership card ${id.faction} ${id.stage}/${id.index}` : 'that Leadership card'
 }
 
 // ── one bespoke explanation per REJECTION_KINDS entry ────────────────────────
