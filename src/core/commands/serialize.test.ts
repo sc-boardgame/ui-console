@@ -3,6 +3,7 @@ import type { Command } from '../model/commands.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { commandFromWire, toWireJson, wireForDisplay } from './serialize.js'
+import { EMPTY_PAYMENT, paymentOf } from './payment.js'
 
 // Server-provided golden examples, server/docs/api-reference.md §4 "Examples".
 
@@ -30,14 +31,14 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       player: 'player1',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       ability: 12,
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]),
     }
     expect(toWireJson(cmd)).toEqual({
       '@type': 'UseStartOfBattleAbility',
       player: 'player1',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       ability: 12,
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]),
     })
   })
 
@@ -100,7 +101,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
       unit: 'terran_marine',
       areaIndex: 0,
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]),
       destroys: [],
       useSpecialDiscount: false,
     }
@@ -115,7 +116,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       order: { owner: 'player1', type: 'BUILD', special: false, index: 0 },
       unit: 'protoss_archon',
       areaIndex: 0,
-      payment: [],
+      payment: EMPTY_PAYMENT,
       destroys: [
         { owner: 'player1', type: 'protoss_high_templar', index: 0 },
         { owner: 'player1', type: 'protoss_high_templar', index: 1 },
@@ -148,14 +149,14 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       player: 'player1',
       order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
       techName: 'Siege Tech',
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }]),
     }
     expect(toWireJson(cmd)).toEqual({
       '@type': 'PurchaseTechnology',
       player: 'player1',
       order: { owner: 'player1', type: 'RESEARCH', special: false, index: 0 },
       techName: 'Siege Tech',
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 2 }]),
     })
   })
 
@@ -165,7 +166,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       player: 'player1',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       upgrade: { '@kind': 'Building', id: 'terran_barracks' },
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]),
       useSpecialDiscount: false,
     }
     expect(toWireJson(cmd)).toEqual({
@@ -173,7 +174,7 @@ describe('toWireJson — golden examples from server/docs/api-reference.md §4',
       player: 'player1',
       order: { owner: 'player1', type: 'MOBILIZE', special: false, index: 0 },
       upgrade: { '@kind': 'Building', id: 'terran_barracks' },
-      payment: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+      payment: paymentOf([{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]),
       useSpecialDiscount: false,
     })
   })
@@ -267,7 +268,12 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
     case 'upgrade':
       return { '@kind': 'Building', id: 'terran_barracks' }
     case 'payment':
-      return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+      // `{workers, tokens}` since the engine's BW2 refactor, never a bare array
+      // (`model/commands.ts`'s `PaymentWire` note).
+      return {
+        workers: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+        tokens: [],
+      }
     case 'enum':
       return 'BUILD'
     case 'string':
@@ -282,6 +288,21 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return [47]
     case 'bool':
       return true
+    // ── Brood War ────────────────────────────────────────────────────────
+    case 'leadershipCardId':
+      return { faction: 'RAYNOR', stage: 'I', index: 0 }
+    case 'leadershipCardResolution':
+      return { '@kind': 'GrantsResourceTokensChoice', tokens: [{ key: 'MINERAL', value: 2 }] }
+    case 'guardTokenId':
+      return { owner: 'raynor', index: 0 }
+    case 'collateralDamageChoice':
+      return { '@kind': 'DestroyBase' }
+    case 'heroRetaliationTarget':
+      return { '@kind': 'DestroyBase', base: { owner: 'raynor', index: 0 } }
+    case 'resourceTokens':
+      return [{ key: 'MINERAL', value: 2 }, { key: 'GAS', value: 1 }]
+    case 'areaResourceCardIdSet':
+      return [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }]
   }
 }
 

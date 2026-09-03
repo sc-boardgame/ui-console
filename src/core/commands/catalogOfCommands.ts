@@ -55,6 +55,14 @@ export interface FieldSpec {
     | 'unitIdList'
     | 'cardIdSet'
     | 'bool'
+    // ── Brood War ────────────────────────────────────────────────────────────
+    | 'leadershipCardId'
+    | 'leadershipCardResolution'
+    | 'guardTokenId'
+    | 'collateralDamageChoice'
+    | 'heroRetaliationTarget'
+    | 'resourceTokens'
+    | 'areaResourceCardIdSet'
   enumValues?: string[]
   optional?: boolean
   prompt: string
@@ -83,6 +91,8 @@ const FACTIONS = ['OVERMIND', 'KERRIGAN', 'RAYNOR', 'MENGSK', 'TASSADAR', 'ALDAR
 const ORDER_TYPES = ['BUILD', 'MOBILIZE', 'RESEARCH']
 const COMBAT_CARD_SLOTS = ['STANDARD', 'REINFORCEMENT']
 const SPECIAL_RESEARCH_CAPABILITIES = ['DRAW_EVENT_CARD', 'TECH_CARD_TO_HAND']
+/** What a Brood War STAR order may resolve as — never `STAR` itself (`ExecuteOrder`'s own note). */
+const STAR_EFFECTIVE_TYPES = ['BUILD', 'MOBILIZE', 'RESEARCH']
 
 function field(f: FieldSpec): FieldSpec {
   return f
@@ -198,8 +208,21 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     type: 'ExecuteOrder',
     phase: 'execution',
     summary: 'execute the revealed order',
-    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
-    groupBy: ['order'],
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      // Brood War, Decision D13 — meaningful only for a Mengsk STAR order, and MANDATORY for one.
+      // The engine enumerates both choices in `legal-commands`, so they are groupBy keys (a real
+      // menu level) rather than an editor: there are only ever 3 × 2 of them.
+      field({
+        name: 'starEffectiveType',
+        kind: 'enum',
+        enumValues: STAR_EFFECTIVE_TYPES,
+        optional: true,
+        prompt: 'Resolve the Star order as which type?',
+      }),
+      field({ name: 'starTreatAsSpecial', kind: 'bool', prompt: 'Also treat it as a special order?' }),
+    ],
+    groupBy: ['order', 'starEffectiveType', 'starTreatAsSpecial'],
   },
   TakeEventCardOption: {
     type: 'TakeEventCardOption',
@@ -370,8 +393,12 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'unit', kind: 'unitId', prompt: 'Which unit?', suggestFrom: 'view' }),
       field({ name: 'route', kind: 'routeId', prompt: 'Across which route?', suggestFrom: 'view' }),
       field({ name: 'destAreaIndex', kind: 'int', prompt: 'Destination area index?' }),
+      // `MOD-BW-140`/`MOB-BW-135` — the Offensive module's override, at the cost of the transport.
+      // A groupBy key because the engine offers both variants when the module is owned and the
+      // destination holds an enemy base: they are genuinely different moves, not a payment detail.
+      field({ name: 'useOffensiveModule', kind: 'bool', prompt: 'Use the Offensive module (destroys the transport)?' }),
     ],
-    groupBy: ['unit', 'route', 'destAreaIndex'],
+    groupBy: ['unit', 'route', 'destAreaIndex', 'useOffensiveModule'],
   },
   LiftBase: {
     type: 'LiftBase',
@@ -858,6 +885,353 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
     ],
     // One revealed order, one granting card — nothing to drill through.
+    groupBy: [],
+  },
+
+  // ── Brood War (BW2–BW11) ───────────────────────────────────────────────────
+  // Field order is EXACTLY the engine's, per this module's header — `serialize.ts` builds the
+  // strict wire object from it, and `model/wireManifest.test.ts` diffs it against the engine's own
+  // reflection-generated manifest, so a reordering here is a build failure rather than a 400 at
+  // runtime.
+
+  // Resource tokens (`RES-BW-105`)
+  ChooseRegroupingResourceTokens: {
+    type: 'ChooseRegroupingResourceTokens',
+    phase: 'regrouping',
+    summary: 'claim this phase’s resource tokens',
+    fields: [
+      field({ name: 'tokens', kind: 'resourceTokens', prompt: 'How many of each token type?' }),
+    ],
+    groupBy: ['tokens'],
+  },
+
+  // Leadership cards (`LEAD-BW-*`) and the units a Stage I card holds off-board (Decision D11)
+  ChooseLeadershipCard: {
+    type: 'ChooseLeadershipCard',
+    phase: 'setup',
+    summary: 'commit a Leadership card',
+    fields: [
+      field({ name: 'card', kind: 'leadershipCardId', prompt: 'Which Leadership card?', suggestFrom: 'catalog' }),
+      // Carried, server-enumerated: the engine offers only resolutions its own
+      // `LeadershipCardOfferingQuery.isOffered` already validated, so the console submits one
+      // verbatim rather than composing it. Currently only Emperor Arcturus I needs one.
+      field({ name: 'resolution', kind: 'leadershipCardResolution', optional: true, prompt: 'Extra choice for this card?' }),
+    ],
+    groupBy: ['card'],
+  },
+  BuildUnitOntoLeadershipCard: {
+    type: 'BuildUnitOntoLeadershipCard',
+    phase: 'build',
+    summary: 'build a unit onto a Leadership card',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'unit', kind: 'enum', prompt: 'Which unit (catalog id)?', suggestFrom: 'catalog' }),
+      field({ name: 'card', kind: 'leadershipCardId', prompt: 'Onto which Leadership card?', suggestFrom: 'view' }),
+      field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+      field({ name: 'useSpecialDiscount', kind: 'bool', prompt: 'Use the special order discount?' }),
+    ],
+    editable: ['payment'],
+    groupBy: ['unit', 'card'],
+  },
+  MoveUnitsFromLeadershipCard: {
+    type: 'MoveUnitsFromLeadershipCard',
+    phase: 'mobilize',
+    summary: 'move units off a Leadership card',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'units', kind: 'unitIdList', prompt: 'Which units?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Into which area index?' }),
+    ],
+    editable: ['unitList'],
+    groupBy: ['areaIndex'],
+  },
+
+  // Installations (`INST-BW-*`)
+  PlaceInstallation: {
+    type: 'PlaceInstallation',
+    phase: 'setup',
+    summary: 'place an installation',
+    fields: [
+      field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Which area index?' }),
+    ],
+    groupBy: ['planet'],
+  },
+  UseInfestCommandCenterSwap: {
+    type: 'UseInfestCommandCenterSwap',
+    phase: 'combat',
+    summary: 'infest the enemy base',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'target', kind: 'baseId', prompt: 'Which enemy base?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['target'],
+  },
+  DeclineInfestCommandCenterSwap: {
+    type: 'DeclineInfestCommandCenterSwap',
+    phase: 'combat',
+    summary: 'decline the Infest Command Center swap',
+    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
+    groupBy: [],
+  },
+
+  // The Defend order and guard tokens (`DEF-BW-*`)
+  UseDefendOrder: {
+    type: 'UseDefendOrder',
+    phase: 'planning',
+    summary: 'use your Defend order',
+    fields: [
+      field({ name: 'planet', kind: 'planetId', prompt: 'Defend which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Which friendly area?' }),
+    ],
+    groupBy: ['planet', 'areaIndex'],
+  },
+  // ⚠ No destination field: `DEF-BW-030` restricts every Defend move to the area the order was
+  // placed in, which the open `DefendFrame` already names.
+  MoveUnitForDefend: {
+    type: 'MoveUnitForDefend',
+    phase: 'planning',
+    summary: 'move a unit into the defended area',
+    fields: [field({ name: 'unit', kind: 'unitId', prompt: 'Which unit?', suggestFrom: 'view' })],
+    groupBy: ['unit'],
+  },
+  TransportUnitForDefend: {
+    type: 'TransportUnitForDefend',
+    phase: 'planning',
+    summary: 'transport a unit into the defended area',
+    fields: [
+      field({ name: 'unit', kind: 'unitId', prompt: 'Which unit?', suggestFrom: 'view' }),
+      field({ name: 'route', kind: 'routeId', prompt: 'Across which route?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['unit', 'route'],
+  },
+  PassDefendMoveUnits: {
+    type: 'PassDefendMoveUnits',
+    phase: 'planning',
+    summary: 'finish the Defend order (places the guard token)',
+    fields: [],
+    groupBy: [],
+  },
+  UseGuardToken: {
+    type: 'UseGuardToken',
+    phase: 'combat',
+    summary: 'discard a guard token for +2 health',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'token', kind: 'guardTokenId', prompt: 'Which guard token?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['token'],
+  },
+
+  // The new modules (`MOD-BW-120`)
+  UseDefensiveModule: {
+    type: 'UseDefensiveModule',
+    phase: 'combat',
+    summary: 'switch two units between skirmishes',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'unitA', kind: 'unitId', prompt: 'Switch which unit?', suggestFrom: 'view' }),
+      field({ name: 'unitB', kind: 'unitId', prompt: '…with which other unit?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['unitA', 'unitB'],
+  },
+
+  // The new combat keywords (`KEY-BW-240`/`270`) and the forced-destroy pauses
+  ChooseCollateralDamageTarget: {
+    type: 'ChooseCollateralDamageTarget',
+    phase: 'combat',
+    summary: 'choose a Collateral Damage target',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish?' }),
+      field({ name: 'choice', kind: 'collateralDamageChoice', prompt: 'Destroy what?' }),
+    ],
+    groupBy: ['skirmishIndex', 'choice'],
+  },
+  UseRecharge: {
+    type: 'UseRecharge',
+    phase: 'combat',
+    summary: 'recharge the card instead of discarding it',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish?' }),
+    ],
+    groupBy: ['skirmishIndex'],
+  },
+  DeclineRecharge: {
+    type: 'DeclineRecharge',
+    phase: 'combat',
+    summary: 'decline the recharge',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish?' }),
+    ],
+    groupBy: ['skirmishIndex'],
+  },
+  ChooseForcedDestroyTarget: {
+    type: 'ChooseForcedDestroyTarget',
+    phase: 'combat',
+    summary: 'destroy one of your own units (forced)',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'skirmishIndex', kind: 'int', prompt: 'Which skirmish?' }),
+      field({ name: 'target', kind: 'unitId', prompt: 'Destroy which of your units?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['target'],
+  },
+  // Step 2 precedes any skirmish, so this carries no `skirmishIndex` — battle-scoped by
+  // construction, not by an explicit scope read.
+  ChooseStartOfBattleForcedDestroyTarget: {
+    type: 'ChooseStartOfBattleForcedDestroyTarget',
+    phase: 'combat',
+    summary: 'destroy one of your own units (forced, start of battle)',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'target', kind: 'unitId', prompt: 'Destroy which of your units?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['target'],
+  },
+  UseHeroStartOfBattleAbility: {
+    type: 'UseHeroStartOfBattleAbility',
+    phase: 'combat',
+    summary: 'use a hero’s start-of-battle ability',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'hero', kind: 'unitId', prompt: 'Which hero?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['hero'],
+  },
+
+  // The order-reveal reaction window (Decision D12)
+  DeclineOrderRevealReaction: {
+    type: 'DeclineOrderRevealReaction',
+    phase: 'execution',
+    summary: 'decline your reaction to the revealed order',
+    fields: [],
+    groupBy: [],
+  },
+  UseMaelstromReaction: {
+    type: 'UseMaelstromReaction',
+    phase: 'execution',
+    summary: 'use Maelstrom against the revealed order',
+    fields: [field({ name: 'card', kind: 'cardId', prompt: 'Which Maelstrom card?', suggestFrom: 'view' })],
+    groupBy: ['card'],
+  },
+  UseConclaveFleetReaction: {
+    type: 'UseConclaveFleetReaction',
+    phase: 'execution',
+    summary: 'bring Conclave Fleet units onto the board',
+    fields: [
+      field({ name: 'units', kind: 'unitIdList', prompt: 'Which units?', suggestFrom: 'view' }),
+      field({ name: 'planet', kind: 'planetId', prompt: 'Onto which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Which area index (must hold a base of yours)?' }),
+    ],
+    editable: ['unitList'],
+    groupBy: ['planet', 'areaIndex'],
+  },
+
+  // Heroes (`HERO-BW-*`)
+  PlaceHero: {
+    type: 'PlaceHero',
+    phase: 'regrouping',
+    summary: 'place your hero',
+    fields: [
+      field({ name: 'card', kind: 'leadershipCardId', prompt: 'From which Leadership card?', suggestFrom: 'view' }),
+      field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Which friendly area?' }),
+      // `HERO-BW-050`'s fallback only — absent unless no unbuilt figure of that type remains.
+      field({ name: 'destroyedForFigure', kind: 'unitId', optional: true, prompt: 'Destroy which unit to free the figure?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['planet', 'areaIndex'],
+  },
+  // ⚠ Carries no `card`, unlike `PlaceHero`: a player is dealt exactly one Stage II card, so the
+  // engine derives it rather than asking.
+  RespawnHero: {
+    type: 'RespawnHero',
+    phase: 'regrouping',
+    summary: 'respawn your hero',
+    fields: [
+      field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Which area (with your base or Overmind)?' }),
+      field({ name: 'destroyedForFigure', kind: 'unitId', optional: true, prompt: 'Destroy which unit to free the figure?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['planet', 'areaIndex'],
+  },
+  DeclineHeroRespawn: {
+    type: 'DeclineHeroRespawn',
+    phase: 'regrouping',
+    summary: 'decline the hero respawn',
+    fields: [],
+    groupBy: [],
+  },
+  ChooseHeroRetaliationTarget: {
+    type: 'ChooseHeroRetaliationTarget',
+    phase: 'combat',
+    summary: 'retaliate with your destroyed hero',
+    fields: [
+      field({ name: 'target', kind: 'heroRetaliationTarget', prompt: 'Destroy what?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['target'],
+  },
+  DeclineHeroRetaliation: {
+    type: 'DeclineHeroRetaliation',
+    phase: 'combat',
+    summary: 'decline the hero retaliation',
+    fields: [],
+    groupBy: [],
+  },
+  ResearchFreeHeroTechnology: {
+    type: 'ResearchFreeHeroTechnology',
+    phase: 'regrouping',
+    summary: 'take your hero’s free technology',
+    fields: [],
+    groupBy: [],
+  },
+  DeclineFreeHeroTechnology: {
+    type: 'DeclineFreeHeroTechnology',
+    phase: 'regrouping',
+    summary: 'decline the free technology',
+    fields: [],
+    groupBy: [],
+  },
+  // Mandatory — the printed text carries no "may", so there is no decline counterpart.
+  SearchCombatDeck: {
+    type: 'SearchCombatDeck',
+    phase: 'regrouping',
+    summary: 'search your combat deck',
+    fields: [field({ name: 'card', kind: 'cardId', prompt: 'Take which card?', suggestFrom: 'view' })],
+    groupBy: ['card'],
+  },
+
+  // Regrouping-phase Leadership-card windows: Riches Of Aiur and the Warp Gate
+  // An EMPTY `cards` is the legal decline here (the printed text is "you may"), which is why —
+  // unlike the Warp Gate below — there is no separate decline command.
+  UndepleteResourceCards: {
+    type: 'UndepleteResourceCards',
+    phase: 'regrouping',
+    summary: 'undeplete resource cards',
+    fields: [
+      field({ name: 'cards', kind: 'areaResourceCardIdSet', prompt: 'Which resource cards (none to decline)?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['cards'],
+  },
+  UseWarpGateRelocation: {
+    type: 'UseWarpGateRelocation',
+    phase: 'regrouping',
+    summary: 'relocate units through the Warp Gate',
+    fields: [
+      field({ name: 'units', kind: 'unitIdList', prompt: 'Which units?', suggestFrom: 'view' }),
+      field({ name: 'planet', kind: 'planetId', prompt: 'Onto which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Which area index?' }),
+    ],
+    editable: ['unitList'],
+    groupBy: ['planet', 'areaIndex'],
+  },
+  DeclineWarpGateRelocation: {
+    type: 'DeclineWarpGateRelocation',
+    phase: 'regrouping',
+    summary: 'decline the Warp Gate relocation',
+    fields: [],
     groupBy: [],
   },
 }

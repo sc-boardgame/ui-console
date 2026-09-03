@@ -18,6 +18,7 @@ import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { describeResolution, labelCommand, labelEventCardForViewer, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
+import { EMPTY_PAYMENT } from './payment.js'
 
 // Minimal fake CatalogIndex: labelCommand's RevealOrder case reads planetName from it.
 function fakeCatalog(): CatalogIndex {
@@ -130,13 +131,13 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
 
   it('PurchaseTechnology resolves cost from the catalog by tech name', () => {
     const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Siege Tech', payment: [] }
+    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Siege Tech', payment: EMPTY_PAYMENT }
     expect(labelCommand(cmd, { catalog: techCatalog() })).toBe('purchase technology "Siege Tech" (paying 2 mineral 1 gas)')
   })
 
   it('PurchaseTechnology falls back to the bare name on a catalog miss', () => {
     const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Unknown Tech', payment: [] }
+    const cmd: PurchaseTechnology = { '@type': 'PurchaseTechnology', player: 'raynor', order, techName: 'Unknown Tech', payment: EMPTY_PAYMENT }
     expect(labelCommand(cmd, { catalog: techCatalog() })).toBe('purchase technology "Unknown Tech"')
     expect(labelCommand(cmd, {})).toBe('purchase technology "Unknown Tech"')
   })
@@ -144,7 +145,7 @@ describe('labelCommand — Research order sub-steps and special orders', () => {
   it('useSpecialDiscount appends the discount note to a build label', () => {
     const ctx: LabelCtx = {}
     const order = { owner: 'raynor', type: 'BUILD', special: true, index: 0 } as const
-    const cmd = { '@type': 'BuildBase' as const, player: 'raynor', order, areaIndex: 1, payment: [], useSpecialDiscount: true }
+    const cmd = { '@type': 'BuildBase' as const, player: 'raynor', order, areaIndex: 1, payment: EMPTY_PAYMENT, useSpecialDiscount: true }
     expect(labelCommand(cmd, ctx)).toBe('build a base in area 1 (−1 resource, special order discount)')
     const noDiscount = { ...cmd, useSpecialDiscount: false }
     expect(labelCommand(noDiscount, ctx)).toBe('build a base in area 1')
@@ -472,7 +473,12 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       case 'upgrade':
         return { '@kind': 'Building', id: 'terran_barracks' }
       case 'payment':
-        return [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }]
+        // `{workers, tokens}` since the engine's BW2 refactor, never a bare array
+        // (`model/commands.ts`'s `PaymentWire` note).
+        return {
+          workers: [{ key: { '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }, value: 1 }],
+          tokens: [],
+        }
       case 'enum':
         return 'BUILD'
       case 'string':
@@ -487,6 +493,21 @@ describe('no user-visible label ever contains the text `undefined`', () => {
         return [47]
       case 'bool':
         return true
+      // ── Brood War ────────────────────────────────────────────────────────
+      case 'leadershipCardId':
+        return { faction: 'RAYNOR', stage: 'I', index: 0 }
+      case 'leadershipCardResolution':
+        return { '@kind': 'GrantsResourceTokensChoice', tokens: [{ key: 'MINERAL', value: 2 }] }
+      case 'guardTokenId':
+        return { owner: 'raynor', index: 0 }
+      case 'collateralDamageChoice':
+        return { '@kind': 'DestroyBase' }
+      case 'heroRetaliationTarget':
+        return { '@kind': 'DestroyBase', base: { owner: 'raynor', index: 0 } }
+      case 'resourceTokens':
+        return [{ key: 'MINERAL', value: 2 }, { key: 'GAS', value: 1 }]
+      case 'areaResourceCardIdSet':
+        return [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 0 }]
     }
   }
 
@@ -545,9 +566,9 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       { '@kind': 'SwapZAxisRouteEndpointsChoice', routeA: 4, routeAMajorEnd: true, routeB: 5, routeBMajorEnd: false },
       { '@kind': 'RelocateUnitsChoice', units: [], planet: 'char', areaIndex: 0 },
       { '@kind': 'RelocateUnitsChoice', units: [{ type: 'terran_marine', index: 3 }], planet: 'char', areaIndex: 0 },
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: [] },
-      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: [] },
-      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: [], addOneToHand: false },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Building', id: 'terran_barracks' }, payment: EMPTY_PAYMENT },
+      { '@kind': 'PurchaseBuildingOrModuleChoice', upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } }, payment: EMPTY_PAYMENT },
+      { '@kind': 'PurchaseTechnologyChoice', techName: 'some_tech', payment: EMPTY_PAYMENT, addOneToHand: false },
       { '@kind': 'ChooseOpponentsEventCardChoice', card: 5 },
       { '@kind': 'GainConquestPointChoice' },
       { '@kind': 'ExecuteAnotherEventCardChoice', card: 5 },
@@ -630,5 +651,123 @@ describe('unit labels name the area the unit stands in', () => {
     const cmd = { '@type': 'DestroyUnit', player: 'raynor', unit: marine(99) }
     expect(labelCommand(cmd as never, withView)).toBe('destroy Marine #99')
     expect(labelCommand(cmd as never, withoutView)).toBe('destroy Marine #99')
+  })
+})
+
+// The Brood War catch-up (BW2–BW11) — 33 new commands. The sweep above already proves none of
+// them can print `undefined`; these pin the lines whose wording carries a rule the player would
+// otherwise get wrong from the menu.
+describe('Brood War command labels', () => {
+  // A real `CatalogIndex` (the hand-rolled `fakeCatalog` above implements only `planetName`), but
+  // deliberately WITHOUT unit or Leadership-card rows: every assertion below then exercises the
+  // raw-id fallback path, which is the one a running server actually hits while its catalog is
+  // still partial.
+  const ctx: LabelCtx = {
+    catalog: new RealCatalogIndex({
+      planets: [{ id: 'char', printedName: 'Char' }, { id: 'tarsonis', printedName: 'Tarsonis' }],
+      resourceCards: [{ id: { planet: 'char', areaIndex: 1 }, type: 'MINERAL' }],
+    } as never),
+  }
+
+  it('an EMPTY UndepleteResourceCards reads as the decline it is, not as a no-op action', () => {
+    // The printed text is "you may", and the engine takes an empty set as the decline — a menu
+    // entry reading "undeplete " with nothing after it would look like a bug, or worse, like a
+    // different action.
+    const decline = { '@type': 'UndepleteResourceCards', player: 'raynor', cards: [] }
+    expect(labelCommand(decline as never, ctx)).toBe('undeplete no resource cards (decline)')
+    const real = {
+      '@type': 'UndepleteResourceCards',
+      player: 'raynor',
+      cards: [{ '@kind': 'AreaResourceCardId', planet: 'char', areaIndex: 1 }],
+    }
+    expect(labelCommand(real as never, ctx)).toContain('undeplete Char/a1')
+  })
+
+  it('placing a hero says out loud when a unit already on the board is destroyed for the figure', () => {
+    // `HERO-BW-050`'s fallback costs a unit. A label that hid it would describe a cheaper action
+    // than the one being confirmed.
+    const plain = { '@type': 'PlaceHero', player: 'raynor', card: { faction: 'RAYNOR', stage: 'I', index: 0 }, planet: 'char', areaIndex: 2, destroyedForFigure: null }
+    expect(labelCommand(plain as never, ctx)).toBe('place your hero on Char area 2')
+    const costly = { ...plain, destroyedForFigure: { owner: 'raynor', type: 'terran_marine', index: 1 } }
+    expect(labelCommand(costly as never, ctx)).toBe(
+      'place your hero on Char area 2 (destroying terran_marine #1 to free the figure)',
+    )
+  })
+
+  it('a Defend move names no destination, because the command has none', () => {
+    // `DEF-BW-030` allows only the area the Defend order was placed in, which the open frame
+    // names — inventing a destination here would be a lie about what is being submitted.
+    const cmd = { '@type': 'MoveUnitForDefend', player: 'raynor', unit: { owner: 'raynor', type: 'terran_marine', index: 3 } }
+    expect(labelCommand(cmd as never, ctx)).toBe('move terran_marine #3 into the defended area')
+  })
+
+  it('each Collateral Damage variant names what it destroys — the variant IS the target', () => {
+    const of = (kind: string) =>
+      labelCommand(
+        { '@type': 'ChooseCollateralDamageTarget', player: 'raynor', order: {}, skirmishIndex: 1, choice: { '@kind': kind } } as never,
+        ctx,
+      )
+    expect(of('DestroyBase')).toBe('collateral damage on skirmish 1: destroy the enemy base')
+    expect(of('DestroyInstallation')).toBe('collateral damage on skirmish 1: destroy the enemy installation')
+    expect(of('DestroyAllWorkers')).toContain('destroy every enemy worker')
+    expect(of('SomethingFuture')).toBe('collateral damage on skirmish 1: destroy something')
+  })
+
+  it('a hero retaliation names whichever of the three target variants was chosen', () => {
+    const of = (target: unknown) =>
+      labelCommand({ '@type': 'ChooseHeroRetaliationTarget', player: 'raynor', target } as never, ctx)
+    expect(of({ '@kind': 'DestroyUnit', unit: { owner: 'kerrigan', type: 'zerg_zergling', index: 2 } })).toBe(
+      'retaliate: destroy zerg_zergling #2',
+    )
+    expect(of({ '@kind': 'DestroyBase', base: { owner: 'kerrigan', index: 1 } })).toBe(
+      'retaliate: destroy base #1 of kerrigan',
+    )
+    expect(of({ '@kind': 'DestroyInstallation', installation: { owner: 'kerrigan', type: 'overmind_token', index: 0 } })).toBe(
+      'retaliate: destroy overmind_token #0 of kerrigan',
+    )
+  })
+
+  it('committing a Leadership card appends its extra choice only when there is one', () => {
+    const card = { faction: 'RAYNOR', stage: 'I', index: 0 }
+    const bare = { '@type': 'ChooseLeadershipCard', player: 'raynor', card, resolution: null }
+    expect(labelCommand(bare as never, ctx)).toBe('commit Leadership card RAYNOR I/0')
+    const withTokens = {
+      ...bare,
+      resolution: { '@kind': 'GrantsResourceTokensChoice', tokens: [{ key: 'MINERAL', value: 2 }] },
+    }
+    expect(labelCommand(withTokens as never, ctx)).toBe('commit Leadership card RAYNOR I/0 — tokens MINERAL ×2')
+    const withPlanets = {
+      ...bare,
+      resolution: {
+        '@kind': 'SelectsStartingPlanetsAndReassignsFirstPlayer',
+        chosenPlanets: ['char', 'tarsonis'],
+        newFirstPlayer: 'kerrigan',
+      },
+    }
+    expect(labelCommand(withPlanets as never, ctx)).toBe(
+      'commit Leadership card RAYNOR I/0 — starting planets Char + Tarsonis, first player → kerrigan',
+    )
+    // Both halves of Emperor Arcturus I are independently optional — a resolution exercising
+    // neither must not produce a dangling em-dash.
+    const empty = {
+      ...bare,
+      resolution: { '@kind': 'SelectsStartingPlanetsAndReassignsFirstPlayer', chosenPlanets: null, newFirstPlayer: null },
+    }
+    expect(labelCommand(empty as never, ctx)).toBe('commit Leadership card RAYNOR I/0')
+  })
+
+  it('BuildUnitOntoLeadershipCard reads its unit as a catalog TYPE, not a UnitId', () => {
+    // `unit` here is a `UnitDefId` string, the same shape `BuildUnit` uses — running it through
+    // `labelUnit` would print `undefined #undefined`.
+    const cmd = {
+      '@type': 'BuildUnitOntoLeadershipCard',
+      player: 'raynor',
+      order: {},
+      unit: 'terran_ghost',
+      card: { faction: 'MENGSK', stage: 'I', index: 2 },
+      payment: EMPTY_PAYMENT,
+      useSpecialDiscount: false,
+    }
+    expect(labelCommand(cmd as never, ctx)).toBe('build terran_ghost onto Leadership card MENGSK I/2')
   })
 })

@@ -224,10 +224,11 @@ function catPlanet(ctx: ReplContext, cat: CatalogIndex, query: string | undefine
   const def = cat.planet(query) ?? cat.raw.planets.find((p) => p.printedName.toLowerCase() === query.toLowerCase())
   if (!def) return catSearch(ctx, cat, query)
   ctx.printer.printLines([
-    `${def.printedName} (${def.id}) — ${def.areaCount} areas`,
-    `conquest values: ${def.conquestPointValues.join(', ')}`,
-    `unit limits: ${def.unitLimitPerArea.join(', ')}`,
+    `${def.printedName} (${def.id}) — ${def.areas.length} areas`,
+    `conquest values: ${def.areas.map((a) => a.conquestPoints).join(', ')}`,
+    `unit limits: ${def.areas.map((a) => a.unitLimit).join(', ')}`,
     `connector sides: ${def.connectorSides.join(', ')}`,
+    `availability: ${def.availability}`,
   ])
 }
 
@@ -237,7 +238,7 @@ function catBuilding(ctx: ReplContext, cat: CatalogIndex, query: string | undefi
   if (!def) return catSearch(ctx, cat, query)
   ctx.printer.printLines([
     `${def.printedName} (${def.id}) — ${def.race} track ${def.track} level ${def.level}`,
-    `cost: ${costText(def.cost)} · unlocks: ${def.unlocksUnit}`,
+    `cost: ${costText(def.cost)} · unlocks: ${def.unlocksUnits.join(', ') || '(nothing)'}`,
   ])
 }
 

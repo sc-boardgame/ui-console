@@ -13,12 +13,10 @@ import { RESOLUTION_LIST_CAP } from '../commands/resolutionEditor.js'
  *  card that must never be named once it is `DrawnUnread`. */
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
   const base: CatalogJson = {
-    schemaVersion: 31,
+    schemaVersion: 65,
     cards: [],
     units: [],
     planets: [],
-    normalOrderTokenCounts: [],
-    specialOrderTokenCounts: [],
     buildings: [],
     workers: [],
     transports: [],
@@ -29,15 +27,16 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     eventCards: [
       { id: 30, printedName: 'Emergency Repairs', kind: 'NORMAL', stage: 'I', keepInPlayArea: false, cardText: 'Draw an event card.', abilities: [], strategy: false, effects: [] },
     ],
-    combatCardHandLimit: [],
     ordersPerRound: 3,
     factionCardPool: [],
-    startingUnits: [],
-    startingWorkers: [],
-    startingTransports: [],
     eventDeckRemovalCounts: [],
-    moduleSpaceLimit: [],
     specialVictoryObjectives: [],
+    factionSheets: [],
+    broodWarFactionSheets: [],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [],
+    guardTokenComponentLimit: 0,
     ...overrides,
   }
   return new CatalogIndex(base)

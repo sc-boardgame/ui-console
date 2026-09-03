@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 
-// The 66-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
+// The 99-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
 // combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up, plus
 // `ResolveDrawnEventCard` — rulesEngine cf028d6 split Accelerated Progress's draw from its
-// resolution into two commands) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
+// resolution into two commands — plus the 33 Brood War BW2–BW11 commands) — mirrors
+// rulesEngine/docs/data/wire-manifest.json's `commands`.
+//
+// This list is written out by hand ON PURPOSE, even though `model/wireManifest.test.ts` already
+// diffs the roster against the engine's own manifest: that alarm SKIPS itself when the sibling
+// repo isn't checked out (a CI box, a fresh clone), and this is the check that still fails there.
 const EXPECTED_ROSTER = [
   'ChooseFaction',
   'PlacePlanet',
@@ -76,12 +81,46 @@ const EXPECTED_ROSTER = [
   'UseUnexpectedAction',
   'DeclineUnexpectedAction',
   'UseDoubleTime',
+  // ── Brood War (BW2–BW11) ─────────────────────────────────────────────────
+  'ChooseRegroupingResourceTokens',
+  'ChooseLeadershipCard',
+  'BuildUnitOntoLeadershipCard',
+  'MoveUnitsFromLeadershipCard',
+  'PlaceInstallation',
+  'UseInfestCommandCenterSwap',
+  'DeclineInfestCommandCenterSwap',
+  'UseDefendOrder',
+  'MoveUnitForDefend',
+  'TransportUnitForDefend',
+  'PassDefendMoveUnits',
+  'UseGuardToken',
+  'UseDefensiveModule',
+  'ChooseCollateralDamageTarget',
+  'UseRecharge',
+  'DeclineRecharge',
+  'ChooseForcedDestroyTarget',
+  'ChooseStartOfBattleForcedDestroyTarget',
+  'UseHeroStartOfBattleAbility',
+  'DeclineOrderRevealReaction',
+  'UseMaelstromReaction',
+  'UseConclaveFleetReaction',
+  'PlaceHero',
+  'RespawnHero',
+  'DeclineHeroRespawn',
+  'ChooseHeroRetaliationTarget',
+  'DeclineHeroRetaliation',
+  'ResearchFreeHeroTechnology',
+  'DeclineFreeHeroTechnology',
+  'SearchCombatDeck',
+  'UndepleteResourceCards',
+  'UseWarpGateRelocation',
+  'DeclineWarpGateRelocation',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 66-command roster', () => {
+  it('covers exactly the 99-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(66)
+    expect(EXPECTED_ROSTER).toHaveLength(99)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {

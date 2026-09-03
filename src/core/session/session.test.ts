@@ -243,7 +243,7 @@ describe('GameSession', () => {
     await f.session.addSeat('t1')
     await f.session.addSeat('t2')
     f.session.hotseatEnabled = true
-    f.status = { round: 2, phase: 'PLAY', currentPlayer: 'player2' }
+    f.status = { round: 2, phase: 'EXECUTION', currentPlayer: 'player2' }
     f.emit(6, { '@kind': 'OrderPlaced' })
     await sleep(80)
     expect(f.session.activeSeat).toBe('player2')
@@ -253,7 +253,7 @@ describe('GameSession', () => {
     const f = makeFakes({ t1: 'player1' })
     await f.session.addSeat('t1')
     f.session.hotseatEnabled = true
-    f.status = { round: 2, phase: 'PLAY', currentPlayer: 'someoneElse' }
+    f.status = { round: 2, phase: 'EXECUTION', currentPlayer: 'someoneElse' }
     f.emit(6, { '@kind': 'OrderPlaced' })
     await sleep(80)
     expect(f.session.activeSeat).toBe('player1')
@@ -373,7 +373,7 @@ describe('GameSession — per-seat event backfill (hotseat)', () => {
       expect(f.streams).toHaveLength(1)
       expect(f.streams[0]!.opts.fromSeq).toBe(0) // the ask that gets refused
 
-      f.streams[0]!.opts.onBootstrapRequired?.()
+      f.streams[0]!.opts.onBootstrapRequired?.(0)
       await sleep(10)
 
       expect(f.streams).toHaveLength(2) // exactly one retry, not a storm
@@ -386,7 +386,7 @@ describe('GameSession — per-seat event backfill (hotseat)', () => {
       await f.session.addSeat('t1')
       f.session.on({ onNotice: (line) => notices.push(line) })
 
-      f.streams[0]!.opts.onBootstrapRequired?.()
+      f.streams[0]!.opts.onBootstrapRequired?.(0)
       await sleep(10)
 
       expect(notices).toHaveLength(1)
@@ -399,7 +399,7 @@ describe('GameSession — per-seat event backfill (hotseat)', () => {
       await f.session.addSeat('t1')
       await f.session.addSeat('t2')
 
-      f.streams[0]!.opts.onBootstrapRequired?.()
+      f.streams[0]!.opts.onBootstrapRequired?.(0)
       await sleep(10)
       const pinned = f.streams.at(-1)!.opts.fromSeq
 

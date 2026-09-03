@@ -140,6 +140,86 @@ export const EVENT_KINDS = [
   'UnexpectedActionDeclined',
   'PlanningPhaseCloseChoicesOpened',
   'DoubleTimeUsed',
+
+  // ── Brood War (BW2–BW11) ───────────────────────────────────────────────────
+  // Grouped by mechanic, the same way the base-game sections above are, and in the same order as
+  // `model/rejections.ts`'s own Brood War block.
+
+  // Resource tokens (`RES-BW-105`)
+  'ResourceTokensGranted',
+
+  // Leadership cards (`LEAD-BW-*`) and the units a Stage I card holds off-board
+  'LeadershipChoiceOpened',
+  'LeadershipCardCommitted',
+  'LeadershipCardsRevealed',
+  'FirstPlayerReassigned',
+  'UnitsMintedOnLeadershipCard',
+  'UnitBuiltOntoLeadershipCard',
+  'UnitsMovedFromLeadershipCard',
+
+  // Installations (`INST-BW-*`)
+  'InstallationDecisionPending',
+  'InstallationPlaced',
+  'InstallationDestroyed',
+  'InstallationSwapOfferAwaited',
+  'InstallationSwapOfferResolved',
+  'InstallationSwapUsed',
+
+  // The Special Order Pool and the Star order (`SPO-BW-035`/`037`, `REGR-BW-105`)
+  'SpecialOrdersRetrievedFromPool',
+  'StarOrderTreatedAsSpecial',
+
+  // The Defend order and guard tokens (`DEF-BW-*`)
+  'DefendOrderBegan',
+  'GuardTokenPlaced',
+  'GuardTokenDiscarded',
+  'GuardTokenDiscardedForHealthBonus',
+
+  // The new modules (`MOD-BW-120`)
+  'DefensiveModuleUnitsSwapped',
+
+  // The new combat keywords (`KEY-BW-240`/`260`/`270`) and the forced-destroy pauses
+  'CollateralDamageChoiceAwaited',
+  'WorkersDestroyedOnResourceCard',
+  'UnitMindControlled',
+  'RechargeChoiceAwaited',
+  'RechargeChoiceResolved',
+  'CardRecharged',
+  'CombatCardsFlipped',
+  'ForcedDestroyChoiceAwaited',
+  'PreValueForcedDestroyChoiceAwaited',
+  'StartOfBattleForcedDestroyChoiceAwaited',
+  'StartOfBattleForcedDestroyResolved',
+
+  // The order-reveal reaction window (Decision D12)
+  'OrderRevealReactionsOpened',
+  'OrderRevealReactionDeclined',
+  'MaelstromUsed',
+
+  // Heroes (`HERO-BW-*`)
+  'HeroPlacementPending',
+  'HeroPlacementImpossible',
+  'HeroPlaced',
+  'HeroRespawnChoiceOpened',
+  'HeroRespawned',
+  'HeroRespawnDeclined',
+  'HeroRetaliationPending',
+  'HeroRetaliationImpossible',
+  'HeroRetaliationTargetDestroyed',
+  'HeroRetaliationDeclined',
+  'HeroBattleWideBonusGranted',
+  'FreeHeroResearchPending',
+  'FreeHeroResearchDeclined',
+  'TechnologyGrantedByHeroGain',
+  'CombatDeckSearchPending',
+  'CombatCardSearchedByHero',
+
+  // Regrouping-phase Leadership-card windows: Riches Of Aiur and the Warp Gate
+  'UndepleteChoiceOpened',
+  'ResourceCardsUndepletedByLeadershipCard',
+  'WarpGateRelocationChoiceOpened',
+  'UnitsRelocatedByWarpGate',
+  'WarpGateRelocationDeclined',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

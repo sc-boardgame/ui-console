@@ -46,14 +46,14 @@ function routeLine(route: NavigationRoute, fromPlanet: string, index: ViewIndex,
 export function buildPlanetBlock(planetId: string, index: ViewIndex, catalog?: CatalogIndex): string[] {
   const planet = index.placedPlanets.find((p) => p.id === planetId)
   const def = catalog?.planet(planetId)
-  const areaCount = def?.areaCount ?? planet?.depletion.length ?? 0
+  const areaCount = def?.areas.length ?? planet?.depletion.length ?? 0
   const lines: string[] = [headerLine(planetName(catalog, planetId), areaCount)]
 
   const orders = index.orderStacks.get(planetId) ?? []
   lines.push(`  orders: ${orders.length > 0 ? orders.map((o) => `[${o.owner}]`).join('') : '(none)'}`)
 
   for (let areaIndex = 0; areaIndex < areaCount; areaIndex++) {
-    const limit = def?.unitLimitPerArea[areaIndex] ?? '?'
+    const limit = def?.areas[areaIndex]?.unitLimit ?? '?'
     const resourceDef = catalog?.resourceDef(planetId, areaIndex)
     const cards = index.resourceCardsByPlanet.get(planetId) ?? []
     const card = cards.find((c) => c.id.areaIndex === areaIndex)

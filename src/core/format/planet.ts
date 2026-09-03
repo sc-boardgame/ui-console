@@ -30,10 +30,19 @@ export function buildPlanetDetail(planetId: string, view: PlayerView, catalog?: 
 
   if (def) {
     lines.push('', 'areas:')
-    for (let i = 0; i < def.areaCount; i++) {
-      const cp = def.conquestPointValues[i] ?? '?'
-      const limit = def.unitLimitPerArea[i] ?? '?'
-      lines.push(`  a${i}  conquest ${cp} · unit limit ${limit}`)
+    // One `AreaDefJson` per area since the Brood War catch-up — what used to be three parallel
+    // index-aligned lists (`model/catalog.ts`'s header). `restriction`/`strategic` print only when
+    // they say something: every base-game area is `ANY`/non-strategic, so an unconditional column
+    // would be noise on the ruleset most games are played under.
+    for (const [i, area] of def.areas.entries()) {
+      const notes = [
+        area.restriction !== 'ANY' ? area.restriction.toLowerCase().replace('_', ' ') : undefined,
+        area.strategic ? 'strategic' : undefined,
+      ].filter((n): n is string => n !== undefined)
+      lines.push(
+        `  a${i}  conquest ${area.conquestPoints} · unit limit ${area.unitLimit}` +
+          (notes.length > 0 ? ` · ${notes.join(' · ')}` : ''),
+      )
     }
   }
 
