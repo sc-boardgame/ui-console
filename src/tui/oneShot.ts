@@ -126,9 +126,14 @@ async function resolveToken(args: ParsedArgs, env: OneShotEnv, client: ServerCli
   return env.tokens[0]
 }
 
+/** The catalog index for this server's game, built for its own ruleset (`/api/meta` — see
+ *  `GameSession.loadCatalog`'s own note on why the flag is not an internal detail). `undefined` on
+ *  any failure, this helper's pre-existing contract: both requests go to the same server, so meta
+ *  failing means the catalog was almost certainly unreachable too. */
 async function loadCatalog(client: ServerClient): Promise<CatalogIndex | undefined> {
   try {
-    return new CatalogIndex(await client.getCatalog())
+    const [raw, meta] = await Promise.all([client.getCatalog(), client.getMeta()])
+    return new CatalogIndex(raw, { broodWar: meta.ruleset.broodWar })
   } catch {
     return undefined
   }

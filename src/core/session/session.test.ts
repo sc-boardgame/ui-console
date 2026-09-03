@@ -415,3 +415,120 @@ describe('GameSession — per-seat event backfill (hotseat)', () => {
     })
   })
 })
+
+// ── loadCatalog builds the index for the game's OWN ruleset ───────────────────────────────────
+//
+// `/api/catalog` carries both rulesets' component data side by side and `CatalogIndex` picks
+// between them from a flag this method used to never pass, so every Brood War game answered from
+// the base-game Faction Sheet. `SET-BW-008`'s sheets are not a refinement of the base ones — they
+// raise the module-space cap for all three races and add order tokens — and those are printed
+// capacities the UI puts in front of the player. These four cases pin where the flag comes from,
+// including that it is never guessed.
+
+/** A client that serves one catalog carrying both rulesets' Faction Sheets, and a `ruleset` on
+ *  `/api/meta`. `viewRuleset` is what a seated bootstrap would report, so the two sources can be
+ *  made to DISAGREE — which is the only way to prove which one is actually read. */
+function catalogClient(opts: {
+  metaBroodWar: boolean
+  viewBroodWar?: boolean
+  onMeta?: () => void
+  metaFails?: boolean
+}): { client: ServerClientLike; catalogFetches: number } {
+  const rec = { catalogFetches: 0 }
+  const sheet = (moduleSpaceLimit: number) => ({
+    id: 'RAYNOR',
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 0,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit,
+    defendOrderTokenCount: 0,
+  })
+  const client: ServerClientLike = {
+    getStatus: () => Promise.resolve({ round: 1, phase: 'SETUP' as const, currentPlayer: null }),
+    getMeta: () => {
+      opts.onMeta?.()
+      if (opts.metaFails) return Promise.reject(new Error('api version mismatch'))
+      return Promise.resolve({
+        gameId: 'g',
+        players: ['player1'],
+        ruleset: { broodWar: opts.metaBroodWar, variants: [] },
+      })
+    },
+    getCatalog: () => {
+      rec.catalogFetches += 1
+      return Promise.resolve({
+        schemaVersion: 65,
+        // Base game caps Raynor's race at 5 module spaces; Brood War at 6 (`SET-BW-008`).
+        factionSheets: [sheet(5)],
+        broodWarFactionSheets: [sheet(6)],
+      } as never)
+    },
+    getView: () => {
+      const view = makeView('player1')
+      if (opts.viewBroodWar !== undefined) {
+        ;(view.state as { ruleset: { broodWar: boolean } }).ruleset = {
+          broodWar: opts.viewBroodWar,
+          variants: [],
+        }
+      }
+      return Promise.resolve({ seq: 1, view })
+    },
+    getLegalCommands: () => Promise.resolve([]),
+    postCommand: () => Promise.resolve([]),
+    withSeatToken: () => client,
+  }
+  return { client, catalogFetches: rec.catalogFetches }
+}
+
+function sessionOver(client: ServerClientLike): GameSession {
+  return new GameSession({
+    baseUrl: 'http://fake',
+    client,
+    streamFactory: () => ({ start: () => {}, stop: () => {}, state: 'live' as const, lastSeq: undefined }),
+  })
+}
+
+describe('GameSession.loadCatalog — the ruleset the index answers for', () => {
+  it('with no seat yet, reads the ruleset off /api/meta — a Brood War game gets the Brood War sheet', async () => {
+    const { client } = catalogClient({ metaBroodWar: true })
+    const catalog = await sessionOver(client).loadCatalog()
+    expect(catalog.broodWar).toBe(true)
+    expect(catalog.moduleSpaceLimit('RAYNOR')).toBe(6)
+  })
+
+  it('a base game still gets the base sheet — the flag is read, not merely defaulted the other way', async () => {
+    const { client } = catalogClient({ metaBroodWar: false })
+    const catalog = await sessionOver(client).loadCatalog()
+    expect(catalog.broodWar).toBe(false)
+    expect(catalog.moduleSpaceLimit('RAYNOR')).toBe(5)
+  })
+
+  it('once a seat has bootstrapped, the ruleset comes from ITS view and /api/meta is not fetched', async () => {
+    let metaCalls = 0
+    // The two sources deliberately disagree: only the view's answer can produce `true` here.
+    const { client } = catalogClient({
+      metaBroodWar: false,
+      viewBroodWar: true,
+      onMeta: () => {
+        metaCalls += 1
+      },
+    })
+    const session = sessionOver(client)
+    await session.addSeat('t1')
+    const before = metaCalls
+    const catalog = await session.loadCatalog()
+    expect(catalog.broodWar).toBe(true)
+    expect(metaCalls).toBe(before)
+  })
+
+  it('rejects rather than quietly building a base-game index when the ruleset cannot be read', async () => {
+    const { client } = catalogClient({ metaBroodWar: true, metaFails: true })
+    const session = sessionOver(client)
+    await expect(session.loadCatalog()).rejects.toThrow()
+    // And nothing wrong was cached: a later successful load still gets to decide.
+    expect(session.catalog).toBeUndefined()
+  })
+})

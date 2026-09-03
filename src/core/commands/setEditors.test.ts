@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { PlayEventCard, UseSpecializedStrategy } from '../model/commands.js'
+import { CatalogIndex } from '../catalogIndex.js'
+import type { CatalogJson, FactionSheetDefJson } from '../model/catalog.js'
+import type { PlaceStartingForces, PlayEventCard, UseSpecializedStrategy } from '../model/commands.js'
+import type { Faction } from '../model/enums.js'
 import type { PlayerView } from '../model/view.js'
-import { recoverableCardChoices, withCards, withResolution } from './setEditors.js'
+import {
+  recoverableCardChoices,
+  startingForcesRows,
+  startingUnitRoster,
+  withCards,
+  withResolution,
+} from './setEditors.js'
 
 // Local fixtures: `src/core/format/fixtures.ts` belongs to another stream.
 function viewWithPiles(piles: { hand?: number[]; discardPile?: number[]; combatCardDrawPile?: number[] }): PlayerView {
@@ -99,5 +108,162 @@ describe('withResolution', () => {
   it('does not mutate the input command', () => {
     withResolution(base, 21, { '@kind': 'ChooseRouteChoice', route: 1 })
     expect(base.resolutions).toEqual([])
+  })
+})
+
+// ── GAL-BW-145 — where the starting roster comes from ─────────────────────────────────────────
+//
+// Reported live: an Overmind player holding *Endless Hunger* (1 Zergling + 2 Hydralisk) was shown
+// the base Faction Sheet's five units and could place only three. `startingForcesRows` read the
+// sheet unconditionally; under Brood War the roster lives on the chosen Stage I Leadership card
+// (LEAD-BW-060) and a Brood War sheet's `startingUnits` is structurally empty. Because
+// `PlaceStartingForces.unitAreaIndexes` is index-aligned to the roster and sized by it, a listing
+// that is LONGER than the real roster is not cosmetic: its extra rows match no legal candidate and
+// can never be placed. These four cases are that rule, from both sides of the ruleset.
+
+function rosterCatalog(): CatalogIndex {
+  const emptySheet = (id: Faction): FactionSheetDefJson => ({
+    id,
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
+    combatCardHandLimit: 0,
+    startingUnits: [],
+    startingWorkers: 0,
+    startingTransports: 0,
+    moduleSpaceLimit: 0,
+    defendOrderTokenCount: 0,
+  })
+  const unit = (id: string, printedName: string) =>
+    ({ id, printedName, availability: 'BOTH' }) as unknown as CatalogJson['units'][number]
+  const card = (index: number, printedName: string, startingUnits: string[]) =>
+    ({
+      id: { faction: 'OVERMIND', stage: 'I', index },
+      faction: 'OVERMIND',
+      stage: 'I',
+      printedName,
+      startingUnits,
+      startingWorkers: 0,
+      startingTransports: 1,
+      cardText: '',
+      specialVictoryTrait: false,
+      heroTrait: false,
+      keepInPlayArea: false,
+      effects: [],
+    }) as unknown as CatalogJson['leadershipCards'][number]
+
+  return new CatalogIndex({
+    schemaVersion: 65,
+    cards: [],
+    units: [unit('zerg_zergling', 'Zergling'), unit('zerg_hydralisk', 'Hydralisk')],
+    planets: [],
+    buildings: [],
+    workers: [],
+    transports: [],
+    bases: [],
+    modules: [],
+    resourceCards: [],
+    permanentResources: [],
+    eventCards: [],
+    ordersPerRound: 3,
+    factionCardPool: [],
+    eventDeckRemovalCounts: [],
+    specialVictoryObjectives: [],
+    // The real printed data: the base sheet's five, and Brood War's structurally empty one.
+    factionSheets: [
+      {
+        ...emptySheet('OVERMIND'),
+        startingUnits: [
+          'zerg_zergling',
+          'zerg_zergling',
+          'zerg_zergling',
+          'zerg_zergling',
+          'zerg_hydralisk',
+        ],
+      },
+    ],
+    broodWarFactionSheets: [emptySheet('OVERMIND')],
+    broodWarUnitOverlays: [],
+    installations: [],
+    leadershipCards: [
+      card(0, 'The Overmind', ['zerg_zergling', 'zerg_zergling', 'zerg_zergling', 'zerg_hydralisk', 'zerg_hydralisk']),
+      card(1, 'Endless Hunger', ['zerg_zergling', 'zerg_hydralisk', 'zerg_hydralisk']),
+    ],
+    guardTokenComponentLimit: 12,
+  })
+}
+
+function rosterView(broodWar: boolean, chosenLeadershipCards: unknown[] = []): PlayerView {
+  return {
+    player: 'p1',
+    state: {
+      ruleset: { broodWar, variants: [] },
+      players: [{ key: 'p1', value: { id: 'p1', faction: 'OVERMIND', chosenLeadershipCards } }],
+    },
+  } as unknown as PlayerView
+}
+
+const NO_ASSIGNMENT = {
+  '@type': 'PlaceStartingForces',
+  player: 'p1',
+  unitAreaIndexes: [],
+  transportRoute: 0,
+} as unknown as PlaceStartingForces
+
+describe('startingUnitRoster (GAL-BW-145)', () => {
+  it('base game: the Faction Sheet, in printed order', () => {
+    expect(startingUnitRoster(rosterView(false), rosterCatalog())).toEqual([
+      'zerg_zergling',
+      'zerg_zergling',
+      'zerg_zergling',
+      'zerg_zergling',
+      'zerg_hydralisk',
+    ])
+  })
+
+  it('Brood War: the chosen Stage I Leadership card, NOT the sheet — the reported defect', () => {
+    const view = rosterView(true, [{ faction: 'OVERMIND', stage: 'I', index: 1 }])
+    // Endless Hunger's three, not the base sheet's five: the two extra rows had no legal candidate
+    // to match and were unplaceable.
+    expect(startingUnitRoster(view, rosterCatalog())).toEqual([
+      'zerg_zergling',
+      'zerg_hydralisk',
+      'zerg_hydralisk',
+    ])
+  })
+
+  it('Brood War: a different Stage I card is a different roster — the card is really consulted', () => {
+    const view = rosterView(true, [{ faction: 'OVERMIND', stage: 'I', index: 0 }])
+    expect(startingUnitRoster(view, rosterCatalog())).toHaveLength(5)
+    expect(startingUnitRoster(view, rosterCatalog())[3]).toBe('zerg_hydralisk')
+  })
+
+  it('Brood War: a later-stage card is not a Stage I roster, and no card at all yields nothing', () => {
+    const stageII = rosterView(true, [{ faction: 'OVERMIND', stage: 'II', index: 0 }])
+    expect(startingUnitRoster(stageII, rosterCatalog())).toEqual([])
+    expect(startingUnitRoster(rosterView(true), rosterCatalog())).toEqual([])
+    // Never a guess: no catalog, or a seat missing from the view, is an empty listing.
+    expect(startingUnitRoster(rosterView(false), undefined)).toEqual([])
+    expect(
+      startingUnitRoster({ player: 'ghost', state: { ruleset: { broodWar: false }, players: [] } } as unknown as PlayerView, rosterCatalog()),
+    ).toEqual([])
+  })
+})
+
+describe('startingForcesRows', () => {
+  it('is index-aligned to the roster it resolved, and labels each row from the catalog', () => {
+    const view = rosterView(true, [{ faction: 'OVERMIND', stage: 'I', index: 1 }])
+    const rows = startingForcesRows(
+      { ...NO_ASSIGNMENT, unitAreaIndexes: [2, 0, 1] } as PlaceStartingForces,
+      view,
+      rosterCatalog(),
+    )
+    expect(rows.map((r) => r.label)).toEqual(['Zergling', 'Hydralisk', 'Hydralisk'])
+    expect(rows.map((r) => r.areaIndex)).toEqual([2, 0, 1])
+  })
+
+  it('an assignment shorter than the roster reads area 0, never a dropped row', () => {
+    const rows = startingForcesRows(NO_ASSIGNMENT, rosterView(false), rosterCatalog())
+    expect(rows).toHaveLength(5)
+    expect(rows.every((r) => r.areaIndex === 0)).toBe(true)
   })
 })
