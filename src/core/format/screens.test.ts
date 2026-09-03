@@ -64,6 +64,7 @@ const iteration5Catalog = minimalCatalog({
       assist: true,
       supportValue: 0,
       abilities: [],
+      availability: 'BOTH',
     },
     {
       id: 'protoss_archon',
@@ -77,6 +78,7 @@ const iteration5Catalog = minimalCatalog({
       assist: false,
       supportValue: 2,
       abilities: [],
+      availability: 'BOTH',
     },
   ],
   cards: [
@@ -96,6 +98,7 @@ const iteration5Catalog = minimalCatalog({
         },
       },
       cardText: '',
+      availability: 'BOTH',
     },
     {
       kind: 'TechnologyCard',
@@ -105,6 +108,7 @@ const iteration5Catalog = minimalCatalog({
       cost: { mineral: 2, gas: 1 },
       outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
       cardText: '',
+      availability: 'BOTH',
     },
     {
       kind: 'TechnologyCard',
@@ -114,6 +118,7 @@ const iteration5Catalog = minimalCatalog({
       cost: { mineral: 2, gas: 1 },
       outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
       cardText: '',
+      availability: 'BOTH',
     },
     {
       kind: 'TechnologyCard',
@@ -123,6 +128,7 @@ const iteration5Catalog = minimalCatalog({
       cost: { mineral: 3, gas: 2 },
       outcome: { kind: 'JoinsCombatDeckAsStandard' },
       cardText: '',
+      availability: 'BOTH',
     },
   ],
   eventCards: [
@@ -324,7 +330,8 @@ describe('buildBattle', () => {
       awaitingCancelReplacement: [],
       awaitingTargetChoice: ['ATTACKER'],
       awaitingCloakWithdrawal: [{ key: 'DEFENDER', value: { owner: 'kerrigan', type: 'zerg_zergling', index: 1 } }],
-      awaitingEndOfDestroyChoice: null,
+      awaitingAbilityChoice: null,
+      awaitingRechargeChoice: null,
     }
     // The BattleFrame is the fixture's HEAD (it's nested inside the ExecutionFrame beneath it —
     // `flow.stack`'s head is the frame currently being resolved), so replace element 0, not the last.

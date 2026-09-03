@@ -42,6 +42,8 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
 function sheet(id: Faction, overrides: Partial<FactionSheetDefJson> = {}): FactionSheetDefJson {
   return {
     id,
+    normalOrderTokenCounts: [],
+    specialOrderTokenCounts: [],
     combatCardHandLimit: 0,
     startingUnits: [],
     startingWorkers: 0,
@@ -151,6 +153,7 @@ describe('CatalogIndex.technologyOutcome', () => {
             cost: { mineral: 2, gas: 1 },
             outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
             cardText: '',
+            availability: 'BOTH',
           },
           {
             kind: 'Standard',
@@ -163,6 +166,7 @@ describe('CatalogIndex.technologyOutcome', () => {
             matchingUnits: { kind: 'Any' },
             cardText: '',
             abilities: [],
+            availability: 'BOTH',
           },
         ],
       }),
@@ -185,6 +189,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           cost: { mineral: 2, gas: 1 },
           outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
           cardText: '',
+          availability: 'BOTH',
         },
         {
           kind: 'TechnologyCard',
@@ -194,6 +199,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           cost: { mineral: 2, gas: 1 },
           outcome: { kind: 'PermanentPlayAreaEffect', unlock: null },
           cardText: '',
+          availability: 'BOTH',
         },
         {
           kind: 'TechnologyCard',
@@ -203,6 +209,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           cost: { mineral: 3, gas: 2 },
           outcome: { kind: 'JoinsCombatDeckAsStandard' },
           cardText: '',
+          availability: 'BOTH',
         },
         {
           kind: 'Standard',
@@ -215,6 +222,7 @@ describe('CatalogIndex.techNamesInDeck', () => {
           matchingUnits: { kind: 'Any' },
           cardText: '',
           abilities: [],
+          availability: 'BOTH',
         },
       ],
     }),
@@ -302,6 +310,7 @@ describe('eventCardDef / buildingDef aliases', () => {
             cost: { mineral: 2, gas: 0 },
             unlocksUnits: ['terran_marine'],
             track: 'FIRST',
+            availability: 'BOTH',
           },
         ],
       }),

@@ -118,11 +118,38 @@ export interface InstallationDefJson {
 }
 
 /**
- * schemaVersion 65: a Leadership card (`engine.catalog.LeadershipCardDef`, BW3.2). `effects` is
- * the machine-readable half of `cardText`; like `CardDefJson.abilities` it is left loosely typed,
- * because the console describes effects rather than evaluating them and the engine keeps adding
- * sealed subtypes. The two fields worth reading structurally — is this a hero card, does it stay
- * in the play area — are hoisted to real booleans by the engine itself.
+ * A `LeadershipCardDefJson.effects` entry — the machine-readable half of `cardText`. Named, but
+ * otherwise loosely typed for the same reason as {@link EventCardEffectJson}: the console
+ * DESCRIBES an effect (it prints `cardText`), it never evaluates one, and the engine keeps adding
+ * sealed subtypes. Naming the kinds still lets a switch narrow on the tag. The 13 names mirror
+ * `engine.catalog.LeadershipCardEffect`'s permitted records exactly.
+ */
+export type LeadershipCardEffectKind =
+  | 'ControlsZAxisRoutePlacementForAllPlayersAndGrantsTransportPerRoute'
+  | 'GrantsHero'
+  | 'GrantsPermanentResources'
+  | 'GrantsResourceTokensAtGameStartAndEachRegroupingPhase'
+  | 'GrantsSecondStartingBaseOnePerPlanet'
+  | 'GrantsStarOrderToken'
+  | 'HoldsAnyBuiltUnitOffBoardMovableOnAnyMobilizeReveal'
+  | 'HoldsUnitsOffBoardMovableDuringMobilizeAndBuildableToCard'
+  | 'PlacesInstallationAfterStartingUnitsAndGrantsConquestPointWhileInPlay'
+  | 'PlacesInstallationAfterStartingUnitsAndMayRelocateUnitsAtRegroupingEnd'
+  | 'PlacesInstallationAtResolutionAndGrantsFreeOrderWhileInPlay'
+  | 'SelectsOwnStartingPlanetsAndMayReassignFirstPlayer'
+  | 'UndepletesResourceCardsAtRegroupingEndAndImmuneToOpponentsDepletion'
+
+export interface LeadershipCardEffectJson {
+  kind: LeadershipCardEffectKind
+  [field: string]: unknown
+}
+
+/**
+ * schemaVersion 65: a Leadership card (`engine.catalog.LeadershipCardDef`, BW3.2). The two fields
+ * worth reading structurally — is this a hero card, does it stay in the play area — are hoisted to
+ * real booleans by the engine itself. `startingUnits`/`startingWorkers`/`startingTransports` are
+ * the Stage I cards' own starting forces, which SUPERSEDE the Faction Sheet's (`SET-BW-*`); they
+ * are empty/zero on Stage II and III.
  */
 export interface LeadershipCardDefJson {
   id: LeadershipCardIdJson
@@ -136,7 +163,7 @@ export interface LeadershipCardDefJson {
   specialVictoryTrait: boolean
   heroTrait: boolean
   keepInPlayArea: boolean
-  effects: unknown[]
+  effects: LeadershipCardEffectJson[]
 }
 
 /**
@@ -181,7 +208,7 @@ export type CardDefJson =
        *  commands/events/rejections but not the catalog. Battle-modifier/keyword ability data;
        *  catalog-internal, no console feature reads it — kept as `unknown[]`. */
       abilities: unknown[]
-      availability?: ComponentAvailability
+      availability: ComponentAvailability
     }
   | {
       kind: 'Reinforcement'
@@ -191,7 +218,7 @@ export type CardDefJson =
       matchesSupportUnits: boolean
       cardText: string
       abilities: unknown[]
-      availability?: ComponentAvailability
+      availability: ComponentAvailability
     }
   | {
       kind: 'TechnologyCard'
@@ -201,7 +228,7 @@ export type CardDefJson =
       cost: Cost
       outcome: TechnologyOutcomeJson
       cardText: string
-      availability?: ComponentAvailability
+      availability: ComponentAvailability
     }
 
 export interface UnitDefJson {
@@ -228,7 +255,7 @@ export interface UnitDefJson {
    *  describes one, and the engine keeps adding sealed subtypes. */
   abilities: unknown[]
   /** schemaVersion 65 — see the header note. */
-  availability?: ComponentAvailability
+  availability: ComponentAvailability
 }
 
 export interface PlanetDefJson {
@@ -237,7 +264,7 @@ export interface PlanetDefJson {
   /** schemaVersion 65: **replaces** `areaCount` + `conquestPointValues` + `unitLimitPerArea`. */
   areas: AreaDefJson[]
   connectorSides: Side[]
-  availability?: ComponentAvailability
+  availability: ComponentAvailability
 }
 
 export interface BuildingDefJson {
@@ -249,7 +276,7 @@ export interface BuildingDefJson {
   /** schemaVersion 65: **replaces** the single `unlocksUnit`. */
   unlocksUnits: string[]
   track: BuildingType
-  availability?: ComponentAvailability
+  availability: ComponentAvailability
 }
 
 export interface ModuleDefJson {
@@ -259,7 +286,7 @@ export interface ModuleDefJson {
   /** M10.3 — module-granted abilities; catalog-internal, kept as `unknown[]` (see CardDefJson's
    *  note). */
   abilities: unknown[]
-  availability?: ComponentAvailability
+  availability: ComponentAvailability
 }
 
 export interface RaceDefJson {
@@ -381,6 +408,14 @@ export type SpecialVictoryObjectiveJson =
   | { kind: 'FullyControlsDistinctPlanetsAtLeast'; count: number }
   | { kind: 'ControlsMoreAreasThanEveryOpponent' }
 
+/**
+ * A `specialVictoryObjectives` row. ⚠ NOT an {@link IdValue}: `CatalogExporter.mergeIdEntry` folds
+ * the map key in as a sibling `id` field whenever the value serializes to an object, and a sealed
+ * variant always does (the `kind`-tagging pass runs before the id-unwrap rule). Aldaris has no row
+ * at all, by design.
+ */
+export type SpecialVictoryObjectiveRowJson = SpecialVictoryObjectiveJson & { id: Faction }
+
 export interface CatalogJson {
   schemaVersion: number
   cards: CardDefJson[]
@@ -398,21 +433,21 @@ export interface CatalogJson {
   factionCardPool: IdValue<Faction, number[]>[]
   eventDeckRemovalCounts: IdValue<number, number>[]
   /** Gap-fix — per-faction Special Victory objective; Aldaris deliberately has no entry. */
-  specialVictoryObjectives: IdValue<Faction, SpecialVictoryObjectiveJson>[]
+  specialVictoryObjectives: SpecialVictoryObjectiveRowJson[]
   // ── schemaVersion 65 (the Brood War arc) ───────────────────────────────────
   /**
    * The base-ruleset Faction Sheets. **Replaces** the seven top-level per-faction/per-race
    * scalars listed in this file's header — read `factionSheets` for all of them now.
    */
-  factionSheets?: FactionSheetDefJson[]
+  factionSheets: FactionSheetDefJson[]
   /** The Brood War Faction Sheets. Same shape, different printed numbers; use these iff the
    *  game's `ruleset.broodWar` is set. */
-  broodWarFactionSheets?: FactionSheetDefJson[]
+  broodWarFactionSheets: FactionSheetDefJson[]
   /** Units whose stats a Brood War game REPLACES. Overlay these onto `units` by `id` when
    *  `ruleset.broodWar` is set; leave `units` alone otherwise. */
-  broodWarUnitOverlays?: UnitDefJson[]
-  installations?: InstallationDefJson[]
-  leadershipCards?: LeadershipCardDefJson[]
+  broodWarUnitOverlays: UnitDefJson[]
+  installations: InstallationDefJson[]
+  leadershipCards: LeadershipCardDefJson[]
   /** The shared guard-token supply (`DEF-BW-030`) — 12 across all players, not per player. */
-  guardTokenComponentLimit?: number
+  guardTokenComponentLimit: number
 }

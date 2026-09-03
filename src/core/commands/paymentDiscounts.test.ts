@@ -225,9 +225,9 @@ describe('no discount in force means the suggestion is untouched', () => {
   })
 
   it('Brilliant Engineering (free) leaves a building purchase at zero', () => {
-    const model = upgradeModel(29, [upgradeCandidate(29, 'terran_barracks_2', [])])
+    const model = upgradeModel(29, [upgradeCandidate(29, 'terran_barracks_2', NO_PAYMENT)])
     expect(model.discount).toBe('free')
-    expect(model.upgrades.items[0]!.payment).toEqual([])
+    expect(model.upgrades.items[0]!.payment).toEqual(NO_PAYMENT)
   })
 
   it('an ALREADY-discounted suggestion is not discounted twice', () => {

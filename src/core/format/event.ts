@@ -11,6 +11,9 @@ import {
   labelCard,
   labelEndpoint,
   labelEventCard,
+  labelGuardToken,
+  labelInstallation,
+  labelLeadershipCard,
   labelOrder,
   labelResourceCard,
   labelUnit,
@@ -129,15 +132,12 @@ function sideResultLine(ctx: FmtCtx, side: SideResultLike | undefined): string {
 
 // ── Brood War helpers ────────────────────────────────────────────────────────
 
-/** A Leadership card by printed name where the catalog knows it, else its coordinates. */
-function lcard(ctx: FmtCtx, id: LeadershipCardIdJson | undefined): string {
-  if (!id) return 'a Leadership card'
-  return ctx.catalog?.leadershipCardName(id) ?? `${id.faction} stage ${id.stage} card ${id.index}`
-}
-
-/** An installation by printed name where the catalog knows it, else its raw def id. */
-function installationName(ctx: FmtCtx, id: { type?: string } | string | undefined): string {
-  const defId = typeof id === 'string' ? id : id?.type
+/**
+ * An installation TYPE by printed name — the only id rendering `idLabels` cannot do, because
+ * `InstallationDecisionPending` names a bare `InstallationDefId` (no owner, no index yet). Every
+ * event that carries a whole {@link InstallationId} goes through `labelInstallation` instead.
+ */
+function installationTypeName(ctx: FmtCtx, defId: string | undefined): string {
   if (!defId) return 'an installation'
   return ctx.catalog?.installation(defId)?.printedName ?? defId
 }
@@ -159,10 +159,16 @@ function describeHeroRetaliationTarget(ctx: FmtCtx, target: unknown): string {
     case 'DestroyBase':
       return t.base ? labelBase(t.base) : 'a base'
     case 'DestroyInstallation':
-      return installationName(ctx, t.installation)
+      return t.installation ? labelInstallation(t.installation, ctx.catalog) : 'an installation'
     default:
       return 'something'
   }
+}
+
+/** The `installation` field of an event that carries a whole {@link InstallationId}. */
+function installationLabel(ctx: FmtCtx, ev: RedactedEvent): string {
+  const id = get<InstallationId>(ev, 'installation')
+  return id ? labelInstallation(id, ctx.catalog) : 'an installation'
 }
 
 /** A list of unit ids as labels, or `"no units"`. */
@@ -891,12 +897,18 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const player = get<string>(ev, 'player') ?? '?'
     const card = get<LeadershipCardIdJson>(ev, 'card')
     return card
-      ? `${who(ctx, player)} committed ${lcard(ctx, card)}`
+      ? `${who(ctx, player)} committed ${labelLeadershipCard(card, ctx.catalog)}`
       : `${who(ctx, player)} committed a Leadership card (face-down)`
   },
   LeadershipCardsRevealed: (ev, ctx) => {
     const chosen = arr<{ key?: string; value?: LeadershipCardIdJson }>(ev, 'chosen')
-    const parts = chosen.map((e) => `${e.key ?? '?'}: ${lcard(ctx, e.value)}`)
+    // `keptInPlayArea` is the reason the reveal matters beyond the names: those cards stay on the
+    // table and keep granting their effect, so the line has to say which ones did.
+    const kept = new Set(arr<string>(ev, 'keptInPlayArea'))
+    const parts = chosen.map(
+      (e) =>
+        `${e.key ?? '?'}: ${labelLeadershipCard(e.value, ctx.catalog)}${e.key !== undefined && kept.has(e.key) ? ' (stays in play)' : ''}`,
+    )
     return `Stage ${get<string>(ev, 'stage') ?? '?'} Leadership cards revealed — ${parts.join('; ') || '(none)'}`
   },
   FirstPlayerReassigned: (ev, ctx) =>
@@ -913,12 +925,12 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   UnitBuiltOntoLeadershipCard: (ev, ctx) => {
     const owner = get<string>(ev, 'owner') ?? '?'
     const unit = get<UnitId>(ev, 'unit')
-    return `${who(ctx, owner)} built ${unit ? labelUnit(unit, ctx.catalog) : 'a unit'} onto ${lcard(ctx, get<LeadershipCardIdJson>(ev, 'card'))}${paymentSuffix(ctx, ev)}`
+    return `${who(ctx, owner)} built ${unit ? labelUnit(unit, ctx.catalog) : 'a unit'} onto ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)}${paymentSuffix(ctx, ev)}`
   },
   UnitsMintedOnLeadershipCard: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} received ${unitsText(ctx, arr<UnitId>(ev, 'units'))} on ${lcard(ctx, get<LeadershipCardIdJson>(ev, 'card'))}`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} received ${unitsText(ctx, arr<UnitId>(ev, 'units'))} on ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)}`,
   UnitsMovedFromLeadershipCard: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} moved ${unitsText(ctx, arr<UnitId>(ev, 'units'))} from ${lcard(ctx, get<LeadershipCardIdJson>(ev, 'card'))} to ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} moved ${unitsText(ctx, arr<UnitId>(ev, 'units'))} from ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} to ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`,
 
   // ── Brood War: the order-reveal reaction window (D12) ───────────────────────
   OrderRevealReactionsOpened: (ev) => {
@@ -934,11 +946,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
 
   // ── Brood War: board installations (engine BW4) ─────────────────────────────
   InstallationDecisionPending: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} must place ${installationName(ctx, get<string>(ev, 'installation'))}`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} must place ${installationTypeName(ctx, get<string>(ev, 'installation'))}`,
   InstallationPlaced: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} placed ${installationName(ctx, get<InstallationId>(ev, 'installation'))} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} placed ${installationLabel(ctx, ev)} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`,
   InstallationDestroyed: (ev, ctx) =>
-    `${possName(ctx, get<string>(ev, 'player') ?? '?')} ${installationName(ctx, get<InstallationId>(ev, 'installation'))} was destroyed`,
+    `${installationLabel(ctx, ev)} was destroyed`,
   WarpGateRelocationChoiceOpened: (ev) =>
     `Warp Gate relocation offered to ${arr<string>(ev, 'pending').join(', ') || 'nobody'}`,
   UnitsRelocatedByWarpGate: (ev, ctx) =>
@@ -957,11 +969,15 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   // ── Brood War: the Defend order & guard tokens (engine BW6) ─────────────────
   DefendOrderBegan: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} used a Defend order on ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`,
-  GuardTokenPlaced: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} placed a guard token in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`,
+  GuardTokenPlaced: (ev, ctx) => {
+    const token = get<GuardTokenId>(ev, 'token')
+    const what = token ? labelGuardToken(token) : 'a guard token'
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} placed ${what} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`
+  },
   GuardTokenDiscarded: (ev, ctx) => {
     const token = get<GuardTokenId>(ev, 'token')
-    return `${possName(ctx, get<string>(ev, 'owner') ?? '?')} guard token${token ? ` #${token.index}` : ''} was discarded`
+    const what = token ? labelGuardToken(token) : `${possName(ctx, get<string>(ev, 'owner') ?? '?')} guard token`
+    return `${what} was discarded`
   },
   GuardTokenDiscardedForHealthBonus: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} spent a guard token for +${get<number>(ev, 'bonus') ?? '?'} health (${get<string>(ev, 'side') ?? '?'})`,
@@ -1020,7 +1036,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
 
   // ── Brood War: heroes & Stage II Leadership cards (engine BW10) ─────────────
   HeroPlacementPending: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} must place the hero from ${lcard(ctx, get<LeadershipCardIdJson>(ev, 'card'))}`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} must place the hero from ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)}`,
   HeroPlaced: (ev, ctx) => {
     const unit = get<UnitId>(ev, 'unit')
     const destroyed = get<UnitId>(ev, 'destroyedForFigure')
@@ -1030,12 +1046,16 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   // A "may" that turned out to be impossible — the engine says so explicitly rather than silently
   // skipping, because a player owed a placement that never happened would otherwise look like a bug.
   HeroPlacementImpossible: (ev, ctx) =>
-    `${possName(ctx, get<string>(ev, 'player') ?? '?')} hero from ${lcard(ctx, get<LeadershipCardIdJson>(ev, 'card'))} could not be placed`,
+    `${possName(ctx, get<string>(ev, 'player') ?? '?')} hero from ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} could not be placed`,
   HeroRespawnChoiceOpened: (ev) =>
     `hero respawn offered to ${arr<string>(ev, 'pending').join(', ') || 'nobody'}`,
+  // `destroyedForFigure` is reported for the same reason `HeroPlaced` reports it: `HERO-BW-050`'s
+  // fallback costs a unit off the board, and a line that hid it would describe a free respawn.
   HeroRespawned: (ev, ctx) => {
     const unit = get<UnitId>(ev, 'unit')
-    return `${who(ctx, get<string>(ev, 'player') ?? '?')} respawned ${unit ? labelUnit(unit, ctx.catalog) : 'their hero'} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`
+    const destroyed = get<UnitId>(ev, 'destroyedForFigure')
+    const tail = destroyed ? `, destroying ${labelUnit(destroyed, ctx.catalog)} to free the figure` : ''
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} respawned ${unit ? labelUnit(unit, ctx.catalog) : 'their hero'} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}${tail}`
   },
   HeroRespawnDeclined: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} declined the hero respawn`,
@@ -1063,11 +1083,16 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     `${who(ctx, get<string>(ev, 'player') ?? '?')} must search their Combat deck`,
   // `card` is present only in the searcher's own feed (the draw pile is otherwise hidden even
   // from its owner); `found` says whether the search succeeded for everyone else.
+  // ⚠ The card taken is `found`, NOT `card` — `card` is the Leadership card that granted the
+  // search (`engine.event.Event.CombatCardSearchedByHero`). `found` is blanked for every viewer
+  // but the searcher, an ordinary hidden-hand fact, so branch on its PRESENCE.
   CombatCardSearchedByHero: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
-    const card = get<number>(ev, 'card')
-    if (card != null) return `${who(ctx, player)} searched their Combat deck and took ${labelCard(card, ctx.catalog)}`
-    return `${who(ctx, player)} searched their Combat deck${get<boolean>(ev, 'found') === false ? ' and found nothing' : ''}`
+    const found = get<number>(ev, 'found')
+    const drawPile = get<number>(ev, 'combatCardDrawPileSize')
+    const tail = ` (draw pile: ${drawPile ?? '?'}, reshuffled)`
+    if (found == null) return `${who(ctx, player)} searched their Combat deck${tail}`
+    return `${who(ctx, player)} searched out ${labelCard(found, ctx.catalog)}${tail}`
   },
 }
 

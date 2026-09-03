@@ -3,6 +3,9 @@
 
 import type {
   BaseId,
+  GuardTokenId,
+  InstallationId,
+  LeadershipCardId,
   OrderId,
   ResourceCardId,
   RouteEndpoint,
@@ -44,6 +47,33 @@ export function labelBase(id: BaseId): string {
 
 export function labelTransport(id: TransportId): string {
   return `transport #${id.index} of ${id.owner}`
+}
+
+// ── Brood War ids ────────────────────────────────────────────────────────────
+
+/** `Cerebrate #0 of overmind` — catalog-resolved printed name, raw type key on a miss, the same
+ *  degrade rule {@link labelUnit} follows. */
+export function labelInstallation(id: InstallationId, catalog?: CatalogIndex): string {
+  const name = catalog?.installation(id.type)?.printedName ?? id.type
+  return `${name} #${id.index} of ${id.owner}`
+}
+
+export function labelGuardToken(id: GuardTokenId): string {
+  return `guard token #${id.index} of ${id.owner}`
+}
+
+/**
+ * `Leadership card ALDARIS I/1`, or the printed name when a catalog is at hand.
+ *
+ * The id IS the printed position (`LEAD-BW-010`: Leadership cards are per-faction and never
+ * shuffled), so unlike a `CardId` it stays meaningful with no catalog — which matters, because a
+ * rejection can reach a formatter with none attached.
+ */
+export function labelLeadershipCard(id: LeadershipCardId | undefined, catalog?: CatalogIndex): string {
+  if (!id) return 'that Leadership card'
+  const position = `${id.faction} ${id.stage}/${id.index}`
+  const name = catalog?.leadershipCardName(id)
+  return name ? `${name} (${position})` : `Leadership card ${position}`
 }
 
 export function labelEndpoint(e: RouteEndpoint, catalog?: CatalogIndex): string {
@@ -111,5 +141,8 @@ export function describeBattleWideBonus(bonus: unknown): string {
     if (b.healthBonus) parts.push(`+${b.healthBonus} health`)
     if (parts.length > 0) return parts.join(', ')
   }
-  return JSON.stringify(bonus)
+  // ⚠ Not `JSON.stringify` alone: it returns the VALUE `undefined` for a missing bonus, which
+  // interpolates into a line reading "gains undefined". A bonus of 0/0 is also a real (if inert)
+  // shape the engine can send. Say "no bonus" for both rather than printing a hole.
+  return bonus === undefined || bonus === null ? 'no bonus' : (JSON.stringify(bonus) ?? 'no bonus')
 }

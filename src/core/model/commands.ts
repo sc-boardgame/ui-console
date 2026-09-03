@@ -50,9 +50,19 @@ import type {
  * the compiler finds every one of those sites for you.
  */
 export interface PaymentWire {
-  workers: MapEntry<ResourceCardId, number>[]
-  tokens: MapEntry<ResourceType, number>[]
+  workers: WorkerAssignmentsWire
+  tokens: ResourceTokensWire
 }
+
+/** The worker half of a payment: how many workers to assign from each Resource card. This is
+ *  exactly what the whole `payment` field used to be before BW2. */
+export type WorkerAssignmentsWire = MapEntry<ResourceCardId, number>[]
+
+/** The resource-token half (`RES-BW-105`, Brood War): how many mineral/gas tokens to discard
+ *  alongside the workers, each shaving one resource of the matching type off the cost before the
+ *  remainder is paid the ordinary way. Empty for every base-game payment — nothing in the base game
+ *  ever grants a token. */
+export type ResourceTokensWire = MapEntry<ResourceType, number>[]
 
 /** The base-game payment shape: a worker assignment and no resource tokens. */
 export function workersOnly(workers: MapEntry<ResourceCardId, number>[]): PaymentWire {
@@ -71,7 +81,7 @@ export type LeadershipCardResolution =
   | {
       '@kind': 'SelectsStartingPlanetsAndReassignsFirstPlayer'
       /** Emperor Arcturus I (F15): the planets this player picks instead of drawing them. */
-      chosenPlanets: string[] | null
+      chosenPlanets: PlanetId[] | null
       newFirstPlayer: PlayerId | null
     }
   | { '@kind': 'GrantsResourceTokensChoice'; tokens: MapEntry<ResourceType, number>[] }

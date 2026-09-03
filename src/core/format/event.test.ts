@@ -679,3 +679,150 @@ describe('#22 — the REDACTED wire shape, which is what a live game actually se
     expect(formatEvent(ev, ctx('kerrigan'))).toBe('you revealed a special RESEARCH order on char')
   })
 })
+
+// The Brood War catch-up (BW2–BW11) — 56 new kinds. The exhaustiveness block at the top already
+// proves each has a formatter; these pin the ones with real branching, because that is where a
+// wrong field name degrades into a plausible sentence with a `?` in it rather than throwing.
+describe('Brood War events', () => {
+  const k = ctx('kerrigan')
+  const UNIT = { owner: 'raynor', type: 'terran_marine', index: 3 }
+  const CARD = { faction: 'RAYNOR', stage: 'I', index: 0 }
+
+  it('a redacted Leadership commitment says a card was committed, never invents one', () => {
+    expect(formatEvent({ '@kind': 'LeadershipCardCommitted', player: 'raynor' }, k)).toBe(
+      'raynor committed a Leadership card (face-down)',
+    )
+    expect(formatEvent({ '@kind': 'LeadershipCardCommitted', player: 'raynor', card: CARD }, k)).toBe(
+      'raynor committed Leadership card RAYNOR I/0',
+    )
+  })
+
+  it('a redacted hero deck search says a search happened, never invents the card', () => {
+    const hidden: RedactedEvent = { '@kind': 'CombatCardSearchedByHero', player: 'raynor', combatCardDrawPileSize: 11 }
+    expect(formatEvent(hidden, k)).toBe('raynor searched their Combat deck (draw pile: 11, reshuffled)')
+    const own: RedactedEvent = { '@kind': 'CombatCardSearchedByHero', player: 'kerrigan', found: 47, combatCardDrawPileSize: 11 }
+    expect(formatEvent(own, k)).toBe('you searched out #47 (draw pile: 11, reshuffled)')
+  })
+
+  it('LeadershipCardsRevealed marks which cards stay in play', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'LeadershipCardsRevealed',
+      stage: 'I',
+      chosen: [{ key: 'raynor', value: CARD }],
+      keptInPlayArea: ['raynor'],
+    }
+    expect(formatEvent(ev, k)).toBe(
+      'Stage I Leadership cards revealed — raynor: Leadership card RAYNOR I/0 (stays in play)',
+    )
+  })
+
+  it('a hero arrival names the figure freed by a destruction when HERO-BW-050 applied', () => {
+    const plain: RedactedEvent = { '@kind': 'HeroPlaced', player: 'raynor', unit: UNIT, card: CARD, planet: 'char', areaIndex: 2 }
+    expect(formatEvent(plain, k)).toBe('raynor placed terran_marine #3 in char area 2')
+    const freed: RedactedEvent = {
+      ...plain,
+      '@kind': 'HeroRespawned',
+      destroyedForFigure: { owner: 'raynor', type: 'terran_marine', index: 1 },
+    }
+    expect(formatEvent(freed, k)).toBe(
+      'raynor respawned terran_marine #3 in char area 2, destroying terran_marine #1 to free the figure',
+    )
+  })
+
+  it('a hero retaliation names whichever of the three target variants was destroyed', () => {
+    const unit: RedactedEvent = {
+      '@kind': 'HeroRetaliationTargetDestroyed',
+      player: 'kerrigan',
+      target: { '@kind': 'DestroyUnit', unit: UNIT },
+    }
+    expect(formatEvent(unit, k)).toBe('your hero retaliation destroyed terran_marine #3')
+    const base: RedactedEvent = {
+      '@kind': 'HeroRetaliationTargetDestroyed',
+      player: 'kerrigan',
+      target: { '@kind': 'DestroyBase', base: { owner: 'raynor', index: 1 } },
+    }
+    expect(formatEvent(base, k)).toBe('your hero retaliation destroyed base #1 of raynor')
+    const inst: RedactedEvent = {
+      '@kind': 'HeroRetaliationTargetDestroyed',
+      player: 'kerrigan',
+      target: { '@kind': 'DestroyInstallation', installation: { owner: 'raynor', type: 'warp_gate_token', index: 0 } },
+    }
+    expect(formatEvent(inst, k)).toBe('your hero retaliation destroyed warp_gate_token #0 of raynor')
+  })
+
+  it('an unknown retaliation variant degrades rather than throwing', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'HeroRetaliationTargetDestroyed',
+      player: 'kerrigan',
+      target: { '@kind': 'DestroySomethingFuture' },
+    }
+    expect(formatEvent(ev, k)).toBe('your hero retaliation destroyed something')
+  })
+
+  it('CombatCardsFlipped reads as sub-step (a) only, with the reinforcement half optional', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'CombatCardsFlipped',
+      skirmishIndex: 1,
+      attackerStandard: 12,
+      attackerReinforcement: 30,
+      defenderStandard: 44,
+    }
+    expect(formatEvent(ev, k)).toBe('skirmish 1 cards flipped face-up: #12, #30, #44')
+  })
+
+  it('ResourceTokensGranted renders the wire-encoded token map', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'ResourceTokensGranted',
+      player: 'kerrigan',
+      tokens: [{ key: 'MINERAL', value: 2 }, { key: 'GAS', value: 1 }],
+    }
+    expect(formatEvent(ev, k)).toBe('you gained 2 mineral, 1 gas in resource tokens')
+  })
+
+  it('an empty undeplete list is a real outcome — the "may" declined — not a missing field', () => {
+    const ev: RedactedEvent = { '@kind': 'ResourceCardsUndepletedByLeadershipCard', player: 'kerrigan', areas: [] }
+    expect(formatEvent(ev, k)).toBe('you un-depleted nothing')
+  })
+
+  it('every roster-opening event names who is being waited on', () => {
+    // Each of these genuinely pauses a step on its roster, so a line that named nobody would make
+    // the game look hung — and an empty roster has to read as an empty roster, not as a hole.
+    const cases: [RedactedEvent, string][] = [
+      [{ '@kind': 'LeadershipChoiceOpened', stage: 'I', awaiting: ['raynor', 'kerrigan'] },
+       'Stage I Leadership choice opened — waiting on raynor, kerrigan'],
+      [{ '@kind': 'OrderRevealReactionsOpened', pending: ['raynor'] },
+       'reaction window opened on the revealed order — waiting on raynor'],
+      [{ '@kind': 'UndepleteChoiceOpened', pending: ['raynor'] },
+       'un-deplete choice opened for raynor'],
+      [{ '@kind': 'WarpGateRelocationChoiceOpened', pending: [] },
+       'Warp Gate relocation offered to nobody'],
+      [{ '@kind': 'HeroRespawnChoiceOpened', pending: ['raynor'] },
+       'hero respawn offered to raynor'],
+    ]
+    for (const [ev, expected] of cases) expect(formatEvent(ev, k), ev['@kind'] as string).toBe(expected)
+  })
+
+  it('installation events resolve the printed name through the catalog, and the raw key without one', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'InstallationPlaced',
+      player: 'kerrigan',
+      installation: { owner: 'kerrigan', type: 'overmind_token', index: 0 },
+      planet: 'char',
+      areaIndex: 0,
+    }
+    expect(formatEvent(ev, k)).toBe('you placed overmind_token #0 of kerrigan in char area 0')
+  })
+
+  it('every formatter survives an event carrying none of its fields', () => {
+    // The engine never sends these, but a formatter that throws takes the whole feed down — the
+    // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
+    // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
+    // and the two branches this file was merged from ordered the Brood War block differently.
+    expect(EVENT_KINDS.length).toBe(173)
+    for (const kind of EVENT_KINDS) {
+      const line = formatEvent({ '@kind': kind }, k)
+      expect(line, kind).toBeTypeOf('string')
+      expect(line, kind).not.toContain('undefined')
+    }
+  })
+})

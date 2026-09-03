@@ -258,6 +258,10 @@ export class CatalogIndex {
   startingTransports(faction: Faction): number | undefined {
     return this.factionSheet(faction)?.startingTransports
   }
+  /** `DEF-BW-*`'s printed Defend-order token count — `0` on every base-game sheet. */
+  defendOrderTokenCount(faction: Faction): number | undefined {
+    return this.factionSheet(faction)?.defendOrderTokenCount
+  }
   /** `faction`'s full Combat+Technology deck — every `CardId` it can ever hold — as printed
    *  `CardId`s (M6.1). `[]`, not thrown, when the table or the faction's own entry is missing (a
    *  running server serving a partial/stub catalog) — mirrors {@link startingUnits}'s convention. */

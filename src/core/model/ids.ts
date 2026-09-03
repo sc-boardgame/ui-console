@@ -33,36 +33,6 @@ export interface TransportId {
   index: number
 }
 
-/**
- * `engine.state.LeadershipCardId` (BW3.2). A Leadership card is identified by its own printed
- * coordinates — faction, stage, and index within that faction's stage — never by a global number,
- * because the physical cards are dealt per faction. Three components, so no scalar unwrap.
- */
-export interface LeadershipCardId {
-  faction: Faction
-  stage: Stage
-  index: number
-}
-
-/** `engine.state.GuardTokenId` (BW6) — one of the shared 12-token supply, owned once placed. */
-export interface GuardTokenId {
-  owner: PlayerId
-  index: number
-}
-
-/**
- * `engine.state.InstallationId` (BW4). `type` is an `InstallationDefId`, itself a single-component
- * id record and therefore scalar-unwrapped to its bare `key` string by the server codec.
- */
-export interface InstallationId {
-  owner: PlayerId
-  type: InstallationDefId
-  index: number
-}
-
-/** `engine.catalog.InstallationDefId` — scalar-unwrapped (single `String` component). */
-export type InstallationDefId = string
-
 export interface RouteEndpoint {
   planet: PlanetId
   side: Side
@@ -81,6 +51,38 @@ export interface PermanentResourceId {
 }
 
 export type ResourceCardId = AreaResourceCardId | PermanentResourceId
+
+// ── Brood War ids ────────────────────────────────────────────────────────────
+
+/** `engine.state.GuardTokenId` (`DEF-BW-040`) — one physical guard token. Same shape as
+ *  {@link BaseId}: there is only one kind of guard token. */
+export interface GuardTokenId {
+  owner: PlayerId
+  index: number
+}
+
+/** `engine.catalog.InstallationDefId` (`INST-BW-040`) — the catalog key for one installation TYPE
+ *  (`infested_command_center`, `cerebrate_token`, `overmind_token`, `warp_gate_token`). A
+ *  single-component record, so the codec unwraps it to a bare string, like `UnitDefId`. */
+export type InstallationDefId = string
+
+/** `engine.state.InstallationId` — one physical installation token on the board. Shaped like
+ *  {@link UnitId}, not {@link BaseId}: `INST-BW-040` names four distinct types and one player can
+ *  hold more than one at a time, so the type must be carried per token. */
+export interface InstallationId {
+  owner: PlayerId
+  type: InstallationDefId
+  index: number
+}
+
+/** `engine.catalog.LeadershipCardId` (`LEAD-BW-010`) — the PRINTED position, not an index into a
+ *  shuffled pool: Leadership cards are per-faction and never randomized, so unlike {@link CardId}
+ *  the id is `{faction, stage, index}` itself. */
+export interface LeadershipCardId {
+  faction: Faction
+  stage: Stage
+  index: number
+}
 
 /**
  * Stable string key for any wire id (scalar or composite object) — used to key Maps,

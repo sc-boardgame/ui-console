@@ -58,9 +58,9 @@ describe('suggestionsFor — techName', () => {
     const catalog = new CatalogIndex(
       minimalCatalog({
         cards: [
-          { kind: 'TechnologyCard', id: 101, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
-          { kind: 'TechnologyCard', id: 102, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
-          { kind: 'TechnologyCard', id: 201, printedName: 'Cloaking Field', techName: 'Cloaking Field', cost: { mineral: 1, gas: 3 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '' },
+          { kind: 'TechnologyCard', id: 101, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
+          { kind: 'TechnologyCard', id: 102, printedName: 'Siege Tech', techName: 'Siege Tech', cost: { mineral: 2, gas: 1 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
+          { kind: 'TechnologyCard', id: 201, printedName: 'Cloaking Field', techName: 'Cloaking Field', cost: { mineral: 1, gas: 3 }, outcome: { kind: 'PermanentPlayAreaEffect' }, cardText: '', availability: 'BOTH' },
         ],
       }),
     )
