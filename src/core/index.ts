@@ -99,6 +99,7 @@ export {
   retreatUnitChoices,
   withRetreatUnits,
   startingForcesRows,
+  startingUnitRoster,
   withAreaAssignment,
   withPayment,
   withCards,

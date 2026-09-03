@@ -95,11 +95,40 @@ export interface StartingForcesRow {
   areaIndex: number
 }
 
-/** One row per the faction's fixed starting roster, index-aligned to `cmd.unitAreaIndexes`. */
+/**
+ * `GAL-BW-145`: where the viewer's starting-unit roster actually comes from.
+ *
+ * Base game — his Faction Sheet (`GAL-BG-140`). **Brood War — his own chosen Stage I Leadership
+ * card** (`LEAD-BW-060`): a Brood War Faction Sheet carries a structurally EMPTY `startingUnits`,
+ * because the roster moved onto the card. This mirrors the engine's own single resolver,
+ * `SetupQuery.startingRosterFor`, which both `SetupDecider` and `LegalCommandGenerator` read — the
+ * offering and the ruling agree there, and this is the client's copy of the same rule.
+ *
+ * Reading the sheet unconditionally, as this used to, is not a harmless approximation under Brood
+ * War: it is a DIFFERENT ROSTER, of a different length. Reported live — an Overmind player holding
+ * *Endless Hunger* (1 Zergling + 2 Hydralisk) was shown the base sheet's five units (4 Zergling +
+ * 1 Hydralisk) and could place only three of them. `PlaceStartingForces.unitAreaIndexes` is
+ * index-aligned to the roster and sized by it, so every legal candidate had three entries: roster
+ * rows 3 and 4 matched no candidate, never highlighted an area, and could not be placed at all.
+ *
+ * Returns `[]` — never a guess — when there is no catalog, no player entry, or Brood War is on with
+ * no Stage I card on record. The last is unreachable in a real game (`SET-BW-075` commits every
+ * seat's choice before `PLACE_STARTING_FORCES` can open, and the cards are revealed by then, so a
+ * player's own `chosenLeadershipCards` carries it), but a listing must not invent a roster for a
+ * view it cannot read.
+ */
+export function startingUnitRoster(view: PlayerView, catalog?: CatalogIndex): string[] {
+  const player = view.state.players.find((p) => p.key === view.player)?.value
+  if (!player || !catalog) return []
+  if (!view.state.ruleset.broodWar) return catalog.startingUnits(player.faction)
+  const stageI = player.chosenLeadershipCards.find((id) => id.stage === 'I')
+  return stageI ? (catalog.leadershipCard(stageI)?.startingUnits ?? []) : []
+}
+
+/** One row per the viewer's starting roster ({@link startingUnitRoster} — the Faction Sheet's, or
+ *  under Brood War his chosen Stage I Leadership card's), index-aligned to `cmd.unitAreaIndexes`. */
 export function startingForcesRows(cmd: PlaceStartingForces, view: PlayerView, catalog?: CatalogIndex): StartingForcesRow[] {
-  const faction = view.state.players.find((p) => p.key === view.player)?.value.faction
-  const roster = faction && catalog ? catalog.startingUnits(faction) : []
-  return roster.map((unitDef, index) => ({
+  return startingUnitRoster(view, catalog).map((unitDef, index) => ({
     unitDef,
     label: catalog ? catalog.unitName(unitDef) : unitDef,
     areaIndex: cmd.unitAreaIndexes[index] ?? 0,

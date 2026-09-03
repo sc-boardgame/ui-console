@@ -224,10 +224,23 @@ area assignments). The console lets the user deviate, keeping legality server-si
 - **`setEditors.ts`** — checkbox choice builders for `DiscardCombatCards` (own hand, catalog
   names, preselection from the chosen legal command), `UseSpecializedStrategy`
   (`recoverableCardChoices`: own discard pile ++ own combat-card draw pile, each row labeled with
-  its source), and `Retreat` units, plus the starting-forces row model (index-aligned to the
-  faction's fixed catalog roster) with immutable `with*` updaters producing the edited command
-  (`withResolution` keys `PlayEventCard.resolutions` by card, in `cards` order, and keeps the field
-  present as `[]` when cleared — the strict decoder rejects a missing one).
+  its source), and `Retreat` units, plus the starting-forces row model with immutable `with*`
+  updaters producing the edited command (`withResolution` keys `PlayEventCard.resolutions` by card,
+  in `cards` order, and keeps the field present as `[]` when cleared — the strict decoder rejects a
+  missing one).
+
+  **Where the starting roster comes from is a ruleset question, `GAL-BW-145`.** `startingUnitRoster`
+  answers it and `startingForcesRows` is index-aligned to whatever it returns: base game — the
+  player's Faction Sheet (`GAL-BG-140`); **Brood War — his own chosen Stage I Leadership card**
+  (`LEAD-BW-060`), because a Brood War Faction Sheet's `startingUnits` is structurally empty, the
+  roster having moved onto the card. This mirrors the engine's own single resolver
+  (`SetupQuery.startingRosterFor`), which both its decider and its legal-command generator read, so
+  the offering and the ruling cannot disagree about what a player is placing — and a client listing
+  must not disagree with either. It is not a cosmetic label difference: `PlaceStartingForces.
+  unitAreaIndexes` is index-aligned to the roster and sized by it, so a listing LONGER than the real
+  roster has rows that match no legal candidate and cannot be placed at all. A missing catalog, a
+  seat absent from the view, or Brood War with no Stage I card on record all yield `[]` — never a
+  guessed roster.
 - **`resolutionEditor.ts`** — the Event-card resolution model. See below.
 
 ### `resolutionEditor.ts` — `PlayEventCard.resolutions` (iteration 5 Stream 3)
