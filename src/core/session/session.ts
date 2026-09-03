@@ -141,9 +141,45 @@ export class GameSession {
     return this.stream?.lastSeq ?? this.viewCache?.seq
   }
 
+  /**
+   * The game's `CatalogIndex`, built once and cached on the session.
+   *
+   * **Built for the game's own ruleset**, via {@link broodWarRuleset} — `/api/catalog` carries the
+   * base game's and Brood War's component data side by side (`factionSheets` vs
+   * `broodWarFactionSheets`, `units` vs `broodWarUnitOverlays`), and `CatalogIndex` picks between
+   * them from this flag. It defaulted to the base game, so every Brood War game answered from the
+   * wrong Faction Sheet: `SET-BW-008` raises the module-space cap for all three races (Zerg 3→5,
+   * Terran 5→6, Protoss 5→6) and gives Mengsk a Star order token and every faction a Defend order
+   * token, none of which a base sheet has. Those are printed capacities the UI shows the player
+   * (`ui-browser`'s player card renders `modules <in play>/<limit>`), so the flag is not an
+   * internal detail.
+   *
+   * One index per session, so this is resolved once: a game's ruleset is fixed at creation, and a
+   * `connect()` constructs a new `GameSession` (and therefore a new index) anyway.
+   */
   async loadCatalog(): Promise<CatalogIndex> {
-    if (!this.catalog) this.catalog = new CatalogIndex(await this.client.getCatalog())
+    if (!this.catalog) {
+      const [raw, broodWar] = await Promise.all([this.client.getCatalog(), this.broodWarRuleset()])
+      this.catalog = new CatalogIndex(raw, { broodWar })
+    }
     return this.catalog
+  }
+
+  /**
+   * Whether this game is Brood War, for {@link loadCatalog}'s index.
+   *
+   * Prefers the bootstrapped seat's own view — free, and guaranteed to agree with the very view
+   * every reader is about to interpret through the index. Falls back to `/api/meta`, which carries
+   * the same `ruleset` and needs no seat, because `loadCatalog` is legitimately called before any
+   * seat exists (`ui-browser`'s console panel loads it on mount). Never guessed: a failure here
+   * rejects rather than quietly defaulting to the base game, which is the bug this method exists to
+   * end. `/api/meta` failing means the API version handshake failed, i.e. every seated call is
+   * failing too — a session in that state has nothing to render a catalog for.
+   */
+  private async broodWarRuleset(): Promise<boolean> {
+    const seated = this.viewCache?.view.state.ruleset?.broodWar
+    if (seated !== undefined) return seated
+    return (await this.client.getMeta()).ruleset.broodWar
   }
 
   status(): Promise<GameStatus> {
