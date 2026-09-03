@@ -7,7 +7,13 @@ export interface RedactedEvent {
   [field: string]: unknown
 }
 
-/** Every RedactedEvent kind the base game emits — the formatter must cover each. */
+/**
+ * Every RedactedEvent kind the engine emits — the formatter must cover each. Not "the base game":
+ * since engine BW1-BW10 the list includes 56 Brood War kinds a base-ruleset game never produces.
+ * They are all listed anyway, because the roster's job is to match the engine's sealed hierarchy
+ * exactly (`model/wireManifest.test.ts` diffs it against the engine's own generated manifest), not
+ * to predict which ones a given game will use.
+ */
 export const EVENT_KINDS = [
   // Planning & round flow
   'OrderPlaced',
@@ -140,86 +146,72 @@ export const EVENT_KINDS = [
   'UnexpectedActionDeclined',
   'PlanningPhaseCloseChoicesOpened',
   'DoubleTimeUsed',
-
-  // ── Brood War (BW2–BW11) ───────────────────────────────────────────────────
-  // Grouped by mechanic, the same way the base-game sections above are, and in the same order as
-  // `model/rejections.ts`'s own Brood War block.
-
-  // Resource tokens (`RES-BW-105`)
-  'ResourceTokensGranted',
-
-  // Leadership cards (`LEAD-BW-*`) and the units a Stage I card holds off-board
+  // ── Brood War (engine BW1-BW10) ────────────────────────────────────────────
+  // Leadership cards (BW3). `LeadershipCardCommitted` is per-viewer redacted: `card`/`resolution`
+  // are blanked for everyone but the committer until `LeadershipCardsRevealed` fires.
   'LeadershipChoiceOpened',
   'LeadershipCardCommitted',
   'LeadershipCardsRevealed',
   'FirstPlayerReassigned',
-  'UnitsMintedOnLeadershipCard',
+  'ResourceTokensGranted',
+  'UndepleteChoiceOpened',
+  'ResourceCardsUndepletedByLeadershipCard',
   'UnitBuiltOntoLeadershipCard',
+  'UnitsMintedOnLeadershipCard',
   'UnitsMovedFromLeadershipCard',
-
-  // Installations (`INST-BW-*`)
+  // Order-reveal reaction window (D12) & Maelstrom.
+  'OrderRevealReactionsOpened',
+  'OrderRevealReactionDeclined',
+  'MaelstromUsed',
+  // Board installations (BW4).
   'InstallationDecisionPending',
   'InstallationPlaced',
   'InstallationDestroyed',
-  'InstallationSwapOfferAwaited',
-  'InstallationSwapOfferResolved',
-  'InstallationSwapUsed',
-
-  // The Special Order Pool and the Star order (`SPO-BW-035`/`037`, `REGR-BW-105`)
+  'WarpGateRelocationChoiceOpened',
+  'UnitsRelocatedByWarpGate',
+  'WarpGateRelocationDeclined',
+  // Special Order Pool & the Star order (BW5).
   'SpecialOrdersRetrievedFromPool',
   'StarOrderTreatedAsSpecial',
-
-  // The Defend order and guard tokens (`DEF-BW-*`)
+  // The Defend order & guard tokens (BW6).
   'DefendOrderBegan',
   'GuardTokenPlaced',
   'GuardTokenDiscarded',
   'GuardTokenDiscardedForHealthBonus',
-
-  // The new modules (`MOD-BW-120`)
+  // The new modules (BW7).
   'DefensiveModuleUnitsSwapped',
-
-  // The new combat keywords (`KEY-BW-240`/`260`/`270`) and the forced-destroy pauses
-  'CollateralDamageChoiceAwaited',
-  'WorkersDestroyedOnResourceCard',
-  'UnitMindControlled',
-  'RechargeChoiceAwaited',
-  'RechargeChoiceResolved',
-  'CardRecharged',
+  // New combat keywords (BW8/BW9).
   'CombatCardsFlipped',
+  'CollateralDamageChoiceAwaited',
   'ForcedDestroyChoiceAwaited',
   'PreValueForcedDestroyChoiceAwaited',
   'StartOfBattleForcedDestroyChoiceAwaited',
   'StartOfBattleForcedDestroyResolved',
-
-  // The order-reveal reaction window (Decision D12)
-  'OrderRevealReactionsOpened',
-  'OrderRevealReactionDeclined',
-  'MaelstromUsed',
-
-  // Heroes (`HERO-BW-*`)
+  'RechargeChoiceAwaited',
+  'RechargeChoiceResolved',
+  'CardRecharged',
+  'UnitMindControlled',
+  'WorkersDestroyedOnResourceCard',
+  'InstallationSwapOfferAwaited',
+  'InstallationSwapOfferResolved',
+  'InstallationSwapUsed',
+  // Heroes & Stage II Leadership cards (BW10).
   'HeroPlacementPending',
-  'HeroPlacementImpossible',
   'HeroPlaced',
+  'HeroPlacementImpossible',
   'HeroRespawnChoiceOpened',
   'HeroRespawned',
   'HeroRespawnDeclined',
   'HeroRetaliationPending',
-  'HeroRetaliationImpossible',
   'HeroRetaliationTargetDestroyed',
   'HeroRetaliationDeclined',
+  'HeroRetaliationImpossible',
   'HeroBattleWideBonusGranted',
   'FreeHeroResearchPending',
   'FreeHeroResearchDeclined',
   'TechnologyGrantedByHeroGain',
   'CombatDeckSearchPending',
   'CombatCardSearchedByHero',
-
-  // Regrouping-phase Leadership-card windows: Riches Of Aiur and the Warp Gate
-  'UndepleteChoiceOpened',
-  'ResourceCardsUndepletedByLeadershipCard',
-  'WarpGateRelocationChoiceOpened',
-  'UnitsRelocatedByWarpGate',
-  'WarpGateRelocationDeclined',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

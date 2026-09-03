@@ -6,6 +6,10 @@ import type {
   BaseId,
   CardId,
   EventCardId,
+  GuardTokenId,
+  InstallationDefId,
+  InstallationId,
+  LeadershipCardId,
   MapEntry,
   OrderId,
   PlanetId,
@@ -16,6 +20,7 @@ import type {
   TransportId,
   UnitId,
 } from './ids.js'
+import type { LeadershipCardResolution } from './commands.js'
 import type {
   BattleSide,
   BattleStep,
@@ -24,10 +29,15 @@ import type {
   Depletion,
   Faction,
   ModuleType,
+  OrderType,
   Phase,
   RegroupingStep,
   ResearchStep,
+  ResourceType,
   SetupStep,
+  Stage,
+  Tiebreaker,
+  VictoryKind,
 } from './enums.js'
 
 export interface Ruleset {
@@ -54,11 +64,36 @@ export interface PendingBaseDecision {
   planet: PlanetId
 }
 
+/**
+ * `engine.state.PendingLeadershipChoice` (BW3.3, `LEAD-BW-020`) — the open simultaneous secret
+ * choice. **Redacted per viewer:** `committed` and `resolutions` carry ONLY your own entry until
+ * the whole roster has committed, so a non-empty `awaiting` plus a one-entry `committed` does not
+ * mean you are the only one who has chosen — it means you cannot see who else has. Read
+ * `awaiting` for who is still owed, never `committed.length`.
+ */
+export interface PendingLeadershipChoice {
+  stage: Stage
+  committed: MapEntry<PlayerId, LeadershipCardId>[]
+  awaiting: PlayerId[]
+  deferred: PlayerId[]
+  resolutions: MapEntry<PlayerId, LeadershipCardResolution>[]
+}
+
+/** `engine.state.Frame.PendingInstallationDecision` (BW4.4) — a mandatory installation placement. */
+export interface PendingInstallationDecision {
+  player: PlayerId
+  installation: InstallationDefId
+}
+
 export interface SetupFrame {
   '@kind': 'SetupFrame'
   step: SetupStep
   pendingBaseDecision: PendingBaseDecision | null
   pendingZAxisRoutePlacement: PlayerId[]
+  /** Brood War: the Stage I choice at `CHOOSE_STAGE_I_LEADERSHIP_CARDS`. */
+  pendingLeadershipChoice: PendingLeadershipChoice | null
+  /** Brood War: an installation a just-resolved Leadership card owes the board. */
+  pendingInstallationDecision: PendingInstallationDecision | null
 }
 
 export interface PlanningFrame {
@@ -70,12 +105,26 @@ export interface PlanningFrame {
   /** M11.6: mirror-image roster, populated once `pending` empties (the round's last ordinary
    *  order placement) — players holding an active Unexpected Action card. */
   pendingUnexpectedActionChoices: PlayerId[]
+  /** Brood War (`DEF-BW-050`): who has already spent their one Defend order this Planning Phase. */
+  usedDefendOrderThisPhase: PlayerId[]
 }
 
 export interface ExecutionFrame {
   '@kind': 'ExecutionFrame'
   current: PlayerId
   revealed: OrderId | null
+  /**
+   * Brood War (Decision D12): players still owed a reaction to the order just revealed. While this
+   * is non-empty every other command is refused with `OrderRevealReactionPending`, so a client
+   * that ignores it will look stuck — check it before offering anything else.
+   */
+  pendingOrderRevealReactions: PlayerId[]
+  /** Brood War (D13): the executing Star order chose to resolve as special. */
+  starTreatedAsSpecial: boolean
+  /** Brood War (`KEY-BW-270`): cards already spent this Execution Phase, for Recharge's benefit. */
+  rechargeDepletedThisPhase: CardId[]
+  /** Brood War (BW9.14, Decision D8): who blocked this Mobilize order with Maelstrom. */
+  maelstromBlockers: PlayerId[]
 }
 
 export interface BuildFrame {
@@ -90,6 +139,8 @@ export interface BuildFrame {
   /** M10.4 (`SPO-BG-060`): whether this special order's one-resource discount was already
    *  claimed — always `false` for an ordinary (non-special) order. */
   specialDiscountUsed: boolean
+  /** Brood War: units built this order, for the per-order limits the new cards impose. */
+  builtThisOrder: UnitId[]
 }
 
 /**
@@ -116,6 +167,10 @@ export interface MobilizeFrame {
   order: OrderId
   planet: PlanetId
   recallUsed: boolean
+  /** Brood War (BW7.2): the Assist module's once-per-order use. */
+  assistModuleUsedThisOrder: boolean
+  /** Brood War (BW7.3): transports already committed to the Offensive module's override. */
+  offensiveModuleTransportsUsedThisOrder: TransportId[]
 }
 
 /**
@@ -130,6 +185,28 @@ export interface RegroupingFrame {
   step: RegroupingStep
   owesDiscard: PlayerId[]
   pendingStrategyChoices: PlayerId[]
+  // ── Brood War rosters. Each is a set of players still owed a specific choice; the engine will
+  // not advance the step until every one of them is drained, so a client that renders none of
+  // these cannot explain why Regrouping has stopped.
+  /** The Stage II/III choice at `CHOOSE_LEADERSHIP_CARDS`. */
+  pendingLeadershipChoice: PendingLeadershipChoice | null
+  /** Endless Hunger / Orbital Platform: how many resource tokens to take (`RES-BW-105`). */
+  pendingResourceTokenChoices: PlayerId[]
+  /** Riches Of Aiur: which area cards to un-deplete. */
+  pendingUndepleteChoices: PlayerId[]
+  /** Warp Gate: the end-of-phase relocation. */
+  pendingWarpGateRelocationChoices: PlayerId[]
+  /** A revealed Stage II hero card owes a figure on the board (`HERO-BW-020`). */
+  pendingHeroPlacements: PlayerId[]
+  /** Sarah Kerrigan: the free research offer. */
+  pendingFreeHeroResearch: PlayerId[]
+  /** Torrasque: the end-of-phase respawn offer (`HERO-BW-030`). */
+  pendingHeroRespawn: PlayerId[]
+  /** The Norad II: the mandatory Combat-deck search. While you are on this roster your OWN
+   *  `combatCardDrawPile` is un-redacted in your view — the one time it is readable. */
+  pendingCombatDeckSearch: PlayerId[]
+  /** An installation a just-resolved Leadership card owes the board. */
+  pendingInstallationDecision: PendingInstallationDecision | null
 }
 
 /**
@@ -159,6 +236,13 @@ export interface Skirmish {
   attackerCards: CardPlacement
   defenderCards: CardPlacement
   splashTriggeredBy: BattleSide[]
+  /**
+   * Brood War / Step 7 pipeline refactor: whether this skirmish's cards are face-up. Replaces the
+   * client-side inference "the pending `SkirmishResolution` names this index and is awaiting a
+   * target choice", which was only ever a proxy and went wrong the moment a revealed skirmish
+   * parked on a non-target-choice barrier (engine `a3ffeea`). Read this flag, never re-derive it.
+   */
+  cardsRevealed: boolean
 }
 
 /**
@@ -177,7 +261,23 @@ export interface PendingSkirmishResolution {
   /** `KEY-BG-020` (M9.4): per side, the cloaked-and-undetected unit up for withdrawal. */
   awaitingCloakWithdrawal: MapEntry<BattleSide, UnitId>[]
   /** `BTL-BG-210` (M9.3): the side whose Spawn-Broodling-style ability owes a forced casualty from the opponent. */
-  awaitingEndOfDestroyChoice: BattleSide | null
+  /**
+   * Brood War / Step 7 pipeline refactor (engine `315ff9c`): **replaces**
+   * `awaitingEndOfDestroyChoice`. All of Step 7's ability pauses now park in one slot rather than
+   * one boolean-ish field per keyword, so a client reads `kind` to know which choice is owed.
+   * `abilityIndex` disambiguates when the same side has more than one instance of the keyword.
+   */
+  awaitingAbilityChoice: AbilityPause | null
+  /** Brood War (`KEY-BW-270`): which side is being offered a Recharge. Its own slot, because a
+   *  Recharge offer clears any ability pause rather than nesting inside one. */
+  awaitingRechargeChoice: BattleSide | null
+}
+
+/** Which Step 7 keyword parked the skirmish (`engine.state.PendingBattleDecision.AbilityPause`). */
+export interface AbilityPause {
+  kind: string
+  side: BattleSide
+  abilityIndex: number
 }
 
 export interface PendingRetreat {
@@ -236,13 +336,86 @@ export interface BattleFrame {
   battleWideDetector: BattleSide[]
   triggeredSplash: TriggeredSplash[]
   battleWideBonus: MapEntry<BattleSide, unknown>[]
+  /** Brood War (BW6): sides that have already spent a guard token for the health bonus. */
+  guardTokenHealthBonus: BattleSide[]
+  /** Brood War (BW10.4): a hero's own battle-wide bonus, tracked apart from the card-granted one. */
+  heroBattleWideBonus: MapEntry<BattleSide, unknown>[]
   mustPlayCardsFirstFaceUp: BattleSide | null
   pendingAdaptiveDraw: AdaptiveStrategyDraw | null
+  /** Brood War (BW7.1): the Defensive module's once-per-battle swap has been used. */
+  defensiveModuleUsed: boolean
+}
+
+/**
+ * `engine.state.Frame.DefendFrame` (BW6) — the Defend order's own Move Units sub-step, pushed by
+ * `UseDefendOrder` during the PLANNING phase. Note the phase: this is the only sub-frame that
+ * opens outside Execution, and a client that assumes "a sub-frame means we're executing an order"
+ * will mislabel it.
+ */
+export interface DefendFrame {
+  '@kind': 'DefendFrame'
+  planet: PlanetId
+  areaIndex: number
+  movedThisOrder: UnitId[]
+}
+
+/** `engine.state.Frame.HeroRetaliationFrame` (BW10.5, Gantrithor) — the dying hero's parting shot. */
+export interface HeroRetaliationFrame {
+  '@kind': 'HeroRetaliationFrame'
+  player: PlayerId
+  hero: UnitId
+  planet: PlanetId
+}
+
+/**
+ * `engine.state.VictoryStandings` — one player's numbers on every tiebreaker, so a client can
+ * SHOW why the game ended the way it did rather than just who won.
+ */
+export interface VictoryStandings {
+  conquestPoints: number
+  totalResources: number
+  areasControlled: number
+  basesInPlay: number
+  workers: number
+}
+
+/** `engine.state.Tiebreak` — which tiebreaker decided it (`null` = no tie to break) and the numbers. */
+export interface Tiebreak {
+  decidedBy: Tiebreaker | null
+  standings: MapEntry<PlayerId, VictoryStandings>[]
+}
+
+/**
+ * `engine.state.VictoryResolution` (engine `0e05081`) — **replaces** `GameOverFrame.kind`, which
+ * was a bare `VictoryKind` string. The explanation now travels with the outcome: who crossed which
+ * threshold, who qualified, and how any tie was resolved.
+ */
+export type VictoryResolution =
+  | {
+      '@kind': 'Normal'
+      thresholds: MapEntry<PlayerId, number>[]
+      crossers: PlayerId[]
+      tiebreak: Tiebreak
+    }
+  | { '@kind': 'Special'; qualifiers: PlayerId[]; tiebreak: Tiebreak }
+  | {
+      '@kind': 'EndGame'
+      endDrawsNearCards: number
+      aldarisOverride: boolean
+      tiebreak: Tiebreak | null
+    }
+
+/** The `VictoryKind` a `VictoryResolution` corresponds to — the field `GameOverFrame.kind` used to carry. */
+export const VICTORY_RESOLUTION_KIND: Record<VictoryResolution['@kind'], VictoryKind> = {
+  Normal: 'NORMAL',
+  Special: 'SPECIAL',
+  EndGame: 'END_GAME',
 }
 
 export interface GameOverFrame {
   '@kind': 'GameOverFrame'
-  kind: string
+  /** **Breaking:** was `kind: string` (a bare `VictoryKind`). See {@link VictoryResolution}. */
+  resolution: VictoryResolution
   winners: PlayerId[]
 }
 
@@ -256,6 +429,9 @@ export type Frame =
   | RegroupingFrame
   | BattleFrame
   | GameOverFrame
+  // ── Brood War ──────────────────────────────────────────────────────────────
+  | DefendFrame
+  | HeroRetaliationFrame
 
 export interface Flow {
   round: number
@@ -285,10 +461,60 @@ export interface Player {
   technologyDeck: CardId[]
   playAreaTechnologies: CardId[]
   eliminated: boolean
+  // ── Brood War (all four are empty / all-zero under the base ruleset) ────────
+  /** Mineral/gas resource tokens held (`RES-BW-105`), spendable as part of any `Payment`. */
+  resourceTokens: MapEntry<ResourceType, number>[]
+  /** Leadership cards committed and revealed so far, across every stage. */
+  chosenLeadershipCards: LeadershipCardId[]
+  /** The subset of {@link chosenLeadershipCards} that stays face-up in the play area
+   *  (`LeadershipCardDef.keepInPlayArea`) — the ones whose effects are still live. */
+  leadershipCardsInPlayArea: LeadershipCardId[]
+  /** The Special Order Pool (`SPO-BW-025`/`EXEC-BW-055`): gold order tokens still available. */
+  specialOrderPool: MapEntry<OrderType, number>[]
 }
+
+/**
+ * `engine.state.UnitLocation` (BW3.1, Decision D11) — **breaking**. A unit is no longer always on
+ * a planet: Covert Operations and Conclave Fleet hold built units off-board on the card itself, so
+ * the location became a sealed union. Every reader that used to touch `unit.planet` /
+ * `unit.areaIndex` must now narrow on `@kind` first; {@link unitArea} is the shorthand.
+ */
+export type UnitLocation =
+  | { '@kind': 'InArea'; planet: PlanetId; areaIndex: number }
+  | { '@kind': 'HeldOnLeadershipCard'; card: LeadershipCardId }
 
 export interface Unit {
   id: UnitId
+  /** **Breaking:** was the two flat fields `planet` + `areaIndex`. See {@link UnitLocation}. */
+  location: UnitLocation
+  /** Brood War (`KEY-BW-260` Mind Control): who currently controls this unit, if not its owner. */
+  mindControlledBy: PlayerId | null
+  /** Brood War (BW10.1): the Stage II Leadership card this figure is the hero of, if it is one. */
+  heroFrom: LeadershipCardId | null
+}
+
+/**
+ * A unit's planet + area, or `undefined` when it is held off-board on a Leadership card. Also
+ * `undefined` for a malformed/absent `location`, per this layer's never-throw rule: a formatter
+ * that crashes on an unexpected wire shape takes the whole screen with it, and a missing area
+ * suffix is the honest degradation.
+ */
+export function unitArea(unit: Unit): { planet: PlanetId; areaIndex: number } | undefined {
+  return unit.location?.['@kind'] === 'InArea'
+    ? { planet: unit.location.planet, areaIndex: unit.location.areaIndex }
+    : undefined
+}
+
+/** `engine.state.Installation` (BW4) — a board installation's placed position. */
+export interface Installation {
+  id: InstallationId
+  planet: PlanetId
+  areaIndex: number
+}
+
+/** `engine.state.GuardToken` (BW6) — a placed guard token's position. */
+export interface GuardToken {
+  id: GuardTokenId
   planet: PlanetId
   areaIndex: number
 }
@@ -347,10 +573,14 @@ export interface GameState {
   orders: MapEntry<unknown, unknown>[]
   orderStacks: MapEntry<PlanetId, unknown[]>[]
   bases: MapEntry<BaseId, BaseEntity>[]
+  /** Brood War (BW4): placed board installations. Empty under the base ruleset. */
+  installations: MapEntry<InstallationId, Installation>[]
   transports: MapEntry<TransportId, Transport>[]
   resourceCards: MapEntry<AreaResourceCardId, ResourceCard>[]
   eventCards: MapEntry<EventCardId, EventCardState>[]
   eventDeck: EventCardId[]
+  /** Brood War (BW6): placed guard tokens. Empty under the base ruleset. */
+  guardTokens: MapEntry<GuardTokenId, GuardToken>[]
 }
 
 export interface RedactedOrder {

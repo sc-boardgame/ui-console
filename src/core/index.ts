@@ -146,7 +146,7 @@ export { planetName, buildPlanetBlock, buildBoard } from './format/board.js'
 export { buildHand } from './format/hand.js'
 export { buildPlayer } from './format/player.js'
 export { buildPlanetDetail } from './format/planet.js'
-export { buildBattle } from './format/battle.js'
+export { buildBattle, labelAbilityPause } from './format/battle.js'
 export { buildSetup } from './format/setup.js'
 // New in iteration 5 (doc 04 §4.4/§4.5) — the `research`/`eventcards` screens. The
 // `ui-browser` panel's `ScreenKey` (doc 05, a later stream) dispatches to these two directly.
@@ -168,6 +168,9 @@ export { REJECTION_MESSAGES, rejectionMessageKeyDiff, formatRejection } from './
 // The one place a typed `EventCardEffect` becomes a sentence (doc 04 §5) — shared by the
 // `eventcards` screen above and doc 03's resolution editor (a sibling stream).
 export { describeEffect } from './format/eventCardEffect.js'
+// The victory explanation `GameOverFrame.resolution` / `Event.GameEnded.resolution` now carry
+// (engine `0e05081`) — one renderer, used by the status line, the do-menu and the event feed.
+export { labelVictory, victoryKindOf, victoryExplanation, tiebreakSuffix } from './format/victory.js'
 
 // -- Id/label + view-index + table helpers ----------------------------------------------------
 export {
@@ -182,6 +185,12 @@ export {
   labelEventCard,
   labelCost,
   describeBattleWideBonus,
+  // The Brood War ids (`INST-BW-*`, `DEF-BW-040`, `LEAD-BW-010`) — same contract as the eleven
+  // above, exported for the same reason: `idLabels` is the ONE place an id becomes prose, and a
+  // panel that hand-rolls `#${id.index}` drifts from the terminal client's wording.
+  labelInstallation,
+  labelGuardToken,
+  labelLeadershipCard,
 } from './format/idLabels.js'
 export { indexView } from './format/viewIndex.js'
 export type { ViewIndex } from './format/viewIndex.js'
@@ -190,8 +199,11 @@ export { alignColumns } from './format/table.js'
 // -- Model: view / commands / events / rejections / wire / ids / enums / catalog --------------
 // Pure-type modules re-export all their types via `export type *`; the few value exports
 // (functions/consts) are named explicitly.
-export { topFrame, findFrame } from './model/view.js'
+export { topFrame, findFrame, unitArea, VICTORY_RESOLUTION_KIND } from './model/view.js'
 export type * from './model/view.js'
+// `workersOnly`/`NO_PAYMENT` build the Brood War `Payment` object (engine BW2) — the only
+// breaking inbound wire change, so every payment-composing call site goes through one of them.
+export { workersOnly, NO_PAYMENT } from './model/commands.js'
 export type * from './model/commands.js'
 export { EVENT_KINDS } from './model/events.js'
 export type * from './model/events.js'

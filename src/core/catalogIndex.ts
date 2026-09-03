@@ -8,9 +8,10 @@ import type {
   Cost,
   CatalogJson,
   EventCardDefJson,
-  FactionSheetJson,
+  FactionSheetDefJson,
   InstallationDefJson,
   LeadershipCardDefJson,
+  LeadershipCardIdJson,
   ModuleDefJson,
   PermanentResourceDefJson,
   PlanetDefJson,
@@ -19,7 +20,23 @@ import type {
   TechnologyOutcomeJson,
   UnitDefJson,
 } from './model/catalog.js'
-import type { Faction, ModuleType, Race, Stage } from './model/enums.js'
+import type { ComponentAvailability, Faction, ModuleType, OrderType, Race } from './model/enums.js'
+
+/**
+ * Which ruleset this index answers for. Everything the Brood War arc added is ruleset-dependent —
+ * which Faction Sheet is printed, which units have replacement stats, which components exist at
+ * all — so the index has to know, rather than every caller re-deriving it from the view.
+ *
+ * Defaults to the base game, which is what every pre-iteration-17 call site meant.
+ */
+export interface CatalogOptions {
+  broodWar?: boolean
+}
+
+/** A Leadership card's stable index key — its three printed coordinates. */
+function leadershipCardKey(id: LeadershipCardIdJson): string {
+  return `${id.faction}|${id.stage}|${id.index}`
+}
 
 export interface SearchHit {
   kind: 'unit' | 'card' | 'planet' | 'building' | 'eventCard' | 'module'
@@ -38,15 +55,29 @@ export class CatalogIndex {
   private readonly resourceDefsByKey = new Map<string, ResourceCardDefJson>()
   private readonly scalarByFaction = new Map<string, Map<Faction, unknown>>()
   private readonly raceDefs = new Map<string, Map<Race, RaceDefJson>>()
-  private readonly sheetsByFaction = new Map<Faction, FactionSheetJson>()
-  private readonly bwSheetsByFaction = new Map<Faction, FactionSheetJson>()
+  private readonly factionSheets = new Map<Faction, FactionSheetDefJson>()
   private readonly installationsById = new Map<string, InstallationDefJson>()
-  private readonly bwUnitOverlaysById = new Map<string, UnitDefJson>()
   private readonly leadershipCardsByKey = new Map<string, LeadershipCardDefJson>()
+  /** Whether this index answers for a Brood War game — see {@link CatalogOptions}. */
+  readonly broodWar: boolean
 
-  constructor(raw: CatalogJson) {
+  constructor(raw: CatalogJson, options: CatalogOptions = {}) {
     this.raw = raw
+    this.broodWar = options.broodWar ?? false
     for (const u of raw.units ?? []) this.unitsById.set(u.id, u)
+    // Brood War replaces some units' printed stats outright rather than adding to them, so the
+    // overlay is applied over the base entry by id — after it, so it wins — and only when this
+    // index is answering for a Brood War game.
+    if (this.broodWar) {
+      for (const u of raw.broodWarUnitOverlays ?? []) this.unitsById.set(u.id, u)
+    }
+    for (const sheet of (this.broodWar ? raw.broodWarFactionSheets : raw.factionSheets) ?? []) {
+      this.factionSheets.set(sheet.id, sheet)
+    }
+    for (const i of raw.installations ?? []) this.installationsById.set(i.id, i)
+    for (const lc of raw.leadershipCards ?? []) {
+      this.leadershipCardsByKey.set(leadershipCardKey(lc.id), lc)
+    }
     for (const c of raw.cards ?? []) this.cardsById.set(c.id, c)
     for (const p of raw.planets ?? []) this.planetsById.set(p.id, p)
     for (const b of raw.buildings ?? []) this.buildingsById.set(b.id, b)
@@ -59,12 +90,6 @@ export class CatalogIndex {
       for (const e of raw[table] ?? []) m.set(e.id, e.value)
       this.scalarByFaction.set(table, m)
     }
-    for (const sheet of raw.factionSheets ?? []) this.sheetsByFaction.set(sheet.id, sheet)
-    for (const sheet of raw.broodWarFactionSheets ?? []) this.bwSheetsByFaction.set(sheet.id, sheet)
-    for (const i of raw.installations ?? []) this.installationsById.set(i.id, i)
-    for (const u of raw.broodWarUnitOverlays ?? []) this.bwUnitOverlaysById.set(u.id, u)
-    for (const c of raw.leadershipCards ?? [])
-      this.leadershipCardsByKey.set(`${c.id.faction}|${c.id.stage}|${c.id.index}`, c)
     for (const table of ['workers', 'transports', 'bases'] as const) {
       const m = new Map<Race, RaceDefJson>()
       for (const e of raw[table] ?? []) m.set(e.id, e)
@@ -100,14 +125,52 @@ export class CatalogIndex {
     return this.buildingsById.get(id)
   }
   /**
-   * `MOD-BG-010`: this faction's combined module-space cap, or `undefined` if the catalog omits it.
-   *
-   * ⚠ Keyed by FACTION, not race — it used to be a per-race top-level table and moved onto the
-   * Faction Sheet in the Brood War catch-up (see `model/catalog.ts`'s header). The two factions of
-   * one race can print different caps under `broodWar`, so a race key could not answer this.
+   * This game's Faction Sheet for `faction` — base or Brood War per {@link broodWar}. The single
+   * source for the seven scalars that used to sit at the catalog's top level (schemaVersion 65).
    */
-  moduleSpaceLimit(faction: Faction, broodWar = false): number | undefined {
-    return this.factionSheet(faction, broodWar)?.moduleSpaceLimit
+  factionSheet(faction: Faction): FactionSheetDefJson | undefined {
+    return this.factionSheets.get(faction)
+  }
+  /** A board installation's definition (Brood War). */
+  installation(id: string): InstallationDefJson | undefined {
+    return this.installationsById.get(id)
+  }
+  /** A Leadership card's definition (Brood War). */
+  leadershipCard(id: LeadershipCardIdJson): LeadershipCardDefJson | undefined {
+    return this.leadershipCardsByKey.get(leadershipCardKey(id))
+  }
+  /** A Leadership card's printed name, or `undefined` when the catalog doesn't know it. */
+  leadershipCardName(id: LeadershipCardIdJson): string | undefined {
+    return this.leadershipCard(id)?.printedName
+  }
+  /** Every Leadership card a faction has at one stage, in catalog order (the deal order). */
+  leadershipCardsFor(faction: Faction, stage: LeadershipCardIdJson['stage']): LeadershipCardDefJson[] {
+    return (this.raw.leadershipCards ?? []).filter((c) => c.faction === faction && c.stage === stage)
+  }
+  /** The shared guard-token supply (`DEF-BW-030`); `undefined` on a catalog that predates it. */
+  guardTokenComponentLimit(): number | undefined {
+    return this.raw.guardTokenComponentLimit
+  }
+  /**
+   * Whether a component with this `availability` exists in the game this index answers for. Use
+   * it to filter anything the console offers from the catalog rather than from `legal-commands` —
+   * offering a Brood War component in a base game earns a `ComponentNotAvailableUnderRuleset`.
+   */
+  isAvailable(availability: ComponentAvailability | undefined): boolean {
+    if (availability === undefined) return true
+    return availability === 'BOTH' || (this.broodWar ? availability === 'BROOD_WAR_ONLY' : availability === 'BASE_ONLY')
+  }
+  /** How many normal order tokens of `type` `faction` has printed. */
+  normalOrderTokenCount(faction: Faction, type: OrderType): number | undefined {
+    return this.factionSheet(faction)?.normalOrderTokenCounts.find((e) => e.id === type)?.value
+  }
+  /** How many special (gold) order tokens of `type` `faction` has printed. */
+  specialOrderTokenCount(faction: Faction, type: OrderType): number | undefined {
+    return this.factionSheet(faction)?.specialOrderTokenCounts.find((e) => e.id === type)?.value
+  }
+  /** M10.3: the combined module-space cap, now per FACTION rather than per race (schemaVersion 65). */
+  moduleSpaceLimit(faction: Faction): number | undefined {
+    return this.factionSheet(faction)?.moduleSpaceLimit
   }
   /** A `TechnologyCard`'s `outcome`, or `undefined` when `cardId` isn't a technology card. */
   technologyOutcome(cardId: number): TechnologyOutcomeJson | undefined {
@@ -181,57 +244,23 @@ export class CatalogIndex {
   permanentResource(index: number): PermanentResourceDefJson | undefined {
     return (this.raw.permanentResources ?? [])[index]
   }
-  /**
-   * The printed Faction Sheet for `faction` — the row that now carries the order-token counts, the
-   * hand limit, the starting forces and the module-space cap (see `model/catalog.ts`'s header).
-   * Pass `broodWar` to read `broodWarFactionSheets` instead, falling back to the base-game sheet
-   * when the catalog ships no expansion row (a partial/stub catalog) rather than returning nothing.
-   */
-  factionSheet(faction: Faction, broodWar = false): FactionSheetJson | undefined {
-    if (broodWar) return this.bwSheetsByFaction.get(faction) ?? this.sheetsByFaction.get(faction)
-    return this.sheetsByFaction.get(faction)
+  /** The Combat-card hand limit, now per FACTION rather than per race (schemaVersion 65). */
+  handLimit(faction: Faction): number | undefined {
+    return this.factionSheet(faction)?.combatCardHandLimit
   }
-  /** `CARD-BG-*`'s printed Combat-card hand limit. ⚠ Keyed by FACTION now, not race — see
-   *  {@link moduleSpaceLimit} for why the whole family moved. */
-  handLimit(faction: Faction, broodWar = false): number | undefined {
-    return this.factionSheet(faction, broodWar)?.combatCardHandLimit
+  startingUnits(faction: Faction): string[] {
+    return this.factionSheet(faction)?.startingUnits ?? []
   }
-  startingUnits(faction: Faction, broodWar = false): string[] {
-    return this.factionSheet(faction, broodWar)?.startingUnits ?? []
-  }
-  startingWorkers(faction: Faction, broodWar = false): number | undefined {
-    return this.factionSheet(faction, broodWar)?.startingWorkers
+  startingWorkers(faction: Faction): number | undefined {
+    return this.factionSheet(faction)?.startingWorkers
   }
   /** `GAL-BG-140`/`GAL-BW-145`'s printed "single starting transport" count for `faction`. */
-  startingTransports(faction: Faction, broodWar = false): number | undefined {
-    return this.factionSheet(faction, broodWar)?.startingTransports
+  startingTransports(faction: Faction): number | undefined {
+    return this.factionSheet(faction)?.startingTransports
   }
   /** `DEF-BW-*`'s printed Defend-order token count — `0` on every base-game sheet. */
-  defendOrderTokenCount(faction: Faction, broodWar = false): number | undefined {
-    return this.factionSheet(faction, broodWar)?.defendOrderTokenCount
-  }
-  /** `INST-BW-010`…`050` — one installation type's printed facts. */
-  installation(id: string): InstallationDefJson | undefined {
-    return this.installationsById.get(id)
-  }
-  /** `LEAD-BW-*` — one Leadership card, by its composite `{faction, stage, index}` id. */
-  leadershipCard(faction: Faction, stage: Stage, index: number): LeadershipCardDefJson | undefined {
-    return this.leadershipCardsByKey.get(`${faction}|${stage}|${index}`)
-  }
-  /** Every Leadership card printed for `faction` at `stage`, in catalog order. */
-  leadershipCards(faction: Faction, stage?: Stage): LeadershipCardDefJson[] {
-    return (this.raw.leadershipCards ?? []).filter(
-      (c) => c.faction === faction && (stage === undefined || c.stage === stage),
-    )
-  }
-  /**
-   * `unitId`'s printed profile, taking the Brood War overlay when one exists and `broodWar` is set.
-   * An overlay REPLACES the base-game row wholesale (it is a full `UnitDefJson`), so this is a
-   * lookup order, not a merge.
-   */
-  unitUnder(unitId: string, broodWar: boolean): UnitDefJson | undefined {
-    if (broodWar) return this.bwUnitOverlaysById.get(unitId) ?? this.unitsById.get(unitId)
-    return this.unitsById.get(unitId)
+  defendOrderTokenCount(faction: Faction): number | undefined {
+    return this.factionSheet(faction)?.defendOrderTokenCount
   }
   /** `faction`'s full Combat+Technology deck — every `CardId` it can ever hold — as printed
    *  `CardId`s (M6.1). `[]`, not thrown, when the table or the faction's own entry is missing (a

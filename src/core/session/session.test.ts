@@ -27,6 +27,8 @@ function makeView(player: string): PlayerView {
       resourceCards: [],
       eventCards: [],
       eventDeck: [],
+      installations: [],
+      guardTokens: [],
     },
     orderStacks: [],
     drawnEventCardCounts: [],

@@ -32,7 +32,8 @@ describe('PendingBattleDecision round-trip', () => {
       awaitingCancelReplacement: ['ATTACKER'],
       awaitingTargetChoice: ['DEFENDER'],
       awaitingCloakWithdrawal: [{ key: 'ATTACKER', value: { owner: 'raynor', type: 'terran_ghost', index: 1 } }],
-      awaitingEndOfDestroyChoice: 'DEFENDER',
+      awaitingAbilityChoice: { kind: 'EndOfDestroyUnits', side: 'DEFENDER', abilityIndex: 0 },
+      awaitingRechargeChoice: null,
     }
     expect(roundTrip(pending)).toEqual(pending)
   })
@@ -44,7 +45,8 @@ describe('PendingBattleDecision round-trip', () => {
       awaitingCancelReplacement: [],
       awaitingTargetChoice: [],
       awaitingCloakWithdrawal: [],
-      awaitingEndOfDestroyChoice: null,
+      awaitingAbilityChoice: null,
+      awaitingRechargeChoice: null,
     }
     expect(roundTrip(pending)).toEqual(pending)
   })
@@ -82,6 +84,9 @@ describe('Skirmish.splashTriggeredBy round-trip', () => {
       attackerCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       splashTriggeredBy: [],
+      // Brood War (`KEY-BW-*`): Step 5 now says out loud whether the cards are face-up yet,
+      // because Cloaking can hold a skirmish open past the flip.
+      cardsRevealed: false,
     }
     expect(roundTrip(empty)).toEqual(empty)
 
@@ -92,7 +97,14 @@ describe('Skirmish.splashTriggeredBy round-trip', () => {
 
 describe('MobilizeFrame.recallUsed round-trip', () => {
   it('false and true', () => {
-    const fresh: MobilizeFrame = { '@kind': 'MobilizeFrame', order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 }, planet: 'char', recallUsed: false }
+    const fresh: MobilizeFrame = {
+      '@kind': 'MobilizeFrame',
+      order: { owner: 'p1', type: 'MOBILIZE', special: false, index: 0 },
+      planet: 'char',
+      recallUsed: false,
+      assistModuleUsedThisOrder: false,
+      offensiveModuleTransportsUsedThisOrder: [],
+    }
     expect(roundTrip(fresh)).toEqual(fresh)
 
     const used: MobilizeFrame = { ...fresh, recallUsed: true }
@@ -118,11 +130,15 @@ describe('BattleFrame with the consolidated pending/triggeredSplash fields', () 
         awaitingCancelReplacement: [],
         awaitingTargetChoice: ['ATTACKER'],
         awaitingCloakWithdrawal: [],
-        awaitingEndOfDestroyChoice: null,
+        awaitingAbilityChoice: null,
+        awaitingRechargeChoice: null,
       },
       battleWideDetector: ['DEFENDER'],
       triggeredSplash: [{ '@kind': 'CardTriggered', side: 'ATTACKER', card: 9 }],
       battleWideBonus: [{ key: 'ATTACKER', value: { attack: 1, health: 0 } }],
+      guardTokenHealthBonus: [],
+      heroBattleWideBonus: [],
+      defensiveModuleUsed: false,
       mustPlayCardsFirstFaceUp: 'DEFENDER',
       pendingAdaptiveDraw: { side: 'ATTACKER', skirmishIndex: 0, candidateA: 5, candidateB: 6 },
     }
@@ -145,7 +161,15 @@ describe('BattleFrame with the consolidated pending/triggeredSplash fields', () 
 // case that silently broke a live gesture (a `BuildFrame` opened inside an `ExecutionFrame`)
 // before this file's accessors were fixed to read the head instead of the last element.
 describe('topFrame / findFrame — head-is-current ordering', () => {
-  const executionFrame: ExecutionFrame = { '@kind': 'ExecutionFrame', current: 'raynor', revealed: null }
+  const executionFrame: ExecutionFrame = {
+    '@kind': 'ExecutionFrame',
+    current: 'raynor',
+    revealed: null,
+    pendingOrderRevealReactions: [],
+    starTreatedAsSpecial: false,
+    rechargeDepletedThisPhase: [],
+    maelstromBlockers: [],
+  }
   const buildFrame: BuildFrame = {
     '@kind': 'BuildFrame',
     step: 'UNITS',
@@ -156,6 +180,7 @@ describe('topFrame / findFrame — head-is-current ordering', () => {
     buildingPurchased: false,
     modulePurchased: false,
     specialDiscountUsed: false,
+    builtThisOrder: [],
   }
 
   function viewWithStack(stack: (BuildFrame | ExecutionFrame)[]) {

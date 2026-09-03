@@ -3,6 +3,8 @@
 // leaf to the shared confirm/submit path. Returns a result the play loop can act on.
 
 import { buildMenuTree } from '../core/commands/grouping.js'
+import { labelAbilityPause } from '../core/format/battle.js'
+import { labelVictory } from '../core/format/victory.js'
 import type { MenuNode } from '../core/commands/grouping.js'
 import type { PlayerView } from '../core/model/view.js'
 import { topFrame } from '../core/model/view.js'
@@ -72,7 +74,9 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       if (p.awaitingTargetChoice.length > 0) facets.push(`target choice from ${p.awaitingTargetChoice.join(', ')}`)
       if (p.awaitingCancelReplacement.length > 0) facets.push(`Cancel replacement from ${p.awaitingCancelReplacement.join(', ')}`)
       if (p.awaitingCloakWithdrawal.length > 0) facets.push(`cloak withdrawal decision from ${p.awaitingCloakWithdrawal.map((e) => e.key).join(', ')}`)
-      if (p.awaitingEndOfDestroyChoice != null) facets.push(`forced casualty from ${p.awaitingEndOfDestroyChoice}`)
+      if (p.awaitingAbilityChoice != null)
+        facets.push(`${labelAbilityPause(p.awaitingAbilityChoice.kind)} from ${p.awaitingAbilityChoice.side}`)
+      if (p.awaitingRechargeChoice != null) facets.push(`Recharge decision from ${p.awaitingRechargeChoice}`)
       return facets.length > 0
         ? `${base} — skirmish ${p.skirmishIndex} awaits: ${facets.join('; ')}`
         : `${base} — skirmish ${p.skirmishIndex} resolution pending`
@@ -80,7 +84,7 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
     case 'RegroupingFrame':
       return 'Regrouping — play event cards / discard to hand limit'
     case 'GameOverFrame':
-      return `Game over — ${frame.kind} victory: ${frame.winners.join(', ')}`
+      return `Game over — ${labelVictory(frame.resolution)}: ${frame.winners.join(', ')}`
     default:
       return 'your move'
   }

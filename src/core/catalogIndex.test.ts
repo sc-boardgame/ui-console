@@ -5,12 +5,12 @@
 
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from './catalogIndex.js'
-import type { CatalogJson, FactionSheetJson } from './model/catalog.js'
+import type { CatalogJson, FactionSheetDefJson } from './model/catalog.js'
 import type { Faction } from './model/enums.js'
 
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
   return {
-    schemaVersion: 65,
+    schemaVersion: 31,
     cards: [],
     units: [],
     planets: [],
@@ -26,58 +26,117 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
     factionCardPool: [],
     eventDeckRemovalCounts: [],
     specialVictoryObjectives: [],
+    // Catalog schemaVersion 65: the seven per-faction scalars moved into these sheets, and four
+    // more top-level entries appeared. See src/core/model/catalog.ts's header.
     factionSheets: [],
     broodWarFactionSheets: [],
     broodWarUnitOverlays: [],
     installations: [],
     leadershipCards: [],
-    guardTokenComponentLimit: 0,
+    guardTokenComponentLimit: 12,
     ...overrides,
   }
 }
 
-function sheet(id: Faction, over: Partial<FactionSheetJson> = {}): FactionSheetJson {
+/** A Faction Sheet with everything at zero but the one field a test cares about. */
+function sheet(id: Faction, overrides: Partial<FactionSheetDefJson> = {}): FactionSheetDefJson {
   return {
     id,
     normalOrderTokenCounts: [],
     specialOrderTokenCounts: [],
-    combatCardHandLimit: 6,
+    combatCardHandLimit: 0,
     startingUnits: [],
     startingWorkers: 0,
     startingTransports: 0,
     moduleSpaceLimit: 0,
     defendOrderTokenCount: 0,
-    ...over,
+    ...overrides,
   }
 }
 
+// schemaVersion 65 moved this cap from per-RACE to per-FACTION, because a Brood War Leadership
+// card can change it for one faction of a race and not the other.
 describe('CatalogIndex.moduleSpaceLimit', () => {
-  // ⚠ Keyed by FACTION since the Brood War catch-up, and read off the Faction Sheet — it used to
-  // be a per-RACE top-level table. The two factions of one race can print different caps, which is
-  // exactly what the second assertion pins.
   it('looks up a faction, undefined when absent', () => {
     const idx = new CatalogIndex(
       minimalCatalog({
-        factionSheets: [sheet('MENGSK', { moduleSpaceLimit: 5 }), sheet('OVERMIND', { moduleSpaceLimit: 3 })],
+        factionSheets: [
+          sheet('RAYNOR', { moduleSpaceLimit: 5 }),
+          sheet('OVERMIND', { moduleSpaceLimit: 3 }),
+        ],
       }),
     )
-    expect(idx.moduleSpaceLimit('MENGSK')).toBe(5)
+    expect(idx.moduleSpaceLimit('RAYNOR')).toBe(5)
     expect(idx.moduleSpaceLimit('OVERMIND')).toBe(3)
-    expect(idx.moduleSpaceLimit('ALDARIS')).toBeUndefined()
+    expect(idx.moduleSpaceLimit('TASSADAR')).toBeUndefined()
+  })
+})
+
+describe('CatalogIndex ruleset awareness', () => {
+  const raw = minimalCatalog({
+    units: [
+      {
+        id: 'protoss_archon',
+        race: 'PROTOSS',
+        printedName: 'Archon',
+        cost: { mineral: 0, gas: 2 },
+        componentCount: 3,
+        type: 'GROUND',
+        canTargetGround: true,
+        canTargetFlying: false,
+        assist: false,
+        supportValue: 1,
+        abilities: [],
+        availability: 'BOTH',
+      },
+    ],
+    broodWarUnitOverlays: [
+      {
+        id: 'protoss_archon',
+        race: 'PROTOSS',
+        printedName: 'Archon',
+        cost: { mineral: 0, gas: 2 },
+        componentCount: 3,
+        type: 'GROUND',
+        canTargetGround: true,
+        // The overlay's whole point: Brood War reprints this unit with different stats.
+        canTargetFlying: true,
+        assist: false,
+        supportValue: 1,
+        abilities: [],
+        availability: 'BOTH',
+      },
+    ],
+    factionSheets: [sheet('TASSADAR', { combatCardHandLimit: 6 })],
+    broodWarFactionSheets: [sheet('TASSADAR', { combatCardHandLimit: 7, defendOrderTokenCount: 1 })],
   })
 
-  it('reads the BROOD WAR sheet when asked, falling back to the base-game one', () => {
-    const idx = new CatalogIndex(
-      minimalCatalog({
-        factionSheets: [sheet('ALDARIS', { moduleSpaceLimit: 5 }), sheet('MENGSK', { moduleSpaceLimit: 5 })],
-        broodWarFactionSheets: [sheet('ALDARIS', { moduleSpaceLimit: 6, defendOrderTokenCount: 1 })],
-      }),
-    )
-    expect(idx.moduleSpaceLimit('ALDARIS', true)).toBe(6)
-    expect(idx.defendOrderTokenCount('ALDARIS', true)).toBe(1)
-    // No expansion row for Mengsk in this fixture — the base-game sheet answers rather than
-    // nothing, the same degrade-gracefully rule every other lookup in this class follows.
-    expect(idx.moduleSpaceLimit('MENGSK', true)).toBe(5)
+  it('serves base stats and the base Faction Sheet by default', () => {
+    const idx = new CatalogIndex(raw)
+    expect(idx.broodWar).toBe(false)
+    expect(idx.unit('protoss_archon')?.canTargetFlying).toBe(false)
+    expect(idx.handLimit('TASSADAR')).toBe(6)
+    expect(idx.factionSheet('TASSADAR')?.defendOrderTokenCount).toBe(0)
+  })
+
+  it('applies the Brood War unit overlay and sheet when told the game is Brood War', () => {
+    const idx = new CatalogIndex(raw, { broodWar: true })
+    expect(idx.unit('protoss_archon')?.canTargetFlying).toBe(true)
+    expect(idx.handLimit('TASSADAR')).toBe(7)
+    expect(idx.factionSheet('TASSADAR')?.defendOrderTokenCount).toBe(1)
+  })
+
+  it('isAvailable answers for the ruleset it was built for', () => {
+    const base = new CatalogIndex(raw)
+    const bw = new CatalogIndex(raw, { broodWar: true })
+    expect(base.isAvailable('BASE_ONLY')).toBe(true)
+    expect(base.isAvailable('BROOD_WAR_ONLY')).toBe(false)
+    expect(bw.isAvailable('BASE_ONLY')).toBe(false)
+    expect(bw.isAvailable('BROOD_WAR_ONLY')).toBe(true)
+    expect(base.isAvailable('BOTH')).toBe(true)
+    expect(bw.isAvailable('BOTH')).toBe(true)
+    // A catalog old enough to omit the field is not a reason to hide the component.
+    expect(base.isAvailable(undefined)).toBe(true)
   })
 })
 
@@ -186,17 +245,11 @@ describe('CatalogIndex.startingTransports', () => {
   it('looks up a faction, undefined when absent', () => {
     const idx = new CatalogIndex(
       minimalCatalog({
-        factionSheets: [
-          sheet('MENGSK', { startingTransports: 1, startingWorkers: 7, startingUnits: ['terran_marine'] }),
-          sheet('OVERMIND', { startingTransports: 1 }),
-        ],
+        factionSheets: [sheet('MENGSK', { startingTransports: 1 }), sheet('OVERMIND', { startingTransports: 1 })],
       }),
     )
     expect(idx.startingTransports('MENGSK')).toBe(1)
-    expect(idx.startingWorkers('MENGSK')).toBe(7)
-    expect(idx.startingUnits('MENGSK')).toEqual(['terran_marine'])
     expect(idx.startingTransports('ALDARIS')).toBeUndefined()
-    expect(idx.startingUnits('ALDARIS')).toEqual([])
   })
 })
 

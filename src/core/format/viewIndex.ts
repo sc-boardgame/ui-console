@@ -16,6 +16,7 @@ import type {
   Transport,
   Unit,
 } from '../model/view.js'
+import { unitArea } from '../model/view.js'
 
 export interface ViewIndex {
   players: Map<string, Player>
@@ -57,7 +58,12 @@ export function indexView(view: PlayerView): ViewIndex {
 
   const unitsByPlanetArea = new Map<string, Unit[]>()
   for (const [, unit] of entryPairs(state.units)) {
-    pushInto(unitsByPlanetArea, `${unit.planet}|${unit.areaIndex}`, unit)
+    // Brood War: a unit held off-board on a Leadership card has no planet/area at all, so it is
+    // simply absent from this index rather than filed under a made-up key. Callers that need to
+    // show card-held units read `Player.leadershipCardsInPlayArea` and the units' own locations.
+    const area = unitArea(unit)
+    if (!area) continue
+    pushInto(unitsByPlanetArea, `${area.planet}|${area.areaIndex}`, unit)
   }
 
   const basesByPlanet = new Map<PlanetId, BaseEntity[]>()

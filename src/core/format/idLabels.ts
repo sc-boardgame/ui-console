@@ -72,7 +72,7 @@ export function labelGuardToken(id: GuardTokenId): string {
 export function labelLeadershipCard(id: LeadershipCardId | undefined, catalog?: CatalogIndex): string {
   if (!id) return 'that Leadership card'
   const position = `${id.faction} ${id.stage}/${id.index}`
-  const name = catalog?.leadershipCard(id.faction, id.stage, id.index)?.printedName
+  const name = catalog?.leadershipCardName(id)
   return name ? `${name} (${position})` : `Leadership card ${position}`
 }
 

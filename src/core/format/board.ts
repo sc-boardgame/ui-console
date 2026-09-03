@@ -53,7 +53,8 @@ export function buildPlanetBlock(planetId: string, index: ViewIndex, catalog?: C
   lines.push(`  orders: ${orders.length > 0 ? orders.map((o) => `[${o.owner}]`).join('') : '(none)'}`)
 
   for (let areaIndex = 0; areaIndex < areaCount; areaIndex++) {
-    const limit = def?.areas[areaIndex]?.unitLimit ?? '?'
+    const area = def?.areas[areaIndex]
+    const limit = area?.unitLimit ?? '?'
     const resourceDef = catalog?.resourceDef(planetId, areaIndex)
     const cards = index.resourceCardsByPlanet.get(planetId) ?? []
     const card = cards.find((c) => c.id.areaIndex === areaIndex)

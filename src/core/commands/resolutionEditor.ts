@@ -36,6 +36,7 @@ import type {
 } from '../model/ids.js'
 import { idKey, mapGet } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
+import { unitArea } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
 import { labelCost, labelRoute, labelUnit } from '../format/idLabels.js'
@@ -391,6 +392,16 @@ export interface ResolutionBearingCommand {
  * Every place that used to read `.cards` directly goes through this, so the second shape can
  * never be handled in three places and missed in a fourth.
  */
+/**
+ * The area index a unit currently stands in, from the view — `undefined` when the view is absent
+ * or (Brood War) the unit is held off-board on a Leadership card, in which case no area suffix is
+ * the honest label.
+ */
+function viewUnitAreaIndex(id: UnitId, view: PlayerView | undefined): number | undefined {
+  const unit = mapGet(view?.state.units, id)
+  return unit ? unitArea(unit)?.areaIndex : undefined
+}
+
 export function resolvedCardsOf(command: ResolutionBearingCommand): readonly EventCardId[] {
   if (command['@type'] === 'PlayEventCard') return command.cards ?? []
   if (command['@type'] === 'ResolveDrawnEventCard') return command.card != null ? [command.card] : []
@@ -771,7 +782,7 @@ export function resolutionModelsFor(
           // suffix answers. Resolved from the unit's own state in the view, never from the
           // candidate's destination.
           for (const id of c.units)
-            units.push({ id, label: labelUnit(id, ctx.catalog, mapGet(ctx.view?.state.units, id)?.areaIndex) })
+            units.push({ id, label: labelUnit(id, ctx.catalog, viewUnitAreaIndex(id, ctx.view)) })
           destinations.push({
             planet: c.planet,
             areaIndex: c.areaIndex,

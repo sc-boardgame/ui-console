@@ -168,95 +168,78 @@ export const REJECTION_KINDS = [
   'WrongEventCardEffectCommand',
   'IllegalEventCardSelection',
   'IllegalEventCardResolution',
-
-  // ── Brood War (BW2–BW11) ───────────────────────────────────────────────────
-  // Grouped by the mechanic that produces them, mirroring `Rejection.java`'s own ordering
-  // intent rather than one flat alphabetical run — the same shape the base-game sections above
-  // use. Nothing here is reachable under the base ruleset.
-
-  // Resource tokens (`RES-BW-105`, BW2) — the other half of the payment refactor
-  // `model/commands.ts` documents.
+  // ── Brood War (engine BW1-BW10) ────────────────────────────────────────────
+  // Ruleset availability (BW1). The one rejection that is purely about which game you are in.
+  'ComponentNotAvailableUnderRuleset',
+  // Resource tokens & payment (BW2).
   'InsufficientResourceTokens',
   'InvalidResourceTokenChoice',
   'NoResourceTokenChoicePending',
-
-  // Leadership cards (`LEAD-BW-*`, BW3) and the units a Stage I card holds off-board (Decision D11)
+  // Leadership cards (BW3).
   'NoLeadershipChoicePending',
   'NotAwaitingLeadershipChoice',
   'WrongLeadershipCardFactionOrStage',
-  'LeadershipCardEffectNotYetAvailable',
   'IllegalLeadershipCardResolution',
+  'LeadershipCardEffectNotYetAvailable',
   'IllegalLeadershipCardBuildDestination',
-  'UnitNotHeldOnLeadershipCard',
   'UnitHeldOnLeadershipCard',
-
-  // The Brood War board: unit-limit areas and installations (`UNIT-BW-015`/`017`, `INST-BW-*`, BW4)
-  'AreaRestrictsUnitType',
-  'AreaRestrictsBaseOrInstallation',
-  'AreaAlreadyHasBaseOrInstallation',
+  'UnitNotHeldOnLeadershipCard',
+  'ForwardPlanningBaseIsMandatory',
+  'NoUndepleteChoicePending',
+  'IllegalUndepleteChoice',
+  // Order-reveal reaction window (D12) & Maelstrom.
+  'NoOrderRevealReactionPending',
+  'OrderRevealReactionPending',
+  'NotAMaelstromCard',
+  'BlockedByMaelstrom',
+  // Board installations (BW4).
   'NoInstallationDecisionPending',
   'InstallationComponentLimitExceeded',
-  'NoInstallationSwapOfferPending',
-  'BaseNotAnEligibleInstallationSwapTarget',
-  'ComponentNotAvailableUnderRuleset',
-
-  // The Special Order Pool, strategic areas and the Star order (`SPO-BW-035`/`037`, BW5)
+  'AreaAlreadyHasBaseOrInstallation',
+  'AreaRestrictsBaseOrInstallation',
+  'AreaRestrictsUnitType',
+  'AreaLacksBaseOrOvermindInstallation',
+  'NoWarpGateRelocationChoicePending',
+  'UnitsNotInWarpGateArea',
+  // Special Order Pool & the Star order (BW5).
   'SpecialOrderPoolExhausted',
   'NoStarOrderTokenGranted',
   'StarOrderTypeChoiceRequired',
-
-  // The Defend order and guard tokens (`DEF-BW-*`, BW6)
-  'NoDefendOrderInProgress',
+  // The Defend order & guard tokens (BW6).
   'NoDefendOrderTokenAvailable',
   'DefendOrderAlreadyUsedThisPhase',
+  'NoDefendOrderInProgress',
   'GuardTokenComponentLimitExceeded',
   'GuardTokenNotInContestedArea',
   'HealthBonusAlreadyGranted',
-
-  // The new modules (`MOD-BW-120`, `BTL-BW-065`, BW7)
+  // The new modules (BW7).
   'ModuleNotOwned',
-  'DefensiveModuleDefenderOnly',
   'DefensiveModuleAlreadyUsed',
-  'DefensiveModuleUnitsMustDifferSkirmishes',
+  'DefensiveModuleDefenderOnly',
   'DefensiveModuleTargetIneligible',
+  'DefensiveModuleUnitsMustDifferSkirmishes',
   'UnitNotFrontLineOrSupport',
-
-  // The new combat keywords (`KEY-BW-240`/`270`, BW8) and the Step-2 forced destroy (BW9)
+  // New combat keywords (BW8/BW9).
   'NoCollateralDamageChoicePending',
   'CollateralDamageChoiceNotEligible',
-  'NoRechargeChoicePending',
   'NoForcedDestroyChoicePending',
   'NoStartOfBattleForcedDestroyChoicePending',
   'StartOfBattleForcedDestroyChoicePending',
   'ForcedDestroyAbilityRequiredUnitAbsent',
   'ForcedDestroyAbilityWrongBattleSide',
+  'NoRechargeChoicePending',
   'RestorationRequiresUnitPresent',
-
-  // The order-reveal reaction window (Decision D12) — Maelstrom and Conclave Fleet
-  'OrderRevealReactionPending',
-  'NoOrderRevealReactionPending',
-  'NotAMaelstromCard',
-  'BlockedByMaelstrom',
-
-  // Heroes (`HERO-BW-*`, BW10)
+  'NoInstallationSwapOfferPending',
+  'BaseNotAnEligibleInstallationSwapTarget',
+  // Heroes & Stage II Leadership cards (BW10).
   'NoHeroPlacementPending',
   'NoHeroRespawnPending',
-  'AreaLacksBaseOrOvermindInstallation',
   'NoHeroRetaliationPending',
   'HeroRetaliationTargetNotEligible',
   'NoFreeHeroResearchPending',
   'NoCombatDeckSearchPending',
   'CardNotInCombatDeckDrawPile',
   'NotAHeroStartOfBattleAbility',
-
-  // Regrouping-phase Leadership-card windows: Riches Of Aiur and the Warp Gate
-  'NoUndepleteChoicePending',
-  'IllegalUndepleteChoice',
-  'NoWarpGateRelocationChoicePending',
-  'UnitsNotInWarpGateArea',
-
-  // Forward Planning's mandatory base decision
-  'ForwardPlanningBaseIsMandatory',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

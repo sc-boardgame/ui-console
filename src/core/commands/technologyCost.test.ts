@@ -35,6 +35,7 @@
 // Every catalog fixture below is REAL engine data, cross-checked against `catalog.golden.json` by
 // the last describe block.
 
+import { NO_PAYMENT, workersOnly } from '../model/commands.js'
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -44,7 +45,6 @@ import type { PurchaseTechnology } from '../model/commands.js'
 import { CatalogIndex } from '../catalogIndex.js'
 import { buildCostOf, playerTechnologyDeck, technologyCostFor } from './paymentEditor.js'
 import { labelCommand } from './labels.js'
-import { EMPTY_PAYMENT, paymentOf } from './payment.js'
 
 // ── real catalog rows ────────────────────────────────────────────────────────
 // `rulesEngine/src/test/java/engine/catalog/catalog.golden.json`, `cards[]`, verbatim.
@@ -85,7 +85,7 @@ function viewWithoutDeck(): PlayerView {
 
 function purchase(techName: string): PurchaseTechnology {
   const order = { owner: 'raynor', type: 'RESEARCH', special: false, index: 0 } as const
-  return { '@type': 'PurchaseTechnology', player: 'raynor', order, techName, payment: EMPTY_PAYMENT } as PurchaseTechnology
+  return { '@type': 'PurchaseTechnology', player: 'raynor', order, techName, payment: NO_PAYMENT } as PurchaseTechnology
 }
 
 // ── the defect ───────────────────────────────────────────────────────────────
@@ -140,8 +140,18 @@ describe('the engine’s own offered payment is the first source of truth', () =
     permanentResources: [{ type: 'MINERAL', capacity: 4 }, { type: 'GAS', capacity: 2 }],
   } as unknown as CatalogJson)
 
-  function purchaseWithPayment(techName: string, payment: unknown): PurchaseTechnology {
-    return { ...purchase(techName), payment } as unknown as PurchaseTechnology
+  /** `payment` is given as the bare worker list; the Brood War `Payment` wrapper is added here. */
+  function purchaseWithPayment(techName: string, workers: unknown): PurchaseTechnology {
+    return { ...purchase(techName), payment: { workers, tokens: [] } } as unknown as PurchaseTechnology
+  }
+
+  /** The same, with resource tokens (`RES-BW-105`) as part of the offer. */
+  function purchaseWithTokens(
+    techName: string,
+    workers: unknown,
+    tokens: unknown,
+  ): PurchaseTechnology {
+    return { ...purchase(techName), payment: { workers, tokens } } as unknown as PurchaseTechnology
   }
 
   it('prices the ambiguous design correctly with NO deck at all, from the offer', () => {
@@ -160,6 +170,14 @@ describe('the engine’s own offered payment is the first source of truth', () =
   it('the offer outranks the deck and the catalog when all three could answer', () => {
     const cmd = purchaseWithPayment('Cloaking Field', [{ key: gas, value: 2 }])
     expect(buildCostOf(cmd, priced, viewWithDeck([CLOAKING_FIELD_1G.id]))).toEqual({ mineral: 0, gas: 2 })
+  })
+
+  it('reads a resource-token offer as the resources it actually pays', () => {
+    // Brood War (`RES-BW-105`): a token pays one resource of its own type, with no worker and no
+    // catalog lookup involved. Scoring only the worker half would understate the price — exactly
+    // the failure mode this whole describe block exists to prevent.
+    const cmd = purchaseWithTokens('Cloaking Field', [], [{ key: 'GAS', value: 1 }])
+    expect(buildCostOf(cmd, priced, viewWithoutDeck())).toEqual({ mineral: 0, gas: 1 })
   })
 
   it('splits a mixed offer by resource type, not by worker count', () => {
@@ -196,14 +214,14 @@ describe('the engine’s own offered payment is the first source of truth', () =
     } as unknown as CatalogJson)
     const candidate = {
       '@type': 'PlayEventCard', player: 'raynor', cards: [22],
-      resolutions: [{ key: 22, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Cloaking Field', payment: paymentOf([{ key: gas, value: 1 }]), addOneToHand: false } }],
+      resolutions: [{ key: 22, value: { '@kind': 'PurchaseTechnologyChoice', techName: 'Cloaking Field', payment: workersOnly([{ key: gas, value: 1 }]), addOneToHand: false } }],
     }
     const cands = candidateResolutionsFor([candidate] as never, [22], 22)
     const model = resolutionModelsFor(22, withCard.eventCardDef(22), cands, { catalog: withCard, player: 'raynor' })[0]!
     if (model.kind !== 'purchaseTechnology') throw new Error('expected purchaseTechnology')
     const row = model.techs.items[0]!
     expect(row.cost).toBeUndefined()               // ambiguous name, no deck → no price claimed
-    expect(row.payment).toEqual(paymentOf([{ key: gas, value: 1 }])) // …and so the offer is left exactly as given
+    expect(row.payment).toEqual(workersOnly([{ key: gas, value: 1 }])) // …offer left exactly as given
   })
 })
 
@@ -275,8 +293,8 @@ describe('a wrong cost would have made the discount over-subtract', () => {
     // The engine offers 1 gas because the player's own copy costs 1 gas (full price). Priced from
     // the deck, the discount takes that last gas off: 0 — accepted (`gasPaid == cost.gas - 1`).
     const deckPrice = technologyCostFor('Cloaking Field', perm, { deck: [CLOAKING_FIELD_1G.id] })
-    const offered = paymentOf([{ key: gas, value: 1 }])
-    expect(discountPayment(offered, deckPrice, 'oneResource', perm)).toEqual(EMPTY_PAYMENT)
+    const offered = workersOnly([{ key: gas, value: 1 }])
+    expect(discountPayment(offered, deckPrice, 'oneResource', perm)).toEqual(NO_PAYMENT)
 
     // Had the console kept its first-row price of 2 gas, the SAME offer would look already-
     // discounted and be left alone — the discount silently lost. Pin both readings so the

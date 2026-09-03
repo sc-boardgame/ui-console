@@ -227,8 +227,9 @@ function catPlanet(ctx: ReplContext, cat: CatalogIndex, query: string | undefine
     `${def.printedName} (${def.id}) — ${def.areas.length} areas`,
     `conquest values: ${def.areas.map((a) => a.conquestPoints).join(', ')}`,
     `unit limits: ${def.areas.map((a) => a.unitLimit).join(', ')}`,
+    `area restrictions: ${def.areas.map((a) => a.restriction).join(', ')}`,
+    `strategic areas: ${def.areas.map((a, i) => (a.strategic ? `a${i}` : undefined)).filter(Boolean).join(', ') || '(none)'}`,
     `connector sides: ${def.connectorSides.join(', ')}`,
-    `availability: ${def.availability}`,
   ])
 }
 

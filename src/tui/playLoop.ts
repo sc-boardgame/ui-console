@@ -14,6 +14,7 @@ import { formatEvent } from '../core/format/event.js'
 import { formatStatusLine } from '../core/format/status.js'
 import { buildBoard } from '../core/format/board.js'
 import { buildBattle } from '../core/format/battle.js'
+import { labelVictory } from '../core/format/victory.js'
 import { buildHand } from '../core/format/hand.js'
 import { ServerUnreachableError } from '../core/transport/errors.js'
 import type { GameStatus } from '../core/model/view.js'
@@ -206,7 +207,7 @@ async function announceGameOver(ctx: ReplContext): Promise<void> {
     const { view } = await ctx.session.view({ fresh: true })
     const frame = findFrame(view, 'GameOverFrame')
     if (frame) {
-      ctx.printer.println(bold(`🏁 GAME OVER — ${frame.kind} victory: ${frame.winners.join(', ')}`))
+      ctx.printer.println(bold(`🏁 GAME OVER — ${labelVictory(frame.resolution)}: ${frame.winners.join(', ')}`))
       return
     }
   } catch {

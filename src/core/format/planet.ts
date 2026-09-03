@@ -30,18 +30,18 @@ export function buildPlanetDetail(planetId: string, view: PlayerView, catalog?: 
 
   if (def) {
     lines.push('', 'areas:')
-    // One `AreaDefJson` per area since the Brood War catch-up — what used to be three parallel
-    // index-aligned lists (`model/catalog.ts`'s header). `restriction`/`strategic` print only when
-    // they say something: every base-game area is `ANY`/non-strategic, so an unconditional column
-    // would be noise on the ruleset most games are played under.
-    for (const [i, area] of def.areas.entries()) {
-      const notes = [
-        area.restriction !== 'ANY' ? area.restriction.toLowerCase().replace('_', ' ') : undefined,
-        area.strategic ? 'strategic' : undefined,
-      ].filter((n): n is string => n !== undefined)
+    for (let i = 0; i < def.areas.length; i++) {
+      const area = def.areas[i]
+      const cp = area?.conquestPoints ?? '?'
+      const limit = area?.unitLimit ?? '?'
+      // Brood War adds two per-area properties; both are printed on the tile, so they belong on
+      // the area line — but only when they say something (`ANY`/not strategic is every base area).
+      const flags = [
+        area && area.restriction !== 'ANY' ? area.restriction.toLowerCase().replace('_', ' ') : undefined,
+        area?.strategic ? 'strategic' : undefined,
+      ].filter((f): f is string => f !== undefined)
       lines.push(
-        `  a${i}  conquest ${area.conquestPoints} · unit limit ${area.unitLimit}` +
-          (notes.length > 0 ? ` · ${notes.join(' · ')}` : ''),
+        `  a${i}  conquest ${cp} · unit limit ${limit}${flags.length > 0 ? ` · ${flags.join(' · ')}` : ''}`,
       )
     }
   }

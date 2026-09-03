@@ -1,3 +1,4 @@
+import { NO_PAYMENT, workersOnly } from '../model/commands.js'
 import { describe, expect, it } from 'vitest'
 import { sampleMidGameView } from '../format/fixtures.js'
 import { idKey } from '../model/ids.js'
@@ -11,18 +12,21 @@ import {
   costHintLine,
   createPaymentState,
   dec,
+  decToken,
   inc,
+  incToken,
   optionLine,
-  reset,
   paymentTotals,
+  reset,
   tallyLine,
   toWire,
+  tokenBudget,
   workerAvailabilityLine,
 } from './paymentEditor.js'
-import { EMPTY_PAYMENT, paymentOf } from './payment.js'
 
-/** A real composite `OrderId` — these fixtures carried a bare `1` (an `OrderId` is `{owner, type,
- *  special, index}` on the wire), which type-checked nowhere and would have serialized wrong. */
+/** A real composite `OrderId` — these fixtures carried a bare `1`, but an `OrderId` is
+ *  `{owner, type, special, index}` on the wire: the bare number type-checked nowhere and would
+ *  have serialized wrong. */
 const BUILD_ORDER = { owner: 'raynor', type: 'BUILD', special: false, index: 1 } as const
 
 const areaCardId = { '@kind': 'AreaResourceCardId' as const, planet: 'char', areaIndex: 0 }
@@ -94,7 +98,7 @@ describe('createPaymentState', () => {
   it('seeds amounts from the canonical suggestion, zero elsewhere', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const canonical = paymentOf([{ key: areaCardId, value: 2 }])
+    const canonical = workersOnly([{ key: areaCardId, value: 2 }])
     const state = createPaymentState(canonical, options)
 
     expect(state.amounts.get(areaCardKey)).toBe(2)
@@ -109,7 +113,7 @@ describe('inc/dec', () => {
   it('increments freely and clamps decrements at 0', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(EMPTY_PAYMENT, options)
+    const state = createPaymentState(NO_PAYMENT, options)
 
     inc(state, areaCardKey)
     inc(state, areaCardKey)
@@ -126,7 +130,7 @@ describe('inc/dec', () => {
   it('inc has no upper clamp', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(EMPTY_PAYMENT, options)
+    const state = createPaymentState(NO_PAYMENT, options)
     for (let i = 0; i < 50; i++) inc(state, areaCardKey)
     expect(state.amounts.get(areaCardKey)).toBe(50)
   })
@@ -136,7 +140,7 @@ describe('reset / clearAll', () => {
   it('reset reverts to the seeded canonical amounts', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(paymentOf([{ key: areaCardId, value: 1 }]), options)
+    const state = createPaymentState(workersOnly([{ key: areaCardId, value: 1 }]), options)
     inc(state, areaCardKey)
     inc(state, areaCardKey)
     expect(state.amounts.get(areaCardKey)).toBe(3)
@@ -147,75 +151,91 @@ describe('reset / clearAll', () => {
   it('clearAll zeroes every option', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(paymentOf([{ key: areaCardId, value: 2 }]), options)
+    const state = createPaymentState(workersOnly([{ key: areaCardId, value: 2 }]), options)
     clearAll(state)
     for (const o of options) expect(state.amounts.get(o.key)).toBe(0)
   })
 })
 
-describe('paymentTotals counts BOTH halves of a payment', () => {
-  /**
-   * A resource token (`RES-BW-105`) shaves one resource of its own type off the cost before the
-   * workers cover the remainder, so a token-assisted candidate pays exactly as much as the
-   * worker-only one. Summing only the workers would report it as UNDERPAYING — which prints a
-   * too-low price everywhere, and makes `discountPayment` refuse to apply a discount it should
-   * (its guard is `paid === cost`).
-   */
-  it('a token pays as much as a worker of the same type', () => {
-    const catalog = fakeCatalog()
-    const workersOnly = paymentOf([{ key: areaCardId, value: 2 }])
-    const tokenAssisted = paymentOf([{ key: areaCardId, value: 1 }], [{ key: 'MINERAL', value: 1 }])
-    expect(paymentTotals(workersOnly, catalog)).toEqual(paymentTotals(tokenAssisted, catalog))
-  })
-
-  it('tokens need no catalog — they carry their own ResourceType on the wire', () => {
-    // Unlike a worker entry, which is a Resource-CARD id the catalog has to type, so a catalog
-    // miss silently drops it. A token can never be un-typeable, so no catalog is passed here.
-    expect(paymentTotals(paymentOf([], [{ key: 'GAS', value: 2 }]))).toEqual({ mineral: 0, gas: 2 })
-    expect(paymentTotals(paymentOf([], [{ key: 'MINERAL', value: 1 }]))).toEqual({ mineral: 1, gas: 0 })
-  })
-
-  it('an empty payment totals zero on both axes', () => {
-    expect(paymentTotals(EMPTY_PAYMENT, fakeCatalog())).toEqual({ mineral: 0, gas: 0 })
-  })
-})
-
 describe('toWire', () => {
-  it('drops zero-amount entries and encodes the rest as {workers,tokens}', () => {
+  it('drops zero-amount entries and encodes the rest as {key,value}', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(paymentOf([{ key: areaCardId, value: 2 }]), options)
+    const state = createPaymentState(workersOnly([{ key: areaCardId, value: 2 }]), options)
     const wire = toWire(state)
-    expect(wire).toEqual(paymentOf([{ key: areaCardId, value: 2 }]))
-    // The shape itself, spelled out once: a payment is an OBJECT with both halves, never the bare
-    // array it was before the engine's BW2 refactor. A bare array is refused by the server codec
-    // (`IdCodec.decodeRecordObject` → `DecodeError` → HTTP 400), so this is a submit-blocking fact,
-    // not a cosmetic one.
-    expect(Array.isArray(wire)).toBe(false)
-    expect(wire.workers).toEqual([{ key: areaCardId, value: 2 }])
-    expect(wire.tokens).toEqual([])
-  })
-
-  it('carries the seeded resource tokens through an edit, untouched', () => {
-    // A token-assisted candidate (`RES-BW-105`) whose worker split the player then edits must keep
-    // its tokens: they shave their own type off the cost BEFORE the workers cover the remainder, so
-    // dropping them silently turns an accepted payment into `IncorrectResourcePayment`.
-    const view = sampleMidGameView()
-    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const seeded = { workers: [{ key: areaCardId, value: 1 }], tokens: [{ key: 'GAS' as const, value: 1 }] }
-    const state = createPaymentState(seeded, options)
-    inc(state, areaCardKey)
-    const wire = toWire(state)
-    expect(wire.workers).toEqual([{ key: areaCardId, value: 2 }])
-    expect(wire.tokens).toEqual([{ key: 'GAS', value: 1 }])
+    expect(wire).toEqual({ workers: [{ key: areaCardId, value: 2 }], tokens: [] })
   })
 
   it('is empty when everything is cleared', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(paymentOf([{ key: areaCardId, value: 2 }]), options)
+    const state = createPaymentState(workersOnly([{ key: areaCardId, value: 2 }]), options)
     clearAll(state)
-    expect(toWire(state)).toEqual(EMPTY_PAYMENT)
+    // The empty payment still carries BOTH keys — the codec's stable-shape convention means an
+    // omitted `workers`/`tokens` is a 400, not an implicit empty.
+    expect(toWire(state)).toEqual(NO_PAYMENT)
+  })
+
+  // ── Brood War: the resource-token half of `Payment` (`RES-BW-105`) ──────────
+
+  it('seeds the token counts from the offer and emits only the positive ones', () => {
+    const view = sampleMidGameView()
+    const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
+    const state = createPaymentState(
+      { workers: [{ key: areaCardId, value: 1 }], tokens: [{ key: 'MINERAL', value: 2 }] },
+      options,
+    )
+    expect(state.tokens.get('MINERAL')).toBe(2)
+    expect(state.tokens.get('GAS')).toBe(0)
+    expect(toWire(state)).toEqual({
+      workers: [{ key: areaCardId, value: 1 }],
+      tokens: [{ key: 'MINERAL', value: 2 }],
+    })
+  })
+
+  it('incToken/decToken edit freely, clamping only at zero — the server validates the ceiling', () => {
+    const options = buildPaymentOptions(sampleMidGameView(), 'raynor', fakeCatalog())
+    const state = createPaymentState(NO_PAYMENT, options)
+    incToken(state, 'GAS')
+    incToken(state, 'GAS')
+    incToken(state, 'GAS')
+    expect(state.tokens.get('GAS')).toBe(3)
+    decToken(state, 'GAS')
+    expect(state.tokens.get('GAS')).toBe(2)
+    decToken(state, 'MINERAL')
+    expect(state.tokens.get('MINERAL')).toBe(0)
+  })
+
+  it('reset restores BOTH halves of the seeded offer', () => {
+    const options = buildPaymentOptions(sampleMidGameView(), 'raynor', fakeCatalog())
+    const state = createPaymentState(
+      { workers: [{ key: areaCardId, value: 1 }], tokens: [{ key: 'GAS', value: 1 }] },
+      options,
+    )
+    incToken(state, 'GAS')
+    inc(state, areaCardKey)
+    reset(state)
+    expect(state.tokens.get('GAS')).toBe(1)
+    expect(state.amounts.get(areaCardKey)).toBe(1)
+  })
+
+  it('a resource token counts as one resource of its own type in the totals', () => {
+    // The engine scores tokens exactly like this (`ResourcePaymentQuery`): each shaves one
+    // resource of the matching type off the cost before workers pay the remainder. A client that
+    // ignored them would tell the player they are short when they are not.
+    expect(
+      paymentTotals({ workers: [], tokens: [{ key: 'MINERAL', value: 2 }] }, fakeCatalog()),
+    ).toEqual({ mineral: 2, gas: 0 })
+    expect(
+      paymentTotals(
+        { workers: [{ key: areaCardId, value: 1 }], tokens: [{ key: 'GAS', value: 1 }] },
+        fakeCatalog(),
+      ),
+    ).toEqual({ mineral: 1, gas: 1 })
+  })
+
+  it('tokenBudget reads the holder\'s own tokens — empty under the base ruleset', () => {
+    expect(tokenBudget(sampleMidGameView(), 'raynor').size).toBe(0)
   })
 })
 
@@ -223,7 +243,7 @@ describe('tallyLine', () => {
   it('sums mineral/gas by option type and totals assigned workers, flagging the force mine the fixture already contains', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(EMPTY_PAYMENT, options)
+    const state = createPaymentState(NO_PAYMENT, options)
     inc(state, areaCardKey) // MINERAL, capacity 3, 2 already worked (fixture) → 2 + 2 = capacity + 1
     inc(state, areaCardKey)
     const permanentGasKey = options.find((o) => o.type === 'GAS')!.key
@@ -238,14 +258,14 @@ describe('tallyLine', () => {
   it('omits the need hints entirely without a cost — never a false "need 0"', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(EMPTY_PAYMENT, options)
+    const state = createPaymentState(NO_PAYMENT, options)
     expect(tallyLine(state)).toBe('paying 0 mineral · 0 gas · workers assigned 0')
   })
 
   it('reports a full-deplete count distinctly from a single force mine', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(EMPTY_PAYMENT, options)
+    const state = createPaymentState(NO_PAYMENT, options)
     for (let i = 0; i < 3; i++) inc(state, areaCardKey) // 2 already worked + 3 = capacity + 2 → full deplete
     expect(tallyLine(state)).toBe('paying 3 mineral · 0 gas · workers assigned 3 · 1 full deplete')
   })
@@ -253,7 +273,7 @@ describe('tallyLine', () => {
   it('reports an illegal count when an assignment is beyond any force mine', () => {
     const view = sampleMidGameView()
     const options = buildPaymentOptions(view, 'raynor', fakeCatalog())
-    const state = createPaymentState(EMPTY_PAYMENT, options)
+    const state = createPaymentState(NO_PAYMENT, options)
     for (let i = 0; i < 10; i++) inc(state, areaCardKey) // 2 already worked + 10, way past capacity + 2
     expect(tallyLine(state)).toBe('paying 10 mineral · 0 gas · workers assigned 10 · 1 illegal')
   })
@@ -382,7 +402,7 @@ describe('classifyPayment', () => {
 describe('buildCostOf', () => {
   it('BuildUnit: resolves the unit def cost directly from the catalog, no view needed', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildUnit', player: 'raynor', order: BUILD_ORDER, unit: 'terran_marine', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false },
+      { '@type': 'BuildUnit', player: 'raynor', order: BUILD_ORDER, unit: 'terran_marine', areaIndex: 0, payment: NO_PAYMENT, destroys: [], useSpecialDiscount: false },
       fakeCostCatalog(),
     )
     expect(cost).toEqual({ mineral: 2, gas: 0 })
@@ -395,7 +415,7 @@ describe('buildCostOf', () => {
         player: 'raynor',
         order: BUILD_ORDER,
         upgrade: { '@kind': 'Building', id: 'terran_first' },
-        payment: EMPTY_PAYMENT,
+        payment: NO_PAYMENT,
         useSpecialDiscount: false,
       },
       fakeCostCatalog(),
@@ -410,7 +430,7 @@ describe('buildCostOf', () => {
         player: 'raynor',
         order: BUILD_ORDER,
         upgrade: { '@kind': 'Module', id: { race: 'TERRAN', type: 'SUPPLY' } },
-        payment: EMPTY_PAYMENT,
+        payment: NO_PAYMENT,
         useSpecialDiscount: false,
       },
       fakeCostCatalog(),
@@ -420,7 +440,7 @@ describe('buildCostOf', () => {
 
   it('BuildBase: resolves the player race (via view faction) then the base def cost', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildBase', player: 'raynor', order: BUILD_ORDER, areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
+      { '@type': 'BuildBase', player: 'raynor', order: BUILD_ORDER, areaIndex: 0, payment: NO_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
       sampleMidGameView(),
     )
@@ -429,7 +449,7 @@ describe('buildCostOf', () => {
 
   it('BuildTransport: resolves the player race then the transport def cost', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildTransport', player: 'raynor', order: BUILD_ORDER, route: 4, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
+      { '@type': 'BuildTransport', player: 'raynor', order: BUILD_ORDER, route: 4, payment: NO_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
       sampleMidGameView(),
     )
@@ -438,7 +458,7 @@ describe('buildCostOf', () => {
 
   it('BuildWorkers: multiplies the per-worker cost by count', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildWorkers', player: 'raynor', order: BUILD_ORDER, count: 3, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
+      { '@type': 'BuildWorkers', player: 'raynor', order: BUILD_ORDER, count: 3, payment: NO_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
       sampleMidGameView(),
     )
@@ -447,7 +467,7 @@ describe('buildCostOf', () => {
 
   it('BuildBase without a view cannot resolve the player race — returns undefined, not a false cost', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildBase', player: 'raynor', order: BUILD_ORDER, areaIndex: 0, payment: EMPTY_PAYMENT, useSpecialDiscount: false },
+      { '@type': 'BuildBase', player: 'raynor', order: BUILD_ORDER, areaIndex: 0, payment: NO_PAYMENT, useSpecialDiscount: false },
       fakeCostCatalog(),
     )
     expect(cost).toBeUndefined()
@@ -455,7 +475,7 @@ describe('buildCostOf', () => {
 
   it('returns undefined when the catalog does not know the referenced def', () => {
     const cost = buildCostOf(
-      { '@type': 'BuildUnit', player: 'raynor', order: BUILD_ORDER, unit: 'unknown_unit', areaIndex: 0, payment: EMPTY_PAYMENT, destroys: [], useSpecialDiscount: false },
+      { '@type': 'BuildUnit', player: 'raynor', order: BUILD_ORDER, unit: 'unknown_unit', areaIndex: 0, payment: NO_PAYMENT, destroys: [], useSpecialDiscount: false },
       fakeCostCatalog(),
     )
     expect(cost).toBeUndefined()
@@ -495,7 +515,7 @@ describe('buildCostOf', () => {
 
   it('PurchaseTechnology: resolves the printed cost of the named technology (paid once, not per copy)', () => {
     const cost = buildCostOf(
-      { '@type': 'PurchaseTechnology', player: 'raynor', order: BUILD_ORDER, techName: 'Siege Tech', payment: EMPTY_PAYMENT },
+      { '@type': 'PurchaseTechnology', player: 'raynor', order: BUILD_ORDER, techName: 'Siege Tech', payment: NO_PAYMENT },
       fakeTechAndEventCatalog(),
     )
     expect(cost).toEqual({ mineral: 2, gas: 1 })
@@ -503,7 +523,7 @@ describe('buildCostOf', () => {
 
   it('PurchaseTechnology: returns undefined (not a false cost) when the tech name misses the catalog', () => {
     const cost = buildCostOf(
-      { '@type': 'PurchaseTechnology', player: 'raynor', order: BUILD_ORDER, techName: 'Nonexistent', payment: EMPTY_PAYMENT },
+      { '@type': 'PurchaseTechnology', player: 'raynor', order: BUILD_ORDER, techName: 'Nonexistent', payment: NO_PAYMENT },
       fakeTechAndEventCatalog(),
     )
     expect(cost).toBeUndefined()
@@ -511,7 +531,7 @@ describe('buildCostOf', () => {
 
   it('UseIndustrialStrategy: reads the cost from the card\'s own effect data, not a hard-coded literal', () => {
     const cost = buildCostOf(
-      { '@type': 'UseIndustrialStrategy', player: 'raynor', card: 30, payment: EMPTY_PAYMENT },
+      { '@type': 'UseIndustrialStrategy', player: 'raynor', card: 30, payment: NO_PAYMENT },
       fakeTechAndEventCatalog(),
     )
     expect(cost).toEqual({ mineral: 1, gas: 1 })
@@ -519,7 +539,7 @@ describe('buildCostOf', () => {
 
   it('UseIndustrialStrategy: returns undefined when the event card is unknown to the catalog', () => {
     const cost = buildCostOf(
-      { '@type': 'UseIndustrialStrategy', player: 'raynor', card: 999, payment: EMPTY_PAYMENT },
+      { '@type': 'UseIndustrialStrategy', player: 'raynor', card: 999, payment: NO_PAYMENT },
       fakeTechAndEventCatalog(),
     )
     expect(cost).toBeUndefined()

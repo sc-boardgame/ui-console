@@ -4,18 +4,21 @@
 
 import type {
   Attachment,
+  CollateralDamageChoice,
   Command,
   CommandType,
   EventCardResolution,
+  HeroRetaliationTarget,
   LeadershipCardResolution,
 } from '../model/commands.js'
 import type { ResourceType, Side } from '../model/enums.js'
 import type { NavigationRoute, PlayerView } from '../model/view.js'
+import { unitArea } from '../model/view.js'
 import type {
   AreaResourceCardId,
-  CollateralDamageChoice,
   EventCardId,
-  HeroRetaliationTarget,
+  GuardTokenId,
+  LeadershipCardId,
   MapEntry,
   PlanetId,
   RouteId,
@@ -30,9 +33,6 @@ import {
   labelCard,
   labelEndpoint,
   labelEventCard,
-  labelGuardToken,
-  labelInstallation,
-  labelLeadershipCard,
   labelOrder,
   labelResourceCard,
   labelRoute,
@@ -189,7 +189,8 @@ function retreatDestinationName(route: RouteId | null | undefined, ctx: LabelCtx
  * no area at all (`DestroyUnit`, the whole skirmish family).
  */
 function unitAreaIndex(id: UnitId, ctx: LabelCtx): number | undefined {
-  return mapGet(ctx.view?.state.units, id)?.areaIndex
+  const unit = mapGet(ctx.view?.state.units, id)
+  return unit ? unitArea(unit)?.areaIndex : undefined
 }
 
 /** `labelUnit` with the view's area suffix applied — the one way this module names a unit. */
@@ -203,6 +204,68 @@ function areaName(planet: PlanetId, areaIndex: number, ctx: LabelCtx): string {
 
 function resourceAreaName(id: AreaResourceCardId, ctx: LabelCtx): string {
   return areaName(id.planet, id.areaIndex, ctx)
+}
+
+/** A Leadership card by its printed name where the catalog knows it, else its own coordinates. */
+function leadershipCardName(id: LeadershipCardId, ctx: LabelCtx): string {
+  return ctx.catalog?.leadershipCardName(id) ?? `${id.faction} stage ${id.stage} card ${id.index}`
+}
+
+/** A comma-joined list of unit labels — the shape every Brood War unit-set command needs. */
+function unitListLabel(units: readonly UnitId[], ctx: LabelCtx): string {
+  return units.length === 0 ? 'no units' : units.map((u) => unitLabel(u, ctx)).join(', ')
+}
+
+/** `"2 mineral, 1 gas"` from a resource-token map; `"no tokens"` when it is empty or all zero. */
+function resourceTokensLabel(tokens: readonly MapEntry<ResourceType, number>[]): string {
+  const parts = tokens
+    .filter((e) => e.value > 0)
+    .map((e) => `${e.value} ${e.key === 'MINERAL' ? 'mineral' : 'gas'}`)
+  return parts.length > 0 ? parts.join(', ') : 'no tokens'
+}
+
+/** What a `CollateralDamageChoice` wrecks. */
+function collateralDamageLabel(choice: CollateralDamageChoice): string {
+  switch (choice['@kind']) {
+    case 'DestroyBase':
+      return 'the base'
+    case 'DestroyInstallation':
+      return 'the installation'
+    case 'DestroyAllWorkers':
+      return 'all workers'
+  }
+}
+
+/** What a dying hero takes with it. */
+function heroRetaliationLabel(target: HeroRetaliationTarget, ctx: LabelCtx): string {
+  switch (target['@kind']) {
+    case 'DestroyUnit':
+      return unitLabel(target.unit, ctx)
+    case 'DestroyBase':
+      return labelBase(target.base)
+    case 'DestroyInstallation':
+      return `${target.installation.type} #${target.installation.index}`
+  }
+}
+
+/** The extra choice a Leadership card's effect carries, when it has one. */
+function leadershipResolutionSuffix(
+  resolution: LeadershipCardResolution | null,
+  ctx: LabelCtx,
+): string {
+  if (!resolution) return ''
+  switch (resolution['@kind']) {
+    case 'SelectsStartingPlanetsAndReassignsFirstPlayer': {
+      const planets = resolution.chosenPlanets?.map((p) => planetName(p, ctx)).join(', ')
+      const parts = [
+        planets ? `choosing ${planets}` : undefined,
+        resolution.newFirstPlayer ? `first player ${resolution.newFirstPlayer}` : undefined,
+      ].filter((x): x is string => x !== undefined)
+      return parts.length > 0 ? ` (${parts.join('; ')})` : ''
+    }
+    case 'GrantsResourceTokensChoice':
+      return ` (taking ${resourceTokensLabel(resolution.tokens)})`
+  }
 }
 
 /**
@@ -293,8 +356,14 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       // stays hidden is the order's TYPE/special — `PLAN-BG-060` (hidden even from its own owner)
       // is untouched by this change, and this label must never guess at or echo them.
       return `reveal your face-down order on ${planetName(cmd.planet, ctx)}`
-    case 'ExecuteOrder':
-      return `execute ${labelOrder(cmd.order)}`
+    case 'ExecuteOrder': {
+      // Brood War: a Star order chooses its effective type at execution time, so the label has to
+      // say WHICH order it is about to become — "execute Star order" alone tells the player
+      // nothing about what he just committed to.
+      if (!cmd.starEffectiveType && !cmd.starTreatAsSpecial) return `execute ${labelOrder(cmd.order)}`
+      const asType = cmd.starEffectiveType ? ` as a ${cmd.starTreatAsSpecial ? 'special ' : ''}${cmd.starEffectiveType} order` : ' as a special order'
+      return `execute ${labelOrder(cmd.order)}${asType}`
+    }
     case 'TakeEventCardOption':
       return `take an event card instead of executing ${labelOrder(cmd.order)}`
     case 'PassBuildStep':
@@ -318,7 +387,11 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'MoveUnit':
       return `move ${unitLabel(cmd.unit, ctx)} to area ${cmd.destAreaIndex}`
     case 'TransportUnit':
-      return `transport ${unitLabel(cmd.unit, ctx)} via ${routeLabel(cmd.route, ctx)} to area ${cmd.destAreaIndex}`
+      return `transport ${unitLabel(cmd.unit, ctx)} via ${routeLabel(cmd.route, ctx)} to area ${cmd.destAreaIndex}${
+        // The Offensive module's cost is the transport itself, which is exactly the kind of thing
+        // a player should not discover only after confirming.
+        cmd.useOffensiveModule ? ' (Offensive module — destroys the transport)' : ''
+      }`
     case 'LiftBase':
       return `lift ${labelBase(cmd.base)} to area ${cmd.destAreaIndex}`
     case 'PassMobilizeStep':
@@ -463,166 +536,79 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'UseDoubleTime':
       return `use ${labelEventCard(cmd.card, ctx.catalog)}: recall workers before executing ${labelOrder(cmd.order)}`
 
-    // ── Brood War (BW2–BW11) ─────────────────────────────────────────────────
-
-    // Resource tokens (`RES-BW-105`)
-    case 'ChooseRegroupingResourceTokens':
-      return `claim resource tokens: ${tokenSummary(cmd.tokens)}`
-
-    // Leadership cards (`LEAD-BW-*`)
+    // ── Brood War (engine BW1-BW10) ──────────────────────────────────────────
     case 'ChooseLeadershipCard':
-      return `commit ${labelLeadershipCard(cmd.card, ctx.catalog)}${suffix(' — ', leadershipResolutionSummary(cmd.resolution, ctx))}`
+      return `commit ${leadershipCardName(cmd.card, ctx)}${leadershipResolutionSuffix(cmd.resolution, ctx)}`
     case 'BuildUnitOntoLeadershipCard':
-      return `build ${unitDefName(cmd.unit, ctx)} onto ${labelLeadershipCard(cmd.card, ctx.catalog)}`
+      return `build ${unitName(cmd.unit, ctx)} onto ${leadershipCardName(cmd.card, ctx)}${discountSuffix(cmd.useSpecialDiscount)}`
     case 'MoveUnitsFromLeadershipCard':
-      return `move ${cmd.units.length} unit(s) off a Leadership card into area ${cmd.areaIndex}`
-
-    // Installations (`INST-BW-*`)
-    case 'PlaceInstallation':
-      return `place your installation on ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}`
-    case 'UseInfestCommandCenterSwap':
-      return `infest ${labelBase(cmd.target)}`
-    case 'DeclineInfestCommandCenterSwap':
-      return 'decline the Infest Command Center swap'
-
-    // The Defend order and guard tokens (`DEF-BW-*`)
-    case 'UseDefendOrder':
-      return `use your Defend order on ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}`
-    // No destination in the label because there is none in the command — `DEF-BW-030` allows only
-    // the area the Defend order was placed in, and naming a different one would be a lie.
-    case 'MoveUnitForDefend':
-      return `move ${labelUnit(cmd.unit, ctx.catalog, unitAreaIndex(cmd.unit, ctx))} into the defended area`
-    case 'TransportUnitForDefend':
-      return `transport ${labelUnit(cmd.unit, ctx.catalog, unitAreaIndex(cmd.unit, ctx))} into the defended area via ${routeLabel(cmd.route, ctx)}`
-    case 'PassDefendMoveUnits':
-      return 'finish the Defend order (places the guard token)'
-    case 'UseGuardToken':
-      return `discard ${labelGuardToken(cmd.token)} for +2 health in each skirmish`
-
-    // The new modules (`MOD-BW-120`)
-    case 'UseDefensiveModule':
-      return `switch ${labelUnit(cmd.unitA, ctx.catalog)} and ${labelUnit(cmd.unitB, ctx.catalog)} between skirmishes`
-
-    // The new combat keywords and the forced-destroy pauses
-    case 'ChooseCollateralDamageTarget':
-      return `collateral damage on skirmish ${cmd.skirmishIndex}: ${collateralChoiceLabel(cmd.choice)}`
-    case 'UseRecharge':
-      return `recharge the card from skirmish ${cmd.skirmishIndex} instead of discarding it`
-    case 'DeclineRecharge':
-      return `decline the recharge on skirmish ${cmd.skirmishIndex}`
-    case 'ChooseForcedDestroyTarget':
-      return `destroy ${labelUnit(cmd.target, ctx.catalog, unitAreaIndex(cmd.target, ctx))} (forced, skirmish ${cmd.skirmishIndex})`
-    case 'ChooseStartOfBattleForcedDestroyTarget':
-      return `destroy ${labelUnit(cmd.target, ctx.catalog, unitAreaIndex(cmd.target, ctx))} (forced, start of battle)`
-    case 'UseHeroStartOfBattleAbility':
-      return `use ${labelUnit(cmd.hero, ctx.catalog)}'s start-of-battle ability`
-
-    // The order-reveal reaction window (Decision D12)
+      return `bring ${unitListLabel(cmd.units, ctx)} in from a Leadership card to area ${cmd.areaIndex}`
+    case 'UseConclaveFleetReaction':
+      return `use Conclave Fleet: move ${unitListLabel(cmd.units, ctx)} to ${areaName(cmd.planet, cmd.areaIndex, ctx)}`
     case 'DeclineOrderRevealReaction':
       return 'decline your reaction to the revealed order'
     case 'UseMaelstromReaction':
-      return `use ${labelCard(cmd.card, ctx.catalog)} (Maelstrom) against the revealed order`
-    case 'UseConclaveFleetReaction':
-      return `bring ${cmd.units.length} Conclave Fleet unit(s) onto ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}`
-
-    // Heroes (`HERO-BW-*`)
+      return `use Maelstrom (${labelCard(cmd.card, ctx.catalog)}) to block the revealed Mobilize order`
+    case 'ChooseRegroupingResourceTokens':
+      return `take ${resourceTokensLabel(cmd.tokens)}`
+    case 'UndepleteResourceCards':
+      return cmd.cards.length === 0
+        ? 'decline to un-deplete any resource cards'
+        : `un-deplete ${cmd.cards.map((c) => resourceAreaName(c, ctx)).join(', ')}`
+    case 'PlaceInstallation':
+      return `place your installation in ${areaName(cmd.planet, cmd.areaIndex, ctx)}`
+    case 'UseWarpGateRelocation':
+      return `warp ${unitListLabel(cmd.units, ctx)} to ${areaName(cmd.planet, cmd.areaIndex, ctx)}`
+    case 'DeclineWarpGateRelocation':
+      return 'decline the Warp Gate relocation'
+    case 'UseDefendOrder':
+      return `use your Defend order on ${areaName(cmd.planet, cmd.areaIndex, ctx)}`
+    case 'MoveUnitForDefend':
+      return `move ${unitLabel(cmd.unit, ctx)} into the defended area`
+    case 'TransportUnitForDefend':
+      return `transport ${unitLabel(cmd.unit, ctx)} via ${routeLabel(cmd.route, ctx)} into the defended area`
+    case 'PassDefendMoveUnits':
+      return 'finish the Defend order and place the guard token'
+    case 'UseGuardToken':
+      return `spend guard token #${cmd.token.index} for the health bonus`
+    case 'UseDefensiveModule':
+      return `use the Defensive module: swap ${unitLabel(cmd.unitA, ctx)} with ${unitLabel(cmd.unitB, ctx)}`
+    case 'ChooseCollateralDamageTarget':
+      return `Collateral Damage in skirmish ${cmd.skirmishIndex}: destroy ${collateralDamageLabel(cmd.choice)}`
+    case 'ChooseForcedDestroyTarget':
+      return `destroy ${unitLabel(cmd.target, ctx)} (forced, skirmish ${cmd.skirmishIndex})`
+    case 'ChooseStartOfBattleForcedDestroyTarget':
+      return `destroy ${unitLabel(cmd.target, ctx)} (forced, start of battle)`
+    case 'UseRecharge':
+      return `use Recharge in skirmish ${cmd.skirmishIndex}`
+    case 'DeclineRecharge':
+      return `decline Recharge in skirmish ${cmd.skirmishIndex}`
+    case 'UseInfestCommandCenterSwap':
+      return `use Infest Command Center: take ${labelBase(cmd.target)}`
+    case 'DeclineInfestCommandCenterSwap':
+      return 'decline Infest Command Center'
     case 'PlaceHero':
-      return `place your hero on ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}${freedFigureSuffix(cmd.destroyedForFigure, ctx)}`
+      return `place your hero from ${leadershipCardName(cmd.card, ctx)} in ${areaName(cmd.planet, cmd.areaIndex, ctx)}${
+        cmd.destroyedForFigure ? `, destroying ${unitLabel(cmd.destroyedForFigure, ctx)} to free the figure` : ''
+      }`
     case 'RespawnHero':
-      return `respawn your hero on ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}${freedFigureSuffix(cmd.destroyedForFigure, ctx)}`
+      return `respawn your hero in ${areaName(cmd.planet, cmd.areaIndex, ctx)}${
+        cmd.destroyedForFigure ? `, destroying ${unitLabel(cmd.destroyedForFigure, ctx)} to free the figure` : ''
+      }`
     case 'DeclineHeroRespawn':
       return 'decline the hero respawn'
     case 'ChooseHeroRetaliationTarget':
-      return `retaliate: destroy ${retaliationTargetLabel(cmd.target, ctx)}`
+      return `hero retaliation: destroy ${heroRetaliationLabel(cmd.target, ctx)}`
     case 'DeclineHeroRetaliation':
       return 'decline the hero retaliation'
     case 'ResearchFreeHeroTechnology':
-      return 'take your hero’s free technology'
+      return "research your hero's free Technology"
     case 'DeclineFreeHeroTechnology':
-      return 'decline the free technology'
+      return 'decline the free Technology'
     case 'SearchCombatDeck':
-      return `search your combat deck for ${labelCard(cmd.card, ctx.catalog)}`
-
-    // Regrouping-phase Leadership-card windows
-    // An empty `cards` IS the decline here, so the label must say so rather than reading as a
-    // no-op action the player would not recognise in a menu.
-    case 'UndepleteResourceCards':
-      return cmd.cards.length === 0
-        ? 'undeplete no resource cards (decline)'
-        : `undeplete ${cmd.cards.map((c) => labelResourceCard(c, ctx.catalog)).join(', ')}`
-    case 'UseWarpGateRelocation':
-      return `relocate ${cmd.units.length} unit(s) through the Warp Gate to ${planetName(cmd.planet, ctx)} area ${cmd.areaIndex}`
-    case 'DeclineWarpGateRelocation':
-      return 'decline the Warp Gate relocation'
-  }
-}
-
-// ── Brood War label helpers ──────────────────────────────────────────────────
-
-/** `MINERAL ×2, GAS ×1` — a wire-encoded `Map<ResourceType, Integer>`. */
-function tokenSummary(tokens: readonly MapEntry<ResourceType, number>[] | undefined): string {
-  const entries = tokens ?? []
-  return entries.length > 0 ? entries.map((e) => `${e.key} ×${e.value}`).join(', ') : 'none'
-}
-
-/** A catalog `UnitDefId` (a bare string), the shape `BuildUnit`/`BuildUnitOntoLeadershipCard` use
- *  for the unit TYPE being built — not a `UnitId`, so `labelUnit` does not apply. */
-function unitDefName(id: string, ctx: LabelCtx): string {
-  return ctx.catalog?.unitName(id) ?? id
-}
-
-function collateralChoiceLabel(choice: CollateralDamageChoice | undefined): string {
-  switch (choice?.['@kind']) {
-    case 'DestroyBase':
-      return 'destroy the enemy base'
-    case 'DestroyInstallation':
-      return 'destroy the enemy installation'
-    case 'DestroyAllWorkers':
-      return 'destroy every enemy worker on the area’s resource card'
-    default:
-      return 'destroy something'
-  }
-}
-
-function retaliationTargetLabel(target: HeroRetaliationTarget | undefined, ctx: LabelCtx): string {
-  switch (target?.['@kind']) {
-    case 'DestroyUnit':
-      return labelUnit(target.unit, ctx.catalog, unitAreaIndex(target.unit, ctx))
-    case 'DestroyBase':
-      return labelBase(target.base)
-    case 'DestroyInstallation':
-      return labelInstallation(target.installation, ctx.catalog)
-    default:
-      return 'a target'
-  }
-}
-
-/** `HERO-BW-050`'s fallback, said out loud: placing a hero can cost a unit already on the board,
- *  and a menu line that hid that would be describing a different, cheaper action. */
-function freedFigureSuffix(destroyed: UnitId | null | undefined, ctx: LabelCtx): string {
-  return destroyed == null
-    ? ''
-    : ` (destroying ${labelUnit(destroyed, ctx.catalog, unitAreaIndex(destroyed, ctx))} to free the figure)`
-}
-
-function leadershipResolutionSummary(
-  resolution: LeadershipCardResolution | null | undefined,
-  ctx: LabelCtx,
-): string | undefined {
-  if (!resolution) return undefined
-  switch (resolution['@kind']) {
-    case 'SelectsStartingPlanetsAndReassignsFirstPlayer': {
-      const parts: string[] = []
-      if (resolution.chosenPlanets && resolution.chosenPlanets.length > 0) {
-        parts.push(`starting planets ${resolution.chosenPlanets.map((p) => planetName(p, ctx)).join(' + ')}`)
-      }
-      if (resolution.newFirstPlayer) parts.push(`first player → ${resolution.newFirstPlayer}`)
-      return parts.length > 0 ? parts.join(', ') : undefined
-    }
-    case 'GrantsResourceTokensChoice':
-      return `tokens ${tokenSummary(resolution.tokens)}`
-    default:
-      return undefined
+      return `search your Combat deck and take ${labelCard(cmd.card, ctx.catalog)}`
+    case 'UseHeroStartOfBattleAbility':
+      return `use ${unitLabel(cmd.hero, ctx)}'s start-of-battle ability`
   }
 }
 
@@ -685,6 +671,35 @@ export function labelFieldValue(
       )
     case 'resourceCardId':
       return labelResourceCard(value as Parameters<typeof labelResourceCard>[0], ctx.catalog)
+    // ── Brood War (engine BW1-BW10) ────────────────────────────────────────
+    // Every one of these is a groupBy field on at least one command, so a missing case here is
+    // not cosmetic: it is a menu whose levels all read `[object Object]`, which is exactly what
+    // shipped in the first Brood War catch-up. `ChooseLeadershipCard`, `UseGuardToken`,
+    // `ChooseCollateralDamageTarget`, `ChooseHeroRetaliationTarget` and
+    // `BuildUnitOntoLeadershipCard` are the five affected.
+    case 'leadershipCardId':
+      return leadershipCardName(value as LeadershipCardId, ctx)
+    case 'guardTokenId':
+      return `guard token #${(value as GuardTokenId).index}`
+    case 'collateralDamageChoice':
+      return collateralDamageLabel(value as CollateralDamageChoice)
+    case 'heroRetaliationTarget':
+      return heroRetaliationLabel(value as HeroRetaliationTarget, ctx)
+    case 'leadershipCardResolution':
+      // The suffix form reads "(taking 2 mineral)" — as a drill LEVEL it wants the bare phrase,
+      // so the parenthetical wrapper is stripped rather than a second formatter written.
+      return leadershipResolutionSuffix(value as LeadershipCardResolution, ctx).trim().replace(/^\(|\)$/g, '')
+        || '(no extra choice)'
+    case 'areaResourceCardIdSet': {
+      const areas = (value as AreaResourceCardId[]) ?? []
+      // The engine's decline convention for `UndepleteResourceCards` is the EMPTY set, so an
+      // empty level is a real, selectable choice and must say what it means.
+      return areas.length === 0
+        ? 'none (decline)'
+        : areas.map((a) => resourceAreaName(a, ctx)).join(', ')
+    }
+    case 'resourceTokenMap':
+      return resourceTokensLabel((value as MapEntry<ResourceType, number>[]) ?? [])
     case 'attachment':
     case 'upgrade':
     case 'payment':

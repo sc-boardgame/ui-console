@@ -84,22 +84,6 @@ export interface LeadershipCardId {
   index: number
 }
 
-/** `engine.command.CollateralDamageChoice` (`KEY-BW-240`) — a three-way choice with NO fields on
- *  any variant: an area holds at most one enemy base and one enemy installation and names exactly
- *  one Resource card, so the variant alone determines the target. */
-export type CollateralDamageChoice =
-  | { '@kind': 'DestroyBase' }
-  | { '@kind': 'DestroyInstallation' }
-  | { '@kind': 'DestroyAllWorkers' }
-
-/** `engine.state.HeroRetaliationTarget` (`HERO-BW-030`, Gantrithor) — unlike
- *  {@link CollateralDamageChoice}, a planet can hold many enemy entities at once, so each variant
- *  names the concrete id it destroys. */
-export type HeroRetaliationTarget =
-  | { '@kind': 'DestroyUnit'; unit: UnitId }
-  | { '@kind': 'DestroyBase'; base: BaseId }
-  | { '@kind': 'DestroyInstallation'; installation: InstallationId }
-
 /**
  * Stable string key for any wire id (scalar or composite object) — used to key Maps,
  * deduplicate menu levels, and compare ids structurally. Object keys are sorted so two

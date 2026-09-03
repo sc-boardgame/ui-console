@@ -13,7 +13,7 @@ import { RESOLUTION_LIST_CAP } from '../commands/resolutionEditor.js'
  *  card that must never be named once it is `DrawnUnread`. */
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
   const base: CatalogJson = {
-    schemaVersion: 65,
+    schemaVersion: 31,
     cards: [],
     units: [],
     planets: [],
@@ -31,12 +31,14 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogIndex {
     factionCardPool: [],
     eventDeckRemovalCounts: [],
     specialVictoryObjectives: [],
+    // Catalog schemaVersion 65 (Brood War): the seven per-faction scalars moved into
+    // `factionSheets`; these four entries and the guard-token cap are new.
     factionSheets: [],
     broodWarFactionSheets: [],
     broodWarUnitOverlays: [],
     installations: [],
     leadershipCards: [],
-    guardTokenComponentLimit: 0,
+    guardTokenComponentLimit: 12,
     ...overrides,
   }
   return new CatalogIndex(base)

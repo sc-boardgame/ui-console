@@ -12,7 +12,7 @@ import { subFieldsOf, suggestionsFor } from './composer.js'
 
 function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
   return {
-    schemaVersion: 65,
+    schemaVersion: 31,
     cards: [],
     units: [],
     planets: [],
@@ -28,12 +28,14 @@ function minimalCatalog(overrides: Partial<CatalogJson> = {}): CatalogJson {
     factionCardPool: [],
     eventDeckRemovalCounts: [],
     specialVictoryObjectives: [],
+    // Catalog schemaVersion 65 (Brood War): the seven per-faction scalars moved into
+    // `factionSheets`; these four entries and the guard-token cap are new.
     factionSheets: [],
     broodWarFactionSheets: [],
     broodWarUnitOverlays: [],
     installations: [],
     leadershipCards: [],
-    guardTokenComponentLimit: 0,
+    guardTokenComponentLimit: 12,
     ...overrides,
   }
 }

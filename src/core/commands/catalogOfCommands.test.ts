@@ -4,12 +4,7 @@ import { ALL_COMMAND_TYPES, COMMAND_SPECS } from './catalogOfCommands.js'
 // The 99-command roster (base-40 from docs/agents/tasks/implementation.md §7.1, plus M9's
 // combat-abilities delta, plus iteration 5's M10.2–M10.5/M11.1–M11.6 catch-up, plus
 // `ResolveDrawnEventCard` — rulesEngine cf028d6 split Accelerated Progress's draw from its
-// resolution into two commands — plus the 33 Brood War BW2–BW11 commands) — mirrors
-// rulesEngine/docs/data/wire-manifest.json's `commands`.
-//
-// This list is written out by hand ON PURPOSE, even though `model/wireManifest.test.ts` already
-// diffs the roster against the engine's own manifest: that alarm SKIPS itself when the sibling
-// repo isn't checked out (a CI box, a fresh clone), and this is the check that still fails there.
+// resolution into two commands) — mirrors rulesEngine/docs/data/wire-manifest.json's `commands`.
 const EXPECTED_ROSTER = [
   'ChooseFaction',
   'PlacePlanet',
@@ -81,29 +76,37 @@ const EXPECTED_ROSTER = [
   'UseUnexpectedAction',
   'DeclineUnexpectedAction',
   'UseDoubleTime',
-  // ── Brood War (BW2–BW11) ─────────────────────────────────────────────────
-  'ChooseRegroupingResourceTokens',
+  // ── Brood War (engine BW1-BW10) — 66 -> 99 ─────────────────────────────────
+  // BW3 — Leadership cards
   'ChooseLeadershipCard',
   'BuildUnitOntoLeadershipCard',
   'MoveUnitsFromLeadershipCard',
+  'UseConclaveFleetReaction',
+  'DeclineOrderRevealReaction',
+  'UseMaelstromReaction',
+  'ChooseRegroupingResourceTokens',
+  'UndepleteResourceCards',
+  // BW4 — board installations
   'PlaceInstallation',
-  'UseInfestCommandCenterSwap',
-  'DeclineInfestCommandCenterSwap',
+  'UseWarpGateRelocation',
+  'DeclineWarpGateRelocation',
+  // BW6 — the Defend order & guard tokens
   'UseDefendOrder',
   'MoveUnitForDefend',
   'TransportUnitForDefend',
   'PassDefendMoveUnits',
   'UseGuardToken',
+  // BW7 — the new modules (Assist/Offensive are flags on existing commands, not variants)
   'UseDefensiveModule',
+  // BW8/BW9 — the new combat keywords
   'ChooseCollateralDamageTarget',
-  'UseRecharge',
-  'DeclineRecharge',
   'ChooseForcedDestroyTarget',
   'ChooseStartOfBattleForcedDestroyTarget',
-  'UseHeroStartOfBattleAbility',
-  'DeclineOrderRevealReaction',
-  'UseMaelstromReaction',
-  'UseConclaveFleetReaction',
+  'UseRecharge',
+  'DeclineRecharge',
+  'UseInfestCommandCenterSwap',
+  'DeclineInfestCommandCenterSwap',
+  // BW10 — heroes & Stage II Leadership cards
   'PlaceHero',
   'RespawnHero',
   'DeclineHeroRespawn',
@@ -112,9 +115,7 @@ const EXPECTED_ROSTER = [
   'ResearchFreeHeroTechnology',
   'DeclineFreeHeroTechnology',
   'SearchCombatDeck',
-  'UndepleteResourceCards',
-  'UseWarpGateRelocation',
-  'DeclineWarpGateRelocation',
+  'UseHeroStartOfBattleAbility',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
