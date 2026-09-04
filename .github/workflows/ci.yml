@@ -1,8 +1,7 @@
 name: CI
 
-# Lints, builds and tests the console client on every pull request and on every push to a branch
-# other than `main`. `main` is deliberately excluded: everything reaching it has already been
-# verified on the branch or PR it came from.
+# Lints, builds and tests the console client on every pull request and on every push, `main`
+# included.
 #
 # The build is not incidental here. `ui-browser` consumes this package as
 # `"sc-console": "file:../ui-console"` and imports its compiled `dist/` through the `./core`
@@ -12,8 +11,6 @@ name: CI
 on:
   pull_request:
   push:
-    branches-ignore:
-      - main
 
 # One run per branch: a PR event and a push event for the same branch share this group, so the
 # older of the two is cancelled instead of both building the same commit.
