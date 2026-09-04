@@ -1,0 +1,72 @@
+name: CI
+
+# Lints, builds and tests the console client on every pull request and on every push to `main`.
+#
+# The build is not incidental here. `ui-browser` consumes this package as
+# `"sc-console": "file:../ui-console"` and imports its compiled `dist/` through the `./core`
+# export, so a tree that type-checks but does not EMIT breaks the sibling repo rather than this
+# one — `tsc -p tsconfig.build.json` is the step that catches it on this side of the fence.
+
+# ── Exactly one run per commit ────────────────────────────────────────────────────────────────
+# `pull_request` covers the branches, `push` covers `main`, and the two do not overlap.
+#
+# Subscribing `push` to every branch as well looks like it covers more, and does not: a branch
+# with an open PR fires `push` AND `pull_request` for the SAME commit, so every commit was built
+# twice. Collapsing that with one shared concurrency group was worse still — it cancelled one of
+# the pair, and a cancelled check is not a success, so the PR read red with every test passing.
+#
+# `pull_request` is also the better half of the pair to keep. It builds the MERGE of the branch
+# into its base, which is what will actually land, and it re-runs when the base moves; `push`
+# only ever sees the branch head in isolation. On `main` there is no merge to test — the
+# commit IS what landed — so that is the half `push` covers.
+#
+# The gap this leaves is deliberate and worth stating: a branch with NO open pull request gets no
+# run. Open the PR (or use the manual trigger below) and it is covered.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Supersede an in-flight run when a newer commit arrives for the same branch. `head_ref` is set on
+# pull_request events, `ref_name` on push; both yield the bare branch name. `event_name` stays in
+# the key so the streams can never cancel each other — they no longer overlap for the same commit,
+# but a cancelled check reads as a failure, and that is not a failure mode worth re-opening.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (lint + build + tests)
+    runs-on: ubuntu-latest
+    # The self-hosted Gitea runner also executes .github/workflows/ (see push-to-gitea.yml), and
+    # this job has no business running there.
+    if: ${{ github.server_url == 'https://github.com' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # package.json's `engines` floor is >=22; 24 is what actually compiles this package in
+          # the one place it ships — ui-browser/Dockerfile's build stage — so verify on that.
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --fund=false
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
