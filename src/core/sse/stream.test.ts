@@ -209,6 +209,135 @@ describe('EventStream', () => {
     expect(onEvent).not.toHaveBeenCalled()
   })
 
+  // ── the idle watchdog ──────────────────────────────────────────────────────────────────────
+  //
+  // A connection that dies quietly — a backgrounded phone, a carrier proxy reaping an idle socket,
+  // a Wi-Fi → cellular handover — never ends the body and never errors it: `read()` simply stops
+  // settling. Before the watchdog the loop parked there forever with `state === 'live'`, so the
+  // client was frozen while reporting itself healthy, and only a page reload fixed it. These rows
+  // are that behaviour, driven with a deliberately tiny `idleTimeoutMs` and real timers.
+
+  it('a silent connection is aborted and reconnected once idleTimeoutMs elapses', async () => {
+    const cancels: number[] = []
+    const { client, calls } = makeFakeClient(async (_lastEventId, callIndex) => {
+      if (callIndex === 0) {
+        const first = neverEndingStream()
+        return { status: 200, body: first.stream, cancel: () => cancels.push(0) }
+      }
+      return { status: 200, body: neverEndingStream().stream, cancel: () => {} }
+    })
+
+    const stream = new EventStream(client, {
+      onEvent: () => {},
+      sleep: immediateSleep,
+      idleTimeoutMs: 20,
+    })
+    stream.start()
+
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2))
+    expect(cancels, 'the dead connection was left open').toEqual([0])
+  })
+
+  it('the reconnect it triggers resumes from Last-Event-ID, so nothing seen is re-delivered', async () => {
+    // The whole point of cycling a merely-quiet connection: the resume header makes it free.
+    const { client, calls } = makeFakeClient(async (_lastEventId, callIndex) => {
+      if (callIndex === 0) {
+        // One real event, then silence — the shape of a turn that arrives and is then waited on.
+        let ctrl: ReadableStreamDefaultController<Uint8Array> | undefined
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            ctrl = controller
+            controller.enqueue(enc.encode(eventFrame(9)))
+          },
+        })
+        void ctrl
+        return { status: 200, body: stream, cancel: () => {} }
+      }
+      return { status: 200, body: neverEndingStream().stream, cancel: () => {} }
+    })
+
+    const received: number[] = []
+    const stream = new EventStream(client, {
+      onEvent: (seq) => received.push(seq),
+      sleep: immediateSleep,
+      idleTimeoutMs: 20,
+    })
+    stream.start()
+
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(2))
+    expect(received).toEqual([9])
+    expect(calls[1], 'reconnected from scratch — the server would replay everything').toBe(9)
+  })
+
+  it('traffic resets the window — a stream delivering events is never cycled under it', async () => {
+    // Bytes, not events, are what the watchdog measures; this asserts the live case anyway, since
+    // that is the one a too-eager watchdog would break.
+    let push: ((text: string) => void) | undefined
+    const { client, calls } = makeFakeClient(async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          push = (text: string) => controller.enqueue(enc.encode(text))
+        },
+      })
+      return { status: 200, body: stream, cancel: () => {} }
+    })
+
+    const received: number[] = []
+    const stream = new EventStream(client, {
+      onEvent: (seq) => received.push(seq),
+      sleep: immediateSleep,
+      idleTimeoutMs: 60,
+    })
+    stream.start()
+
+    await vi.waitFor(() => expect(push).toBeDefined())
+    for (let i = 1; i <= 6; i++) {
+      await new Promise((r) => setTimeout(r, 20))
+      push!(eventFrame(i))
+    }
+    await vi.waitFor(() => expect(received).toHaveLength(6))
+    expect(calls, 'a busy stream was cycled by the watchdog').toHaveLength(1)
+    stream.stop()
+  })
+
+  it('idleTimeoutMs: 0 disables the watchdog — the pre-watchdog "wait forever" behaviour', async () => {
+    const { client, calls } = makeFakeClient(async () => ({
+      status: 200,
+      body: neverEndingStream().stream,
+      cancel: () => {},
+    }))
+
+    const stream = new EventStream(client, {
+      onEvent: () => {},
+      sleep: immediateSleep,
+      idleTimeoutMs: 0,
+    })
+    stream.start()
+
+    await vi.waitFor(() => expect(stream.state).toBe('live'))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(calls).toHaveLength(1)
+    stream.stop()
+  })
+
+  it('stop() during a silent connection does not leave the watchdog reconnecting behind it', async () => {
+    const { client, calls } = makeFakeClient(async () => ({
+      status: 200,
+      body: neverEndingStream().stream,
+      cancel: () => {},
+    }))
+
+    const stream = new EventStream(client, { onEvent: () => {}, sleep: immediateSleep, idleTimeoutMs: 20 })
+    stream.start()
+    await vi.waitFor(() => expect(stream.state).toBe('live'))
+    stream.stop()
+
+    const seen = calls.length
+    await new Promise((r) => setTimeout(r, 80))
+    expect(calls.length, 'the loop kept reconnecting after stop()').toBe(seen)
+    expect(stream.state).toBe('stopped')
+  })
+
   it('AuthError from openEventStream stops the stream without retrying', async () => {
     const { client, calls } = makeFakeClient(async () => {
       throw new AuthError()
