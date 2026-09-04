@@ -19,13 +19,17 @@
 // resuming from `Last-Event-ID` so the server backfills whatever was missed. Nothing is lost —
 // a reconnect that turns out to have been unnecessary costs one request and backfills nothing.
 //
-// ⚠ **The timeout measures BYTES, not events**, and today's server sends no periodic keepalive —
-// only one priming comment per connection (`SseChannel.java`). So a genuinely quiet game
-// reconnects roughly every `idleTimeoutMs`, by design: with no traffic to measure, "quiet" and
-// "dead" are indistinguishable and reconnecting is the answer that is safe in both cases. A
-// server-side keepalive comment would make the timeout a true liveness signal (and would also
-// stop intermediaries reaping the connection in the first place); the client needs no change when
-// one appears — a comment line is bytes, so it resets this timer without producing an event.
+// ⚠ **The timeout measures BYTES, not events.** That distinction is what makes it a liveness
+// signal rather than an activity one: the server writes a keepalive comment every 15s an idle
+// connection has nothing to send (`SseChannel.DEFAULT_KEEPALIVE_MILLIS`), and a comment resets
+// this timer without producing an event. So a quiet game is not mistaken for a dead one, and the
+// window can be sized against "several keepalives missed" rather than against how long a player
+// might think.
+//
+// Against a server old enough not to send them, the timer sees only real deliveries, so a quiet
+// game reconnects about once per window. That is the graceful degradation and not a second mode
+// to reason about: the reconnect resumes from `Last-Event-ID`, backfills nothing and loses
+// nothing.
 
 import type { ServerClient } from '../transport/http.js'
 import { AuthError, ForbiddenError } from '../transport/errors.js'
@@ -66,10 +70,11 @@ const DEFAULT_BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 15000]
 /**
  * The default idle watchdog window — 60s.
  *
- * Long enough that it is never mistaken for a slow burst of real traffic, and short enough that a
- * player who backgrounded the tab mid-turn is live again well inside the time it takes them to
- * read the board. The cost of it being too short is one redundant request per window on a quiet
- * game; the cost of it being too long is exactly the defect it exists for, so the balance is
+ * Four times the server's 15s keepalive period, so three consecutive keepalives have to go missing
+ * before a connection is judged dead — comfortably clear of a stalled frame or a slow hop, and
+ * still short enough that a player who backgrounded the tab mid-turn is live again well inside the
+ * time it takes them to read the board. The cost of it being too short is one redundant request
+ * per window; the cost of it being too long is exactly the defect it exists for, so the balance is
  * deliberately struck on the cheap side.
  */
 export const DEFAULT_IDLE_TIMEOUT_MS = 60_000

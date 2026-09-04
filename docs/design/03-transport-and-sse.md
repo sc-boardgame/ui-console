@@ -74,14 +74,15 @@ reporting itself healthy — no events, and (in a consumer like `ui-browser`, wh
 legal-command refreshes are both driven by the event seq advancing) no state updates of any kind
 until the page is reloaded by hand.
 
-The window measures **bytes, not events**, so any traffic resets it. Today's server sends one
-priming comment per connection and nothing periodic after it, so a genuinely quiet game reconnects
-about once per window — deliberately: with no traffic to measure, "quiet" and "dead" are
-indistinguishable, and reconnecting is the answer that is correct in both cases (it resumes from
-`Last-Event-ID`, so it backfills nothing and loses nothing). A server-side keepalive comment would
-turn the window into a true liveness signal, and would also stop intermediaries reaping the
-connection in the first place; no client change is needed when one appears, because a comment line
-is bytes.
+The window measures **bytes, not events**, so any traffic resets it — and that is what makes it a
+liveness signal rather than an activity one. The server writes a keepalive comment every 15s an idle
+connection has nothing to send (`SseChannel.DEFAULT_KEEPALIVE_MILLIS`), so the 60s default is "three
+keepalives missed", not "the player thought for a minute". A comment carries no `id:`/`data:`, so it
+resets the timer without producing an event or disturbing `Last-Event-ID`.
+
+Against a server old enough not to send them the timer sees only real deliveries, so a quiet game
+reconnects about once per window. That is graceful degradation rather than a second mode to reason
+about: the reconnect resumes from `Last-Event-ID`, backfills nothing and loses nothing.
 
 ## Interplay with `POST /api/commands`
 
