@@ -1,0 +1,56 @@
+name: CI
+
+# Lints, builds and tests the console client on every pull request and on every push to a branch
+# other than `main`. `main` is deliberately excluded: everything reaching it has already been
+# verified on the branch or PR it came from.
+#
+# The build is not incidental here. `ui-browser` consumes this package as
+# `"sc-console": "file:../ui-console"` and imports its compiled `dist/` through the `./core`
+# export, so a tree that type-checks but does not EMIT breaks the sibling repo rather than this
+# one — `tsc -p tsconfig.build.json` is the step that catches it on this side of the fence.
+
+on:
+  pull_request:
+  push:
+    branches-ignore:
+      - main
+
+# One run per branch: a PR event and a push event for the same branch share this group, so the
+# older of the two is cancelled instead of both building the same commit.
+concurrency:
+  group: ci-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify (lint + build + tests)
+    runs-on: ubuntu-latest
+    # The self-hosted Gitea runner also executes .github/workflows/ (see push-to-gitea.yml), and
+    # this job has no business running there.
+    if: ${{ github.server_url == 'https://github.com' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # package.json's `engines` floor is >=22; 24 is what actually compiles this package in
+          # the one place it ships — ui-browser/Dockerfile's build stage — so verify on that.
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --fund=false
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
