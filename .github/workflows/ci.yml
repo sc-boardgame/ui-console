@@ -12,10 +12,20 @@ on:
   pull_request:
   push:
 
-# One run per branch: a PR event and a push event for the same branch share this group, so the
-# older of the two is cancelled instead of both building the same commit.
+# Supersede a run only when a NEWER COMMIT of the same kind arrives — never across event types.
+#
+# The group deliberately includes `event_name`. It did not, and that was a bug: a branch with an
+# open PR fires `push` AND `pull_request` for the same commit at almost the same instant, so one
+# shared group meant one of the pair was always cancelled — and a cancelled check is not a
+# success, so the PR read RED with every test passing. Grouping per event costs a second run on a
+# PR branch and is the price of asking for both triggers; a red tick that means nothing is worse.
+#
+# Within one event stream the cancellation is still what you want: push twice in quick succession
+# and the first run dies, but it dies attached to the SUPERSEDED commit, not to the PR's head.
+#
+# `head_ref` is set on pull_request events, `ref_name` on push; both yield the bare branch name.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref_name }}
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
