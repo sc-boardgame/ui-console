@@ -81,6 +81,11 @@ export interface FieldSpec {
     | 'heroRetaliationTarget'
     /** The nested sealed `CollateralDamageChoice` (three component-less branches). */
     | 'collateralDamageChoice'
+    // ── Brood War (engine BW11) ────────────────────────────────────────────
+    /** A `TransportId[]` that is a SET on the wire (`UseReturnToAiur.destroyedFirst`). */
+    | 'transportIdSet'
+    /** A `RouteId[]` that is a SET on the wire (`UseReturnToAiur.routes`). */
+    | 'routeIdSet'
   enumValues?: string[]
   optional?: boolean
   prompt: string
@@ -240,7 +245,9 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
         kind: 'enum',
         enumValues: STAR_EFFECTIVE_TYPES,
         optional: true,
-        prompt: 'Resolve the Star order as which type?',
+        // Also Deathblow / Terran Civilization (BW11): an ordinary revealed order executed as a
+        // special order of the armed card's type.
+        prompt: 'Resolve the order as which type (Star order, or an armed Leadership grant)?',
         suggestFrom: 'view',
       }),
       field({
@@ -936,7 +943,9 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
         name: 'resolution',
         kind: 'leadershipCardResolution',
         optional: true,
-        prompt: "The card's own extra choice (only Emperor Arcturus I needs one)?",
+        // Emperor Arcturus I, Storage Facilities, and (BW11) The Swarm Flies' transports /
+        // Teeming Spawn's and Subtle Influence's planet — chosen at commit time.
+        prompt: "The card's own extra choice (only some cards need one)?",
         suggestFrom: 'view',
       }),
     ],
@@ -1291,6 +1300,125 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'hero', kind: 'unitId', prompt: 'Which hero?', suggestFrom: 'view' }),
     ],
     groupBy: ['hero'],
+  },
+
+  // ── Brood War: Stage II Leadership cards, continued (engine BW10.11-BW10.13) ──
+  BuildFreeWorker: {
+    type: 'BuildFreeWorker',
+    phase: 'build',
+    summary: 'build a free worker (Make Do With Little)',
+    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
+    groupBy: [],
+  },
+  BuildFreeTransport: {
+    type: 'BuildFreeTransport',
+    phase: 'build',
+    summary: 'build a free transport (Make Do With Little)',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'route', kind: 'routeId', prompt: 'Which route?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['route'],
+  },
+  PlaceConquestPointToken: {
+    type: 'PlaceConquestPointToken',
+    phase: 'regrouping',
+    summary: 'place a special conquest-point token (Tactical Mastery)',
+    fields: [
+      field({ name: 'planet', kind: 'planetId', prompt: 'On which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Into which area?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['planet', 'areaIndex'],
+  },
+  RotateOrderStack: {
+    type: 'RotateOrderStack',
+    phase: 'planning',
+    summary: "move an order stack's bottom token to the top (Khala Devotee)",
+    fields: [field({ name: 'planet', kind: 'planetId', prompt: 'Which planet\'s stack?', suggestFrom: 'view' })],
+    groupBy: ['planet'],
+  },
+  DeclineOrderStackRotation: {
+    type: 'DeclineOrderStackRotation',
+    phase: 'planning',
+    summary: 'decline the order-stack rotation',
+    fields: [],
+    groupBy: [],
+  },
+
+  // ── Brood War: Stage III Leadership cards (engine BW11) ──────────────────────
+  PlaceFreeLeadershipUnit: {
+    type: 'PlaceFreeLeadershipUnit',
+    phase: 'regrouping',
+    summary: 'place a free unit (Scorched Earth Policy)',
+    fields: [
+      field({ name: 'unit', kind: 'string', prompt: 'Which unit type?', suggestFrom: 'catalog' }),
+      field({ name: 'planet', kind: 'planetId', prompt: 'Onto which planet?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: 'Into which area?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['unit', 'planet', 'areaIndex'],
+  },
+  ChoosePsiDisruptorPlanet: {
+    type: 'ChoosePsiDisruptorPlanet',
+    phase: 'regrouping',
+    summary: 'choose the Psi-Disruptor planet',
+    fields: [field({ name: 'planet', kind: 'planetId', prompt: 'Which planet?', suggestFrom: 'view' })],
+    groupBy: ['planet'],
+  },
+  RetreatFromPsiDisruptor: {
+    type: 'RetreatFromPsiDisruptor',
+    phase: 'regrouping',
+    summary: 'retreat from the Psi-Disruptor planet',
+    fields: [
+      // Carried, server-canonical: the engine requires EXACTLY the units you control on the chosen
+      // planet (`PsiDisruptorRetreatUnitsMismatch` otherwise), and `legal-commands` pre-fills that
+      // set — so it is submitted verbatim, never edited or drilled through.
+      field({ name: 'units', kind: 'unitIdList', prompt: 'Which units (all of yours there)?', suggestFrom: 'view' }),
+      field({ name: 'route', kind: 'routeId', prompt: 'Across which route?', suggestFrom: 'view' }),
+      field({ name: 'destAreaIndex', kind: 'int', prompt: 'Into which area?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['route', 'destAreaIndex'],
+  },
+  UseReturnToAiur: {
+    type: 'UseReturnToAiur',
+    phase: 'regrouping',
+    summary: 'place free transports (Return To Aiur)',
+    // Both sets are carried verbatim from `legal-commands`, which offers a handful of canonical
+    // candidates (none / every free route / recycle your own first); their labels tell them apart.
+    fields: [
+      field({ name: 'destroyedFirst', kind: 'transportIdSet', prompt: 'Destroy which of your transports first?', suggestFrom: 'view' }),
+      field({ name: 'routes', kind: 'routeIdSet', prompt: 'Place transports on which routes?', suggestFrom: 'view' }),
+    ],
+    groupBy: [],
+  },
+  UseUltimateSacrifice: {
+    type: 'UseUltimateSacrifice',
+    phase: 'regrouping',
+    summary: 'use Ultimate Sacrifice',
+    fields: [
+      field({ name: 'sacrificed', kind: 'unitId', prompt: 'Sacrifice which unit?', suggestFrom: 'view' }),
+      field({ name: 'areaIndex', kind: 'int', prompt: "Wipe which area of that unit's planet?", suggestFrom: 'view' }),
+    ],
+    groupBy: ['sacrificed', 'areaIndex'],
+  },
+  DeclineBonusOrderPlacement: {
+    type: 'DeclineBonusOrderPlacement',
+    phase: 'planning',
+    summary: 'skip the bonus order placement (The Will Of The Conclave)',
+    fields: [],
+    groupBy: [],
+  },
+
+  // ── Brood War Event cards (engine BW11) ──────────────────────────────────────
+  UseDesperateMeasures: {
+    type: 'UseDesperateMeasures',
+    phase: 'execution',
+    summary: 'use Desperate Measures (execute a gold order outside the pool)',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
+    ],
+    // One revealed order, one granting card — nothing to drill through (like UseDoubleTime).
+    groupBy: [],
   },
 }
 

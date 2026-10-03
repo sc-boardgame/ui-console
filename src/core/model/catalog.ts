@@ -1,6 +1,6 @@
 // The static rules catalog as served by GET /api/catalog — the engine's own
-// CatalogExporter JSON (schemaVersion 65, up from 36 — iteration 17 Brood War catch-up; see the
-// §"schemaVersion 36 -> 65" note at the bottom of this header for what actually moved).
+// CatalogExporter JSON (schemaVersion 75, up from 65 — see the §"schemaVersion 65 -> 75" note at
+// the bottom of this header; 36 -> 65 was the iteration 17 Brood War catch-up).
 // Historical note (schemaVersion 36, up from 31 — iteration 6 catch-up). 32/33/34 each only
 // added a new Ability/GainCondition sealed-subtype variant inside the already-loosely-typed
 // `abilities`/`outcome` arrays (Parasite's faceUp clause, EMP Shockwave's Archon/Protoss
@@ -42,6 +42,19 @@
 //     degrades rather than throwing. `CatalogIndex.isAvailable(undefined)` answers `true`.
 //   * New top-level entries: `installations`, `leadershipCards`, `broodWarUnitOverlays` (units
 //     whose stats a Brood War game replaces) and `guardTokenComponentLimit`.
+//
+// ── schemaVersion 65 -> 75 (engine BW10.10-BW11) ─────────────────────────────────────────────
+//   * 66-72: sixteen new `LeadershipCardEffect` kinds on the remaining Stage II and all twelve
+//     Stage III Leadership cards' `effects` (see {@link LeadershipCardEffectKind}). No shape change.
+//   * 73 (BW11 Event-card seam): `EventCardDefJson` gains a trailing `availability` (`BOTH` for the
+//     70 base-game designs, `BROOD_WAR_ONLY` for the 7 Brood War designs, ids 71-77), and the
+//     catalog a trailing `broodWarEventDeckRemovalCounts` (`SET-BW-065`), used instead of
+//     `eventDeckRemovalCounts` under Brood War. Both optional here, like every BW addition.
+//   * 74: a new `EventCardEffectKind`, `GrantsResourceTokensThenOffersFreeRaceTechnology`
+//     (Encrypted Data Chip, Xel'Naga Artifact), resolved by the new
+//     `EventCardResolution.ReceiveResourceTokensAndFreeTechnologyChoice`.
+//   * 75: `EventCardEffectKind` `ExecutesRevealedSpecialOrderOutsidePool` (Desperate Measures,
+//     played with `UseDesperateMeasures`).
 
 import type {
   AreaRestriction,
@@ -121,23 +134,45 @@ export interface InstallationDefJson {
  * A `LeadershipCardDefJson.effects` entry — the machine-readable half of `cardText`. Named, but
  * otherwise loosely typed for the same reason as {@link EventCardEffectJson}: the console
  * DESCRIBES an effect (it prints `cardText`), it never evaluates one, and the engine keeps adding
- * sealed subtypes. Naming the kinds still lets a switch narrow on the tag. The 13 names mirror
- * `engine.catalog.LeadershipCardEffect`'s permitted records exactly.
+ * sealed subtypes. Naming the kinds still lets a switch narrow on the tag. The 29 names mirror
+ * `engine.catalog.LeadershipCardEffect`'s permitted records exactly (catalogIndex.test.ts checks
+ * the golden catalog's kinds against this list).
  */
-export type LeadershipCardEffectKind =
-  | 'ControlsZAxisRoutePlacementForAllPlayersAndGrantsTransportPerRoute'
-  | 'GrantsHero'
-  | 'GrantsPermanentResources'
-  | 'GrantsResourceTokensAtGameStartAndEachRegroupingPhase'
-  | 'GrantsSecondStartingBaseOnePerPlanet'
-  | 'GrantsStarOrderToken'
-  | 'HoldsAnyBuiltUnitOffBoardMovableOnAnyMobilizeReveal'
-  | 'HoldsUnitsOffBoardMovableDuringMobilizeAndBuildableToCard'
-  | 'PlacesInstallationAfterStartingUnitsAndGrantsConquestPointWhileInPlay'
-  | 'PlacesInstallationAfterStartingUnitsAndMayRelocateUnitsAtRegroupingEnd'
-  | 'PlacesInstallationAtResolutionAndGrantsFreeOrderWhileInPlay'
-  | 'SelectsOwnStartingPlanetsAndMayReassignFirstPlayer'
-  | 'UndepletesResourceCardsAtRegroupingEndAndImmuneToOpponentsDepletion'
+export const LEADERSHIP_CARD_EFFECT_KINDS = [
+  'ControlsZAxisRoutePlacementForAllPlayersAndGrantsTransportPerRoute',
+  'GrantsHero',
+  'GrantsPermanentResources',
+  'GrantsResourceTokensAtGameStartAndEachRegroupingPhase',
+  'GrantsSecondStartingBaseOnePerPlanet',
+  'GrantsStarOrderToken',
+  'HoldsAnyBuiltUnitOffBoardMovableOnAnyMobilizeReveal',
+  'HoldsUnitsOffBoardMovableDuringMobilizeAndBuildableToCard',
+  'PlacesInstallationAfterStartingUnitsAndGrantsConquestPointWhileInPlay',
+  'PlacesInstallationAfterStartingUnitsAndMayRelocateUnitsAtRegroupingEnd',
+  'PlacesInstallationAtResolutionAndGrantsFreeOrderWhileInPlay',
+  'SelectsOwnStartingPlanetsAndMayReassignFirstPlayer',
+  'UndepletesResourceCardsAtRegroupingEndAndImmuneToOpponentsDepletion',
+  // ── Remaining Stage II cards (BW10.10-BW10.13) ──
+  'DrawsEventCards',
+  'GrantsFreeWorkerOrTransportPerBuildAndDoublesResearchAndSupplyModules',
+  'PlacesConquestPointTokensAtResolution',
+  'MayRotateOrderStackAtPlanningPhaseEnd',
+  // ── Stage III cards (BW11) ──
+  'DestroysUpToOneEnemyTransportPerRoute',
+  'ExecutesBuildOrderOnAnyPlanetThenRetrievesWorkers',
+  'CapsOpponentOrdersOnChosenPlanetNextPlanningPhase',
+  'MayExecuteRevealedOrdersAsSpecialNextActionPhase',
+  'GrantsTopLevelBuildings',
+  'OpponentsLoseConquestPoints',
+  'PlacesFreeUnitsAndGrantsPlayAreaAbilities',
+  'ForcesOpponentsToRetreatFromChosenPlanet',
+  'DoublesOrderPlacementNextPlanningPhase',
+  'SkipsThisRegroupingPhaseVictoryChecks',
+  'PlacesTransportsAndGrantsTransportImmunityNextRound',
+  'SacrificesUnitToDestroyAllUnitsInAreaOnSamePlanet',
+] as const
+
+export type LeadershipCardEffectKind = (typeof LEADERSHIP_CARD_EFFECT_KINDS)[number]
 
 export interface LeadershipCardEffectJson {
   kind: LeadershipCardEffectKind
@@ -308,7 +343,7 @@ export interface PermanentResourceDefJson {
 }
 
 /**
- * `engine.catalog.EventCardEffect`'s `kind` tags (27 variants) — the M11.2–M11.6 one-shot
+ * `engine.catalog.EventCardEffect`'s `kind` tags (29 variants) — the M11.2–M11.6 one-shot
  * command-shaped effect data an `EventCardDefJson.effects` entry carries (empty for the 4 M11.1
  * battle-modifier designs, which use `abilities` instead). Named so a switch over `.kind` can at
  * least narrow the *name*, even though the body below is intentionally permissive (a single
@@ -344,6 +379,11 @@ export type EventCardEffectKind =
   | 'DrawsAndExecutesTopEventCard'
   | 'GrantsConquestPointAndReshufflesIntoDeck'
   | 'OffersConquestPointOrExecutesAnotherEventCard'
+  // BW11 (Encrypted Data Chip, Xel'Naga Artifact): `tokens`, `tokensOfChosenType`,
+  // `technologyByRace` (an `IdValue<Race, string>[]`).
+  | 'GrantsResourceTokensThenOffersFreeRaceTechnology'
+  // BW11 (Desperate Measures, `UseDesperateMeasures`): a marker, no fields.
+  | 'ExecutesRevealedSpecialOrderOutsidePool'
 
 /** `EventCardEffect.GainUnits.options` / `GainUnitsOrTransports.unitOptions` element — shape not
  *  confirmed against exported JSON yet, kept fully permissive. */
@@ -391,6 +431,9 @@ export interface EventCardDefJson {
   /** M11.2–M11.6 — the one-shot command-shaped effect data; empty for the 4 M11.1
    *  battle-modifier designs (which carry `abilities` instead). */
   effects: EventCardEffectJson[]
+  /** schemaVersion 73: `BOTH` for the 70 base-game designs, `BROOD_WAR_ONLY` for the 7 Brood War
+   *  designs (ids 71-77). Optional for an older server; filter with `CatalogIndex.isAvailable`. */
+  availability?: ComponentAvailability
 }
 
 /**
@@ -450,4 +493,7 @@ export interface CatalogJson {
   leadershipCards: LeadershipCardDefJson[]
   /** The shared guard-token supply (`DEF-BW-030`) — 12 across all players, not per player. */
   guardTokenComponentLimit: number
+  /** schemaVersion 73 (`SET-BW-065`): player count -> cards removed from each of Stage I/II, used
+   *  instead of `eventDeckRemovalCounts` under Brood War. Optional for an older server. */
+  broodWarEventDeckRemovalCounts?: IdValue<number, number>[]
 }

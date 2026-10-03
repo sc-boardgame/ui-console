@@ -37,16 +37,23 @@ const BASE_RULESET_PLAYER = {
   chosenLeadershipCards: [],
   leadershipCardsInPlayArea: [],
   specialOrderPool: [],
+  armedLeadershipCards: [],
 } satisfies Pick<
   Player,
-  'resourceTokens' | 'chosenLeadershipCards' | 'leadershipCardsInPlayArea' | 'specialOrderPool'
+  | 'resourceTokens'
+  | 'chosenLeadershipCards'
+  | 'leadershipCardsInPlayArea'
+  | 'specialOrderPool'
+  | 'armedLeadershipCards'
 >
 
 /** The same, for `GameState`. */
-const BASE_RULESET_STATE = { installations: [], guardTokens: [] } satisfies Pick<
-  GameState,
-  'installations' | 'guardTokens'
->
+const BASE_RULESET_STATE = {
+  installations: [],
+  guardTokens: [],
+  conquestPointTokens: [],
+  transportImmunity: [],
+} satisfies Pick<GameState, 'installations' | 'guardTokens' | 'conquestPointTokens' | 'transportImmunity'>
 
 /** The same, for `ExecutionFrame`. */
 const BASE_RULESET_BATTLE = {
@@ -58,7 +65,7 @@ const BASE_RULESET_BATTLE = {
   'guardTokenHealthBonus' | 'heroBattleWideBonus' | 'defensiveModuleUsed'
 >
 
-/** The same, for `RegroupingFrame` — nine rosters, every one of them a Brood War pause point. */
+/** The same, for `RegroupingFrame` — thirteen rosters/fields, every one of them a Brood War pause point. */
 const BASE_RULESET_REGROUPING = {
   pendingLeadershipChoice: null,
   pendingResourceTokenChoices: [],
@@ -69,6 +76,10 @@ const BASE_RULESET_REGROUPING = {
   pendingHeroRespawn: [],
   pendingCombatDeckSearch: [],
   pendingInstallationDecision: null,
+  pendingFreeUnitPlacement: null,
+  pendingPsiDisruptor: null,
+  leadershipCardsRevealedThisPhase: [],
+  pendingLeadershipCardResolutions: [],
 } satisfies Omit<RegroupingFrame, '@kind' | 'step' | 'owesDiscard' | 'pendingStrategyChoices'>
 
 /** The same, for `ExecutionFrame`. */

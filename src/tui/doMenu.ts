@@ -35,6 +35,10 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       return `Setup — step ${frame.step}`
     }
     case 'PlanningFrame':
+      // BW10.13 (Khala Devotee): the last end-of-Planning pause, after every placement.
+      // `?.` because an older server's frame doesn't carry the field.
+      if (frame.pendingOrderStackRotationChoices?.length > 0)
+        return `Planning closing — order-stack rotation owed by ${frame.pendingOrderStackRotationChoices.join(', ')} (Khala Devotee)`
       return 'Planning — place an order'
     case 'ExecutionFrame':
       return frame.revealed
@@ -44,7 +48,9 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       // M10.4 (`SPO-BG-060`): once the special-order discount is claimed it can't be claimed
       // again this order — worth a banner note the same way `unitsBuilt` already is.
       const discount = frame.specialDiscountUsed ? ' · special discount used' : ''
-      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${discount} · pass advances`
+      // BW10.11 (Make Do With Little): the once-per-order free worker/transport.
+      const free = frame.freeBuildUsed ? ' · free build used' : ''
+      return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${discount}${free} · pass advances`
     }
     case 'ResearchFrame': {
       // M10.2: a Research order's own sub-step cursor. At SPECIAL_CAPABILITY the step is
@@ -81,8 +87,22 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
         ? `${base} — skirmish ${p.skirmishIndex} awaits: ${facets.join('; ')}`
         : `${base} — skirmish ${p.skirmishIndex} resolution pending`
     }
-    case 'RegroupingFrame':
+    case 'RegroupingFrame': {
+      // BW11 Stage III decisions hold Step 5 until they drain — say who they wait on.
+      const owed: string[] = []
+      if (frame.pendingLeadershipCardResolutions?.length > 0)
+        owed.push(`Leadership card resolution from ${frame.pendingLeadershipCardResolutions.join(', ')}`)
+      if (frame.pendingFreeUnitPlacement)
+        owed.push(`${frame.pendingFreeUnitPlacement.remaining} free unit(s) from ${frame.pendingFreeUnitPlacement.player}`)
+      if (frame.pendingPsiDisruptor)
+        owed.push(
+          frame.pendingPsiDisruptor['@kind'] === 'ChoosingPlanet'
+            ? `Psi-Disruptor planet choice from ${frame.pendingPsiDisruptor.player}`
+            : `Psi-Disruptor retreat from ${frame.pendingPsiDisruptor.retreatQueue[0] ?? '?'}`,
+        )
+      if (owed.length > 0) return `Regrouping — waiting on ${owed.join('; ')}`
       return 'Regrouping — play event cards / discard to hand limit'
+    }
     case 'GameOverFrame':
       return `Game over — ${labelVictory(frame.resolution)}: ${frame.winners.join(', ')}`
     default:

@@ -9,7 +9,7 @@ export interface RedactedEvent {
 
 /**
  * Every RedactedEvent kind the engine emits — the formatter must cover each. Not "the base game":
- * since engine BW1-BW10 the list includes 56 Brood War kinds a base-ruleset game never produces.
+ * since engine BW1-BW11 the list includes 85 Brood War kinds a base-ruleset game never produces.
  * They are all listed anyway, because the roster's job is to match the engine's sealed hierarchy
  * exactly (`model/wireManifest.test.ts` diffs it against the engine's own generated manifest), not
  * to predict which ones a given game will use.
@@ -212,6 +212,40 @@ export const EVENT_KINDS = [
   'TechnologyGrantedByHeroGain',
   'CombatDeckSearchPending',
   'CombatCardSearchedByHero',
+  // The remaining Stage II Leadership cards (BW10.11-BW10.13).
+  'FreeBuildClaimed',
+  'ConquestPointTokenPlacementPending',
+  'ConquestPointTokenPlaced',
+  'OrderStackRotationChoicesOpened',
+  'OrderStackRotated',
+  'OrderStackRotationDeclined',
+  // Stage III Leadership cards (BW11) — Zerg.
+  'LeadershipCardArmed',
+  'ArmedLeadershipCardsExpired',
+  'OrderExecutedAsSpecialByLeadershipCard',
+  'LeadershipBuildOrderFinished',
+  // Stage III Leadership cards (BW11) — Terran.
+  'ConquestPointsLost',
+  'BuildingsGrantedByLeadershipCard',
+  'FreeUnitPlacementPending',
+  'FreeLeadershipUnitPlaced',
+  'FreeUnitPlacementEnded',
+  'PsiDisruptorPlanetChoicePending',
+  'PsiDisruptorImpossible',
+  'PsiDisruptorPlanetChosen',
+  'PsiDisruptorRetreatResolved',
+  'PsiDisruptorResolved',
+  // Stage III Leadership cards (BW11) — Protoss.
+  'LeadershipCardResolutionPending',
+  'TransportImmunityGranted',
+  'TransportImmunityCountedDown',
+  'TransportsPlacedByLeadershipCard',
+  'UltimateSacrificeResolved',
+  'VictoryChecksSkippedByLeadershipCard',
+  'DoubleOrderPlacementGranted',
+  'BonusOrderPlacementDeclined',
+  // Brood War Event cards (BW11).
+  'DesperateMeasuresUsed',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

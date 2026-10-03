@@ -181,6 +181,7 @@ describe('topFrame / findFrame — head-is-current ordering', () => {
     modulePurchased: false,
     specialDiscountUsed: false,
     builtThisOrder: [],
+    freeBuildUsed: false,
   }
 
   function viewWithStack(stack: (BuildFrame | ExecutionFrame)[]) {

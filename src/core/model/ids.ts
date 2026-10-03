@@ -61,6 +61,13 @@ export interface GuardTokenId {
   index: number
 }
 
+/** `engine.state.ConquestPointTokenId` (BW10.12, Tactical Mastery) — mirrors {@link GuardTokenId}.
+ *  `owner` is bookkeeping only: once placed, the token benefits whoever controls its area. */
+export interface ConquestPointTokenId {
+  owner: PlayerId
+  index: number
+}
+
 /** `engine.catalog.InstallationDefId` (`INST-BW-040`) — the catalog key for one installation TYPE
  *  (`infested_command_center`, `cerebrate_token`, `overmind_token`, `warp_gate_token`). A
  *  single-component record, so the codec unwraps it to a bare string, like `UnitDefId`. */

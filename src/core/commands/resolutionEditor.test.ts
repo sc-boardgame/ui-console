@@ -131,6 +131,16 @@ describe('toResolution / selectionFrom', () => {
       model: 'endDrawsNear',
       wire: { '@kind': 'ExecuteAnotherEventCardChoice', card: 12 },
     },
+    {
+      name: 'ReceiveResourceTokensAndFreeTechnologyChoice (chosen token)',
+      model: 'tokensAndTechnology',
+      wire: { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: 'GAS', takeTechnology: true },
+    },
+    {
+      name: 'ReceiveResourceTokensAndFreeTechnologyChoice (fixed tokens, keeps chosenTokenType present-but-null)',
+      model: 'tokensAndTechnology',
+      wire: { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: null, takeTechnology: false },
+    },
   ]
 
   for (const c of cases) {

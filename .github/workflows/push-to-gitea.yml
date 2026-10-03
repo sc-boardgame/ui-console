@@ -1,6 +1,6 @@
 name: Push to Gitea Repository
 
-# GitHub is the source of truth. This job mirrors every branch and tag push to the self-hosted
+# GitHub is the source of truth. This job mirrors default-branch and tag pushes to the self-hosted
 # Gitea. Same shape as the server, ui-browser and 501st-System mirrors.
 #
 # ── Why this repo needs one even though it builds nothing ────────────────────────────────────
@@ -27,12 +27,11 @@ name: Push to Gitea Repository
 
 on:
   push:
+    # Only what Gitea needs: the default branch (ui-browser's Gitea build checks out main commits)
+    # and tags. Feature and bot branches get rebased and force-pushed, which this no-force-push
+    # mirror would reject.
     branches:
-      - "**"
-      # Bot branches are force-pushed on every refresh, which this no-force-push mirror rejects.
-      # Gitea never needs them: it builds from the default branch and tags.
-      - "!release-please--**"
-      - "!renovate/**"
+      - main
     tags:
       - "*"
 

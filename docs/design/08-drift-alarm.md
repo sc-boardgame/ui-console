@@ -32,8 +32,8 @@ instead of silently drifting.
   cheap enough to never need per-variant maintenance. A non-record variant throws — it would
   need a manifest-shape rethink, not silent tolerance.
 - **`docs/data/wire-manifest.json`** — the committed copy
-  (`manifestVersion: 1`; currently 66 commands, 117 redacted events, 130 rejections, as of
-  rulesEngine `70a79f8` — the Accelerated Progress two-command split, `cf028d6`, is the most
+  (`manifestVersion: 1`; 66 commands, 117 redacted events, 130 rejections as of
+  rulesEngine `70a79f8` — 111/202/205 as of `6c077f2`, see below — the Accelerated Progress two-command split, `cf028d6`, is the most
   recent variant-adding change: `Command.ResolveDrawnEventCard`,
   `RedactedEvent.EventCardDrawnForImmediateExecution`, and three rejections).
 - **`engine.WireManifestTest`** — fails the build when the committed file no longer matches
@@ -111,6 +111,23 @@ This run also reaffirmed the loop's core promise: the alarm named every drifted 
 list exactly, in both directions, so nothing was caught by surprise later — the only surprises
 were the un-alarmed frame/enum/catalog items above, all of which the manifest explicitly
 disclaims covering.
+
+**The rulesEngine `6c077f2` catch-up** (BW10.10–BW11: the remaining Stage II Leadership cards,
+all twelve Stage III cards, the Brood War Event-card catalog seam, Encrypted Data Chip/Xel'Naga
+Artifact and Desperate Measures) ran the loop again from the
+`1af0191` pin: the alarm named **12** missing commands, **29** missing events and **14** missing
+rejections (no field-list changes), restoring green at **111/202/205**. Un-alarmed shape drift,
+reconciled by hand against `api-reference.md` §8/§9: `PlanningFrame.pendingOrderStackRotationChoices`
+/`doubleOrderPlacers`, `BuildFrame.freeBuildUsed`, four `RegroupingFrame` fields
+(`pendingFreeUnitPlacement`, the sealed `pendingPsiDisruptor`, `leadershipCardsRevealedThisPhase`,
+`pendingLeadershipCardResolutions`), `Player.armedLeadershipCards`, `GameState.conquestPointTokens`/
+`transportImmunity`, two new nested `LeadershipCardResolution` variants (`DestroysTransports`,
+`ChoosesPlanet`), a new `EventCardResolution.ReceiveResourceTokensAndFreeTechnologyChoice` (with
+its `EventCardEffect` kind and a pick-style editor model), sixteen new `LeadershipCardEffect`
+kinds, and catalog schemaVersion 65 → 75 (`EventCardDefJson.availability`,
+`broodWarEventDeckRemovalCounts`). The catalog half now has its
+own golden-backed check, `model/catalogGolden.test.ts`, which fails when the engine adds a
+Leadership-card effect kind this client does not name.
 
 ## What the alarm explicitly does NOT cover: nested record components
 

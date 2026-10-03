@@ -1101,6 +1101,127 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     if (found == null) return `${who(ctx, player)} searched their Combat deck${tail}`
     return `${who(ctx, player)} searched out ${labelCard(found, ctx.catalog)}${tail}`
   },
+
+  // ── Brood War: the remaining Stage II Leadership cards (engine BW10.11-BW10.13) ──
+  // Redacted to `(owner)`: the engine flattens the `OrderId` away. The unpaid `WorkersBuilt` /
+  // `TransportBuilt` that always follows names what was built.
+  FreeBuildClaimed: (ev, ctx) =>
+    `${who(ctx, actorOf(ev))} claimed the free worker or transport (Make Do With Little)`,
+  // Informational: the debt is derived live, and the Regrouping cascade holds at Step 5 until paid.
+  ConquestPointTokenPlacementPending: (ev, ctx) => {
+    const tokens = get<number>(ev, 'tokens') ?? '?'
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} must place ${tokens} special conquest-point token(s) (${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)})`
+  },
+  ConquestPointTokenPlaced: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} placed a special conquest-point token in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))} — it now provides 1 extra conquest point`,
+  // The phase is paused on this roster (`ExecutionPhaseBegan` waits), so say who it waits on.
+  OrderStackRotationChoicesOpened: (ev) =>
+    `planning is closing — ${arr<string>(ev, 'pendingOrderStackRotationChoices').join(', ') || 'nobody'} may rotate an order stack (Khala Devotee)`,
+  OrderStackRotated: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} moved the bottom order token on ${pname(ctx, get<string>(ev, 'planet') ?? '?')} to the top of its stack`,
+  OrderStackRotationDeclined: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} declined the order-stack rotation`,
+
+  // ── Brood War: Stage III Leadership cards (engine BW11) ─────────────────────
+  // `effect` is `ArmedLeadershipEffect(window, planets)`; both are public.
+  LeadershipCardArmed: (ev, ctx) => {
+    const effect = get<{ window?: string; planets?: string[] }>(ev, 'effect')
+    const window =
+      effect?.window === 'NEXT_PLANNING_PHASE'
+        ? 'the next Planning phase'
+        : effect?.window === 'NEXT_ACTION_PHASE'
+          ? 'the next Action phase'
+          : 'a later phase'
+    const planets = (effect?.planets ?? []).map((p) => pname(ctx, p))
+    const where = planets.length > 0 ? ` on ${planets.join(', ')}` : ''
+    return `${possName(ctx, get<string>(ev, 'player') ?? '?')} ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} is armed for ${window}${where}`
+  },
+  // `expired` is a `Map<PlayerId, Set<LeadershipCardId>>` → `[{key, value: [...]}]` on the wire.
+  ArmedLeadershipCardsExpired: (ev, ctx) => {
+    const expired = arr<{ key?: string; value?: LeadershipCardIdJson[] }>(ev, 'expired')
+    const parts = expired.map(
+      (e) => `${possName(ctx, e.key ?? '?')} ${(e.value ?? []).map((c) => labelLeadershipCard(c, ctx.catalog)).join(', ') || 'cards'}`,
+    )
+    return `armed Leadership effects expired: ${parts.join('; ') || 'none'}`
+  },
+  OrderExecutedAsSpecialByLeadershipCard: (ev, ctx) => {
+    const order = get<OrderId>(ev, 'order')
+    const asType = get<string>(ev, 'asType') ?? '?'
+    return `${order ? labelOrder(order) : 'an order'} executes as a special ${asType} order (${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)})`
+  },
+  // Teeming Spawn's Build order has no token — its synthetic `OrderId` carries index -1, so name
+  // the owner rather than print a nonsense order index.
+  LeadershipBuildOrderFinished: (ev, ctx) => {
+    const order = get<OrderId>(ev, 'order')
+    return `${possName(ctx, order?.owner ?? '?')} Leadership-card Build order finished`
+  },
+  ConquestPointsLost: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} lost ${get<number>(ev, 'amount') ?? 0} conquest point(s)`,
+  // `buildingLevels` is a `Map<BuildingType, Integer>` → `[{key, value}]`.
+  BuildingsGrantedByLeadershipCard: (ev, ctx) => {
+    const levels = arr<{ key?: string; value?: number }>(ev, 'buildingLevels')
+    const list = levels.map((e) => `${e.key ?? '?'} ${e.value ?? '?'}`).join(', ')
+    return `${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} raised ${possName(ctx, get<string>(ev, 'player') ?? '?')} buildings${list ? ` to ${list}` : ''}`
+  },
+  FreeUnitPlacementPending: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} may place ${get<number>(ev, 'remaining') ?? '?'} free unit(s) (${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)})`,
+  FreeLeadershipUnitPlaced: (ev, ctx) => {
+    const unit = get<UnitId>(ev, 'unit')
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} placed a free ${unit ? labelUnit(unit, ctx.catalog) : 'unit'} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`
+  },
+  FreeUnitPlacementEnded: (ev, ctx) => {
+    const unplaced = get<number>(ev, 'unplaced') ?? 0
+    const tail = unplaced > 0 ? ` — ${unplaced} forfeited (no legal area left)` : ''
+    return `${possName(ctx, get<string>(ev, 'player') ?? '?')} free unit placement ended${tail}`
+  },
+  PsiDisruptorPlanetChoicePending: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} must choose a planet for the Psi-Disruptor`,
+  PsiDisruptorImpossible: (ev, ctx) =>
+    `${possName(ctx, get<string>(ev, 'player') ?? '?')} Psi-Disruptor had no planet to target (no unit on the board)`,
+  PsiDisruptorPlanetChosen: (ev, ctx) => {
+    const queue = arr<string>(ev, 'retreatQueue')
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} aimed the Psi-Disruptor at ${pname(ctx, get<string>(ev, 'planet') ?? '?')} — ${queue.length > 0 ? `${queue.join(', ')} must retreat` : 'no opponent is there'}`
+  },
+  PsiDisruptorRetreatResolved: (ev, ctx) =>
+    `${possName(ctx, get<string>(ev, 'player') ?? '?')} Psi-Disruptor retreat is done`,
+  PsiDisruptorResolved: () => 'the Psi-Disruptor is fully resolved',
+  LeadershipCardResolutionPending: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} must resolve ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)}`,
+  TransportImmunityGranted: (ev, ctx) =>
+    `${possName(ctx, get<string>(ev, 'player') ?? '?')} transports can't be destroyed for ${get<number>(ev, 'regroupingPhasesLeft') ?? '?'} Regrouping phase(s) (${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)})`,
+  TransportImmunityCountedDown: (ev, ctx) => {
+    const left = get<number>(ev, 'regroupingPhasesLeft') ?? 0
+    const owner = possName(ctx, get<string>(ev, 'player') ?? '?')
+    return left > 0
+      ? `${owner} transport immunity: ${left} Regrouping phase(s) left`
+      : `${owner} transport immunity has ended`
+  },
+  // `transportRoutes` is a `Map<TransportId, RouteId>` → `[{key, value}]`.
+  TransportsPlacedByLeadershipCard: (ev, ctx) => {
+    const routes = arr<{ value: number }>(ev, 'transportRoutes')
+    const routeList = routes.map((e) => `r${e.value}`).join(', ')
+    return `${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} placed ${routes.length} transport(s) for ${who(ctx, get<string>(ev, 'player') ?? '?')}${routeList ? ` (${routeList})` : ''}`
+  },
+  // The destruction itself is the `UnitDestroyed` events around this one.
+  UltimateSacrificeResolved: (ev, ctx) => {
+    const unit = get<UnitId>(ev, 'sacrificed')
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} sacrificed ${unit ? labelUnit(unit, ctx.catalog) : 'a unit'} to wipe ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}`
+  },
+  VictoryChecksSkippedByLeadershipCard: (ev, ctx) =>
+    `${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} skips this Regrouping phase's victory checks`,
+  DoubleOrderPlacementGranted: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} may place two orders per turn this Planning phase (${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)})`,
+  BonusOrderPlacementDeclined: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} skipped a bonus order placement`,
+
+  // ── Brood War Event cards (engine BW11) ─────────────────────────────────────
+  DesperateMeasuresUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const order = get<OrderId>(ev, 'order')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${who(ctx, player)} used ${cardLabel} to execute ${order ? labelOrder(order) : 'a gold order'} outside ${poss(ctx, player)} Special Order Pool`
+  },
 }
 
 /** Confirms every kind in `EVENT_KINDS` has a formatter — used by the exhaustiveness test. */

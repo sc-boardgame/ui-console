@@ -303,6 +303,10 @@ function syntheticValue(kind: FieldSpec['kind']): unknown {
       return { '@kind': 'DestroyUnit', unit: { owner: 'raynor', type: 'terran_marine', index: 0 } }
     case 'collateralDamageChoice':
       return { '@kind': 'DestroyBase' }
+    case 'transportIdSet':
+      return [{ owner: 'raynor', index: 0 }]
+    case 'routeIdSet':
+      return [4, 5]
   }
 }
 

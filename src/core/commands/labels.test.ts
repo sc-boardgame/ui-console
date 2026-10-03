@@ -506,6 +506,10 @@ describe('no user-visible label ever contains the text `undefined`', () => {
         return { '@kind': 'DestroyUnit', unit: { type: 'terran_marine', index: 3 } }
       case 'collateralDamageChoice':
         return { '@kind': 'DestroyBase' }
+      case 'transportIdSet':
+        return [{ owner: 'raynor', index: 0 }]
+      case 'routeIdSet':
+        return [4, 5]
     }
   }
 
@@ -579,6 +583,8 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       { '@kind': 'ChooseOpponentsEventCardChoice', card: 5 },
       { '@kind': 'GainConquestPointChoice' },
       { '@kind': 'ExecuteAnotherEventCardChoice', card: 5 },
+      { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: 'MINERAL', takeTechnology: true },
+      { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: null, takeTechnology: false },
     ] as const
     for (const res of resolutions) {
       const text = describeResolution(res as never, ctx)
@@ -660,5 +666,49 @@ describe('unit labels name the area the unit stands in', () => {
     const cmd = { '@type': 'DestroyUnit', player: 'raynor', unit: marine(99) }
     expect(labelCommand(cmd as never, withView)).toBe('destroy Marine #99')
     expect(labelCommand(cmd as never, withoutView)).toBe('destroy Marine #99')
+  })
+})
+
+describe('labelCommand — Stage II/III Leadership-card commands (rulesEngine BW10.11-BW11)', () => {
+  const ctx: LabelCtx = {}
+  const MENGSK_III = { faction: 'KERRIGAN', stage: 'III', index: 0 } as const
+
+  it("UseReturnToAiur's canonical candidates read differently", () => {
+    const none = labelCommand({ '@type': 'UseReturnToAiur', player: 'p1', destroyedFirst: [], routes: [] }, ctx)
+    const greedy = labelCommand({ '@type': 'UseReturnToAiur', player: 'p1', destroyedFirst: [], routes: [1, 2] }, ctx)
+    const recycled = labelCommand(
+      { '@type': 'UseReturnToAiur', player: 'p1', destroyedFirst: [{ owner: 'p1', index: 0 }], routes: [1, 2] },
+      ctx,
+    )
+    expect(new Set([none, greedy, recycled]).size).toBe(3)
+    expect(none).toBe('Return To Aiur: place no transports')
+    expect(recycled).toContain('destroy transport #0 of p1 first')
+  })
+
+  it('ChooseLeadershipCard renders the two BW11 resolutions', () => {
+    expect(
+      labelCommand(
+        { '@type': 'ChooseLeadershipCard', player: 'p1', card: MENGSK_III, resolution: { '@kind': 'ChoosesPlanet', planet: 'char' } },
+        ctx,
+      ),
+    ).toContain('(targeting char)')
+    expect(
+      labelCommand(
+        { '@type': 'ChooseLeadershipCard', player: 'p1', card: MENGSK_III, resolution: { '@kind': 'DestroysTransports', transports: [] } },
+        ctx,
+      ),
+    ).toContain('(destroying no transports)')
+  })
+
+  it('RotateOrderStack and the free build name what they act on', () => {
+    expect(labelCommand({ '@type': 'RotateOrderStack', player: 'p1', planet: 'char' }, ctx)).toBe(
+      'move the bottom order token on char to the top of its stack',
+    )
+    expect(
+      labelCommand(
+        { '@type': 'BuildFreeWorker', player: 'p1', order: { owner: 'p1', type: 'BUILD', special: false, index: 0 } },
+        ctx,
+      ),
+    ).toBe('build a free worker (Make Do With Little, BUILD order[0] of p1)')
   })
 })

@@ -37,6 +37,8 @@ import type {
 import { idKey, mapGet } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
 import { unitArea } from '../model/view.js'
+import { FACTION_RACE } from '../model/enums.js'
+import type { ResourceType } from '../model/enums.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
 import { labelCost, labelRoute, labelUnit } from '../format/idLabels.js'
@@ -208,7 +210,22 @@ export type ResolutionModel =
        */
       needingResolution: EventCardChoice[]
     }
+  | {
+      /** BW11 Encrypted Data Chip / Xel'Naga Artifact: at most four complete answers (token type ×
+       *  take-or-decline the technology), so it is a pick, offered as the engine enumerated it. */
+      kind: 'tokensAndTechnology'
+      /** The printed free technology for the viewer's race, when the catalog can say. */
+      technology: string | undefined
+      options: OptionList<TokensAndTechnologyChoice>
+    }
   | { kind: 'none' }
+
+/** One complete `ReceiveResourceTokensAndFreeTechnologyChoice` answer. */
+export interface TokensAndTechnologyChoice {
+  chosenTokenType: ResourceType | null
+  takeTechnology: boolean
+  label: string
+}
 
 // ── selections (what the frontend collects) ──────────────────────────────────
 
@@ -231,6 +248,7 @@ export type ResolutionSelection =
   | { kind: 'purchaseTechnology'; techName: string; payment: PaymentWire; addOneToHand: boolean }
   | { kind: 'chooseOpponentsEventCard'; card: EventCardId }
   | { kind: 'endDrawsNear'; executeCard: EventCardId | null }
+  | { kind: 'tokensAndTechnology'; chosenTokenType: ResourceType | null; takeTechnology: boolean }
 
 /**
  * A selection → its exact wire `EventCardResolution`. Deliberately total and mechanical: the
@@ -299,6 +317,12 @@ export function toResolution(model: ResolutionModel, selection: ResolutionSelect
       return selection.executeCard === null
         ? { '@kind': 'GainConquestPointChoice' }
         : { '@kind': 'ExecuteAnotherEventCardChoice', card: selection.executeCard }
+    case 'tokensAndTechnology':
+      return {
+        '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice',
+        chosenTokenType: selection.chosenTokenType,
+        takeTechnology: selection.takeTechnology,
+      }
   }
 }
 
@@ -355,6 +379,13 @@ export function selectionFrom(candidate: EventCardResolution): ResolutionSelecti
       return { kind: 'endDrawsNear', executeCard: null }
     case 'ExecuteAnotherEventCardChoice':
       return { kind: 'endDrawsNear', executeCard: candidate.card }
+    case 'ReceiveResourceTokensAndFreeTechnologyChoice':
+      return {
+        kind: 'tokensAndTechnology',
+        // `?? null`: the codec's Optional convention is present-but-null, but tolerate absence.
+        chosenTokenType: candidate.chosenTokenType ?? null,
+        takeTechnology: candidate.takeTechnology,
+      }
   }
 }
 
@@ -474,6 +505,8 @@ export function resolutionNoun(kind: EventCardResolution['@kind'] | undefined): 
     case 'GainConquestPointChoice':
     case 'ExecuteAnotherEventCardChoice':
       return 'branches'
+    case 'ReceiveResourceTokensAndFreeTechnologyChoice':
+      return 'choices'
     default:
       return 'resolutions'
   }
@@ -512,6 +545,7 @@ const RESOLUTION_BEARING_EFFECTS: ReadonlySet<EventCardEffectKind> = new Set([
   'DiscardsOpponentsEventCard',
   'StealsAndExecutesOpponentsEventCard',
   'OffersConquestPointOrExecutesAnotherEventCard',
+  'GrantsResourceTokensThenOffersFreeRaceTechnology',
 ])
 
 /** Whether this design's effect needs an `EventCardResolution` at all (most do not). */
@@ -574,6 +608,8 @@ export function needsResolutionEditor(def: EventCardDefJson | undefined): boolea
       case 'DiscardsOpponentsEventCard':
       case 'StealsAndExecutesOpponentsEventCard':
       case 'OffersConquestPointOrExecutesAnotherEventCard':
+      // BW11: token type (at most two) × take-or-decline — every candidate is a complete answer.
+      case 'GrantsResourceTokensThenOffersFreeRaceTechnology':
         return false
       default:
         continue
@@ -862,6 +898,8 @@ export function resolutionModelsFor(
         return [{ kind: 'chooseOpponentsEventCard', cards: opponentsCards(candidates, ctx) }]
       case 'OffersConquestPointOrExecutesAnotherEventCard':
         return [endDrawsNearModel(card, candidates, num(effect, 'conquestPoints', 1), ctx)]
+      case 'GrantsResourceTokensThenOffersFreeRaceTechnology':
+        return [tokensAndTechnologyModel(effect, candidates, ctx)]
       default:
         continue
     }
@@ -952,6 +990,40 @@ function ownedCardLabel(id: EventCardId, ctx: ResolutionCtx): string {
  *     cannot build their inner resolution; the offered candidate list the engine enumerated is
  *     the way to play one. Recorded as a known limitation in docs/design/05-command-layer.md.
  */
+/** The viewer's race's printed free technology, from the effect's `technologyByRace` rows. */
+function freeRaceTechnology(effect: EventCardEffectJson, ctx: ResolutionCtx): string | undefined {
+  const rows = effect['technologyByRace']
+  if (!Array.isArray(rows) || !ctx.player || !ctx.view) return undefined
+  const faction = mapGet(ctx.view.state.players, ctx.player)?.faction
+  const race = faction ? FACTION_RACE[faction] : undefined
+  const row = (rows as { id?: string; value?: string }[]).find((r) => r.id === race)
+  return typeof row?.value === 'string' ? row.value : undefined
+}
+
+function tokensAndTechnologyModel(
+  effect: EventCardEffectJson,
+  candidates: readonly EventCardResolution[],
+  ctx: ResolutionCtx,
+): ResolutionModel {
+  const technology = freeRaceTechnology(effect, ctx)
+  const rows: TokensAndTechnologyChoice[] = []
+  for (const c of candidates) {
+    if (c['@kind'] !== 'ReceiveResourceTokensAndFreeTechnologyChoice') continue
+    const chosenTokenType = c.chosenTokenType ?? null
+    const token = chosenTokenType ? `1 ${chosenTokenType === 'MINERAL' ? 'mineral' : 'gas'} token, ` : ''
+    const tech = c.takeTechnology ? `take ${technology ? `"${technology}"` : 'the free technology'}` : 'decline the technology'
+    rows.push({ chosenTokenType, takeTechnology: c.takeTechnology, label: `${token}${tech}` })
+  }
+  return {
+    kind: 'tokensAndTechnology',
+    technology,
+    options: cappedList(
+      distinctBy(rows, (r) => `${r.chosenTokenType}|${r.takeTechnology}`),
+      'choices',
+    ),
+  }
+}
+
 function endDrawsNearModel(
   self: EventCardId,
   candidates: readonly EventCardResolution[],

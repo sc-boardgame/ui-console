@@ -271,7 +271,7 @@ describe('iteration 5 — Event-card rejection messages (M11.1–M11.6)', () => 
 
   it('NoPlanningPhaseChoiceOwed', () => {
     const r: Rejection = { '@kind': 'NoPlanningPhaseChoiceOwed', rule: 'PLAN_BG_XXX' }
-    expect(formatRejection(r, ctx)[1]).toBe("you don't owe a Preemptive/Unexpected Action choice")
+    expect(formatRejection(r, ctx)[1]).toBe("you don't owe a Preemptive/Unexpected Action or order-stack rotation choice")
   })
 
   it('PreemptiveActionChoicePending', () => {
@@ -411,5 +411,33 @@ describe('Brood War rejections — the field-reading messages', () => {
     const line = formatRejection(r, ctx)[1]
     expect(line).toContain('that unit')
     expect(line).not.toContain('undefined')
+  })
+})
+
+describe('Brood War Stage II/III Leadership-card rejections (rulesEngine BW10.11-BW11)', () => {
+  it('NoOrderStackOnPlanet names the planet', () => {
+    const r: Rejection = { '@kind': 'NoOrderStackOnPlanet', planet: 'char', rule: 'LEAD_BW_050' }
+    expect(formatRejection(r, ctx)[1]).toBe('char has no order stack to rotate')
+  })
+
+  it('OpponentOrderCapReached quotes the cap and the planet', () => {
+    const r: Rejection = { '@kind': 'OpponentOrderCapReached', planet: 'char', cap: 1, rule: 'LEAD_BW_050' }
+    expect(formatRejection(r, ctx)[1]).toBe(
+      "Subtle Influence caps you at 1 order(s) on char this Planning phase, and you've reached it",
+    )
+  })
+
+  it('IllegalConquestPointTokenArea uses the shared planet/area rendering', () => {
+    const r: Rejection = { '@kind': 'IllegalConquestPointTokenArea', planet: 'char', areaIndex: 2, rule: 'REGR_BG_110' }
+    expect(formatRejection(r, ctx)[1]).toContain('char/area 2')
+  })
+
+  it('OrderTypeOverrideNotGranted labels the order', () => {
+    const r: Rejection = {
+      '@kind': 'OrderTypeOverrideNotGranted',
+      order: { owner: 'raynor', type: 'BUILD', special: false, index: 0 },
+      rule: 'LEAD_BW_050',
+    }
+    expect(formatRejection(r, ctx)[1]).toContain('BUILD order[0] of raynor')
   })
 })

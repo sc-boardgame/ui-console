@@ -820,7 +820,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(173)
+    expect(EVENT_KINDS.length).toBe(202)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')
@@ -845,5 +845,113 @@ describe('z-axis routes name which planet holds which end', () => {
         ctx('p2'),
       ),
     ).toBe('you created z-axis route r3: major antiga_prime/NORTH ↔ minor helios/EAST')
+  })
+})
+
+// rulesEngine BW10.11-BW11 (the remaining Stage II and all Stage III Leadership cards): 28 new
+// kinds. Shapes taken from rulesEngine `view/RedactedEvent.java` at the pinned `.engine-ref`; these
+// pin the ones that read nested values (maps, sealed records, the flattened `owner`).
+describe('Brood War Stage II/III Leadership-card events', () => {
+  const k = ctx('kerrigan')
+  const CARD = { faction: 'TASSADAR', stage: 'III', index: 2 }
+
+  it('FreeBuildClaimed reads the flattened `owner` the redacted event carries', () => {
+    expect(formatEvent({ '@kind': 'FreeBuildClaimed', owner: 'raynor' }, k)).toBe(
+      'raynor claimed the free worker or transport (Make Do With Little)',
+    )
+  })
+
+  it('order-stack rotation: the roster, the rotation, the decline', () => {
+    expect(
+      formatEvent({ '@kind': 'OrderStackRotationChoicesOpened', pendingOrderStackRotationChoices: ['raynor'] }, k),
+    ).toBe('planning is closing — raynor may rotate an order stack (Khala Devotee)')
+    expect(formatEvent({ '@kind': 'OrderStackRotated', player: 'kerrigan', planet: 'char' }, k)).toBe(
+      'you moved the bottom order token on char to the top of its stack',
+    )
+    expect(formatEvent({ '@kind': 'OrderStackRotationDeclined', player: 'raynor' }, k)).toBe(
+      'raynor declined the order-stack rotation',
+    )
+  })
+
+  it('ConquestPointTokenPlaced names the area', () => {
+    expect(
+      formatEvent(
+        { '@kind': 'ConquestPointTokenPlaced', player: 'raynor', token: { owner: 'raynor', index: 0 }, planet: 'char', areaIndex: 1 },
+        k,
+      ),
+    ).toBe('raynor placed a special conquest-point token in char area 1 — it now provides 1 extra conquest point')
+  })
+
+  it('LeadershipCardArmed reads the ArmedLeadershipEffect window and planets', () => {
+    expect(
+      formatEvent(
+        { '@kind': 'LeadershipCardArmed', player: 'raynor', card: CARD, effect: { window: 'NEXT_PLANNING_PHASE', planets: ['char'] } },
+        k,
+      ),
+    ).toBe("raynor's Leadership card TASSADAR III/2 is armed for the next Planning phase on char")
+  })
+
+  it('ArmedLeadershipCardsExpired reads the Map<PlayerId, Set<LeadershipCardId>> wire form', () => {
+    expect(formatEvent({ '@kind': 'ArmedLeadershipCardsExpired', expired: [{ key: 'kerrigan', value: [CARD] }] }, k)).toBe(
+      'armed Leadership effects expired: your Leadership card TASSADAR III/2',
+    )
+  })
+
+  it("LeadershipBuildOrderFinished never prints the synthetic order's -1 index", () => {
+    const line = formatEvent(
+      { '@kind': 'LeadershipBuildOrderFinished', order: { owner: 'raynor', type: 'BUILD', special: false, index: -1 } },
+      k,
+    )
+    expect(line).toBe("raynor's Leadership-card Build order finished")
+  })
+
+  it('BuildingsGrantedByLeadershipCard / TransportsPlacedByLeadershipCard read their wire maps', () => {
+    expect(
+      formatEvent(
+        { '@kind': 'BuildingsGrantedByLeadershipCard', player: 'raynor', card: CARD, buildingLevels: [{ key: 'FIRST', value: 3 }] },
+        k,
+      ),
+    ).toBe("Leadership card TASSADAR III/2 raised raynor's buildings to FIRST 3")
+    expect(
+      formatEvent(
+        {
+          '@kind': 'TransportsPlacedByLeadershipCard',
+          player: 'kerrigan',
+          card: CARD,
+          transportRoutes: [{ key: { owner: 'kerrigan', index: 3 }, value: 4 }],
+        },
+        k,
+      ),
+    ).toBe('Leadership card TASSADAR III/2 placed 1 transport(s) for you (r4)')
+  })
+
+  it('Psi-Disruptor: the chosen planet names the retreat queue', () => {
+    expect(
+      formatEvent({ '@kind': 'PsiDisruptorPlanetChosen', player: 'raynor', planet: 'char', retreatQueue: ['kerrigan'] }, k),
+    ).toBe('raynor aimed the Psi-Disruptor at char — kerrigan must retreat')
+  })
+
+  it('FreeUnitPlacementEnded says how many placements were forfeited', () => {
+    expect(formatEvent({ '@kind': 'FreeUnitPlacementEnded', player: 'raynor', card: CARD, unplaced: 1 }, k)).toBe(
+      "raynor's free unit placement ended — 1 forfeited (no legal area left)",
+    )
+    expect(formatEvent({ '@kind': 'FreeUnitPlacementEnded', player: 'raynor', card: CARD, unplaced: 0 }, k)).toBe(
+      "raynor's free unit placement ended",
+    )
+  })
+
+  it('DesperateMeasuresUsed names the card and the order', () => {
+    expect(
+      formatEvent(
+        { '@kind': 'DesperateMeasuresUsed', player: 'raynor', card: 72, order: { owner: 'raynor', type: 'BUILD', special: true, index: 0 } },
+        k,
+      ),
+    ).toBe('raynor used event card #72 to execute special BUILD order[0] of raynor outside their Special Order Pool')
+  })
+
+  it('TransportImmunityCountedDown says when the immunity ends', () => {
+    expect(formatEvent({ '@kind': 'TransportImmunityCountedDown', player: 'raynor', regroupingPhasesLeft: 0 }, k)).toBe(
+      "raynor's transport immunity has ended",
+    )
   })
 })

@@ -240,6 +240,22 @@ export const REJECTION_KINDS = [
   'NoCombatDeckSearchPending',
   'CardNotInCombatDeckDrawPile',
   'NotAHeroStartOfBattleAbility',
+  // The remaining Stage II Leadership cards (BW10.11-BW10.13).
+  'NoFreeBuildGranted',
+  'FreeBuildAlreadyUsed',
+  'NoConquestPointTokenPlacementPending',
+  'IllegalConquestPointTokenArea',
+  'NoOrderStackOnPlanet',
+  // Stage III Leadership cards (BW11).
+  'OpponentOrderCapReached',
+  'OrderTypeOverrideNotGranted',
+  'NoFreeUnitPlacementPending',
+  'IllegalFreeUnitType',
+  'NoPsiDisruptorDecisionPending',
+  'NoFriendlyUnitOnPlanet',
+  'PsiDisruptorRetreatUnitsMismatch',
+  'NoLeadershipCardResolutionPending',
+  'NoBonusOrderPlacementPending',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

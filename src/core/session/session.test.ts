@@ -29,6 +29,8 @@ function makeView(player: string): PlayerView {
       eventDeck: [],
       installations: [],
       guardTokens: [],
+      conquestPointTokens: [],
+      transportImmunity: [],
     },
     orderStacks: [],
     drawnEventCardCounts: [],
@@ -469,7 +471,7 @@ function catalogClient(opts: {
     getView: () => {
       const view = makeView('player1')
       if (opts.viewBroodWar !== undefined) {
-        ;(view.state as { ruleset: { broodWar: boolean } }).ruleset = {
+        ;(view.state as { ruleset: { broodWar: boolean; variants: string[] } }).ruleset = {
           broodWar: opts.viewBroodWar,
           variants: [],
         }

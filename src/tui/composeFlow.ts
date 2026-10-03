@@ -193,6 +193,9 @@ async function promptFieldValue(
       return []
     case 'cardIdSet':
     case 'unitIdList':
+    // Return To Aiur's two sets: carried verbatim from `legal-commands`; start empty here.
+    case 'transportIdSet':
+    case 'routeIdSet':
       return []
     // `PlayEventCard.resolutions`: a map of `@kind`-tagged 13-variant unions. Prompting it
     // sub-field-wise would be a strictly worse experience than the editor the confirmation

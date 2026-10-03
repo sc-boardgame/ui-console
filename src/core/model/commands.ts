@@ -1,4 +1,4 @@
-// The full inbound Command union — all 99 variants, field-for-field from
+// The full inbound Command union — all 111 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
 // payment maps as `{key, value}[]`, Optionals as value-or-null).
 
@@ -85,6 +85,11 @@ export type LeadershipCardResolution =
       newFirstPlayer: PlayerId | null
     }
   | { '@kind': 'GrantsResourceTokensChoice'; tokens: MapEntry<ResourceType, number>[] }
+  /** The Swarm Flies (BW11): the enemy transports to destroy at reveal, at most one per route.
+   *  The empty set is legal and destroys nothing. */
+  | { '@kind': 'DestroysTransports'; transports: TransportId[] }
+  /** Teeming Spawn / Subtle Influence (BW11): the planet the card's effect targets. */
+  | { '@kind': 'ChoosesPlanet'; planet: PlanetId }
 
 /**
  * `engine.state.HeroRetaliationTarget` (BW10.5, Gantrithor's on-destruction trigger) — what the
@@ -136,7 +141,7 @@ export type Upgrade =
   | { '@kind': 'Module'; id: { race: Race; type: ModuleType } }
 
 /**
- * `engine.command.EventCardResolution`'s 13 wire variants (`@kind`-tagged, inbound nested union —
+ * `engine.command.EventCardResolution`'s 14 wire variants (`@kind`-tagged, inbound nested union —
  * carried inside `PlayEventCard.resolutions`). Verified against `engine/command/
  * EventCardResolution.java`: `GainConquestPointChoice` and `ExecuteAnotherEventCardChoice` are The
  * End Draws Near's two branches, two variants not one. `UndepleteAreaChoice.area` is an
@@ -169,6 +174,16 @@ export type EventCardResolution =
   | { '@kind': 'ChooseOpponentsEventCardChoice'; card: EventCardId }
   | { '@kind': 'GainConquestPointChoice' }
   | { '@kind': 'ExecuteAnotherEventCardChoice'; card: EventCardId }
+  /**
+   * BW11 (Encrypted Data Chip, Xel'Naga Artifact). `chosenTokenType` is present exactly when the
+   * card grants a token of the player's choice (Encrypted Data Chip), else `null`; the tokens
+   * always arrive. `takeTechnology` takes the printed free race technology, or declines it.
+   */
+  | {
+      '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice'
+      chosenTokenType: ResourceType | null
+      takeTechnology: boolean
+    }
 
 interface Base<T extends string> {
   '@type': T
@@ -718,6 +733,82 @@ export interface UseHeroStartOfBattleAbility extends Base<'UseHeroStartOfBattleA
   hero: UnitId
 }
 
+// ── Brood War: Stage II Leadership cards, continued (engine BW10.11-BW10.13) ──
+/**
+ * Make Do With Little (BW10.11): the one free worker of a Build order — `BuildWorkers`' own
+ * `UNITS`-step checks with `count = 1` and no payment. Shares its once-per-order allowance with
+ * {@link BuildFreeTransport} (`BuildFrame.freeBuildUsed`).
+ */
+export interface BuildFreeWorker extends Base<'BuildFreeWorker'> {
+  order: OrderId
+}
+/** Make Do With Little (BW10.11): the free-transport half of the same once-per-order grant. */
+export interface BuildFreeTransport extends Base<'BuildFreeTransport'> {
+  order: OrderId
+  route: RouteId
+}
+/** Tactical Mastery (BW10.12): place one owed special conquest-point token. Mandatory. */
+export interface PlaceConquestPointToken extends Base<'PlaceConquestPointToken'> {
+  planet: PlanetId
+  areaIndex: number
+}
+/**
+ * Khala Devotee (BW10.13, `PLAN-BG-080`): at the end of Planning, move `planet`'s bottom order
+ * token to the top of its stack. Any stack qualifies, whoever's tokens it holds.
+ */
+export interface RotateOrderStack extends Base<'RotateOrderStack'> {
+  planet: PlanetId
+}
+export type DeclineOrderStackRotation = Base<'DeclineOrderStackRotation'>
+
+// ── Brood War: Stage III Leadership cards (engine BW11) ──────────────────────
+/** Scorched Earth Policy: place one free Battlecruiser or Siege Tank in a friendly area. */
+export interface PlaceFreeLeadershipUnit extends Base<'PlaceFreeLeadershipUnit'> {
+  unit: string
+  planet: PlanetId
+  areaIndex: number
+}
+/** Psi-Disruptor: the planet (holding one of your units) every opponent must retreat from. */
+export interface ChoosePsiDisruptorPlanet extends Base<'ChoosePsiDisruptorPlanet'> {
+  planet: PlanetId
+}
+/**
+ * Psi-Disruptor: the head of the retreat queue moves EVERY unit he controls on the chosen planet
+ * (`units` must be exactly those) across `route` into `destAreaIndex` of the far planet.
+ */
+export interface RetreatFromPsiDisruptor extends Base<'RetreatFromPsiDisruptor'> {
+  units: UnitId[]
+  route: RouteId
+  destAreaIndex: number
+}
+/**
+ * Return To Aiur: optionally destroy some of your own transports first (only when you could not
+ * otherwise place all 8), then place one free transport on each of `routes`. Both are SETs on the
+ * wire; `legal-commands` offers a few canonical candidates, which the console submits verbatim.
+ */
+export interface UseReturnToAiur extends Base<'UseReturnToAiur'> {
+  destroyedFirst: TransportId[]
+  routes: RouteId[]
+}
+/** Ultimate Sacrifice: destroy `sacrificed`, then every non-hero unit in `areaIndex` of its planet. */
+export interface UseUltimateSacrifice extends Base<'UseUltimateSacrifice'> {
+  sacrificed: UnitId
+  areaIndex: number
+}
+/** The Will Of The Conclave: skip the optional second placement of one of your doubled turns. */
+export type DeclineBonusOrderPlacement = Base<'DeclineBonusOrderPlacement'>
+
+// ── Brood War Event cards (engine BW11) ──────────────────────────────────────
+/**
+ * Desperate Measures: with one of your gold `order`s revealed, discard your play-area `card` to
+ * execute it exactly as `ExecuteOrder` would, skipping the Special Order Pool gate (`SPO-BW-035`);
+ * the token returns to your unused orders.
+ */
+export interface UseDesperateMeasures extends Base<'UseDesperateMeasures'> {
+  order: OrderId
+  card: EventCardId
+}
+
 export type Command =
   | ChooseFaction
   | PlacePlanet
@@ -819,5 +910,18 @@ export type Command =
   | DeclineFreeHeroTechnology
   | SearchCombatDeck
   | UseHeroStartOfBattleAbility
+  // ── Brood War (engine BW10.11-BW11) ──────────────────────────────────────
+  | BuildFreeWorker
+  | BuildFreeTransport
+  | PlaceConquestPointToken
+  | RotateOrderStack
+  | DeclineOrderStackRotation
+  | PlaceFreeLeadershipUnit
+  | ChoosePsiDisruptorPlanet
+  | RetreatFromPsiDisruptor
+  | UseReturnToAiur
+  | UseUltimateSacrifice
+  | DeclineBonusOrderPlacement
+  | UseDesperateMeasures
 
 export type CommandType = Command['@type']

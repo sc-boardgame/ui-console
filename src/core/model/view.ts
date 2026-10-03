@@ -5,6 +5,7 @@ import type {
   AreaResourceCardId,
   BaseId,
   CardId,
+  ConquestPointTokenId,
   EventCardId,
   GuardTokenId,
   InstallationDefId,
@@ -107,6 +108,13 @@ export interface PlanningFrame {
   pendingUnexpectedActionChoices: PlayerId[]
   /** Brood War (`DEF-BW-050`): who has already spent their one Defend order this Planning Phase. */
   usedDefendOrderThisPhase: PlayerId[]
+  /** Brood War (BW10.13, Khala Devotee): populated once `pendingUnexpectedActionChoices` drains —
+   *  players still owing the optional end-of-Planning order-stack rotation. `ExecutionPhaseBegan`
+   *  waits until it is empty. */
+  pendingOrderStackRotationChoices: PlayerId[]
+  /** Brood War (BW11, The Will Of The Conclave): players whose `pending` entries were doubled into
+   *  adjacent pairs; the second of each pair may be skipped with `DeclineBonusOrderPlacement`. */
+  doubleOrderPlacers: PlayerId[]
 }
 
 export interface ExecutionFrame {
@@ -141,6 +149,8 @@ export interface BuildFrame {
   specialDiscountUsed: boolean
   /** Brood War: units built this order, for the per-order limits the new cards impose. */
   builtThisOrder: UnitId[]
+  /** Brood War (BW10.11, Make Do With Little): this order's one free worker/transport is spent. */
+  freeBuildUsed: boolean
 }
 
 /**
@@ -207,7 +217,35 @@ export interface RegroupingFrame {
   pendingCombatDeckSearch: PlayerId[]
   /** An installation a just-resolved Leadership card owes the board. */
   pendingInstallationDecision: PendingInstallationDecision | null
+  // ── Stage III Leadership cards (BW11). All four gate Step 5 -> Step 6. ──
+  /** Scorched Earth Policy: free units still to place (`PlaceFreeLeadershipUnit`). */
+  pendingFreeUnitPlacement: PendingFreeUnitPlacement | null
+  /** Psi-Disruptor: the planet choice, then the opponents' retreat queue. */
+  pendingPsiDisruptor: PendingPsiDisruptor | null
+  /** Every Leadership card revealed at this Regrouping phase's Step 5. */
+  leadershipCardsRevealedThisPhase: LeadershipCardId[]
+  /** Players owing a post-reveal Stage III choice (`UseReturnToAiur` / `UseUltimateSacrifice`). */
+  pendingLeadershipCardResolutions: PlayerId[]
 }
+
+/** `engine.state.Frame.PendingFreeUnitPlacement` (BW11, Scorched Earth Policy). */
+export interface PendingFreeUnitPlacement {
+  player: PlayerId
+  card: LeadershipCardId
+  remaining: number
+}
+
+/** `engine.state.Frame.PendingPsiDisruptor` (BW11) — a sealed pair, `@kind`-tagged on the wire. */
+export type PendingPsiDisruptor =
+  | { '@kind': 'ChoosingPlanet'; player: PlayerId; card: LeadershipCardId }
+  | {
+      '@kind': 'Retreating'
+      player: PlayerId
+      card: LeadershipCardId
+      planet: PlanetId
+      /** Opponents still to retreat, head first, in seating order from the first player. */
+      retreatQueue: PlayerId[]
+    }
 
 /**
  * `engine.state.Skirmish.CardPlacement`. `faceUp`: whether *this side's own placement in this
@@ -471,6 +509,15 @@ export interface Player {
   leadershipCardsInPlayArea: LeadershipCardId[]
   /** The Special Order Pool (`SPO-BW-025`/`EXEC-BW-055`): gold order tokens still available. */
   specialOrderPool: MapEntry<OrderType, number>[]
+  /** BW11 (`LEAD-BW-050`): revealed cards whose effect applies in a later phase (Subtle
+   *  Influence, Deathblow, Terran Civilization), until the engine expires them. Public. */
+  armedLeadershipCards: MapEntry<LeadershipCardId, ArmedLeadershipEffect>[]
+}
+
+/** `engine.state.ArmedLeadershipEffect` (BW11). */
+export interface ArmedLeadershipEffect {
+  window: 'NEXT_PLANNING_PHASE' | 'NEXT_ACTION_PHASE'
+  planets: PlanetId[]
 }
 
 /**
@@ -508,6 +555,14 @@ export function unitArea(unit: Unit): { planet: PlanetId; areaIndex: number } | 
 /** `engine.state.Installation` (BW4) — a board installation's placed position. */
 export interface Installation {
   id: InstallationId
+  planet: PlanetId
+  areaIndex: number
+}
+
+/** `engine.state.ConquestPointToken` (BW10.12, Tactical Mastery) — permanent once placed; its
+ *  area provides 1 extra conquest point to whoever controls it. */
+export interface ConquestPointToken {
+  id: ConquestPointTokenId
   planet: PlanetId
   areaIndex: number
 }
@@ -581,6 +636,11 @@ export interface GameState {
   eventDeck: EventCardId[]
   /** Brood War (BW6): placed guard tokens. Empty under the base ruleset. */
   guardTokens: MapEntry<GuardTokenId, GuardToken>[]
+  /** Brood War (BW10.12): Tactical Mastery's special conquest-point tokens. */
+  conquestPointTokens: MapEntry<ConquestPointTokenId, ConquestPointToken>[]
+  /** Brood War (BW11, Return To Aiur): players whose transports can't be destroyed except
+   *  voluntarily, with the Regrouping phases the protection still lasts. */
+  transportImmunity: MapEntry<PlayerId, number>[]
 }
 
 export interface RedactedOrder {

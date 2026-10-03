@@ -615,6 +615,19 @@ async function editResolution(
       if (sel === CANCEL) return CANCEL
       return { kind: 'endDrawsNear', executeCard: sel === -1 ? null : sel }
     }
+
+    case 'tokensAndTechnology': {
+      // BW11 Encrypted Data Chip / Xel'Naga Artifact: a pick among the engine's own candidates.
+      const notice = capNoticeLine(model.options)
+      if (notice) ctx.printer.println(notice)
+      const sel = await select<number>(
+        model.technology ? `tokens, then the free technology "${model.technology}"?` : 'tokens, then the free technology?',
+        model.options.items.map((o, i) => ({ name: o.label, value: i })),
+      )
+      if (sel === CANCEL) return CANCEL
+      const chosen = model.options.items[sel]!
+      return { kind: 'tokensAndTechnology', chosenTokenType: chosen.chosenTokenType, takeTechnology: chosen.takeTechnology }
+    }
   }
 }
 

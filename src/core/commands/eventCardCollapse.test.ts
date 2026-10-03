@@ -319,6 +319,7 @@ const PICK_KINDS = new Set([
   'DiscardsOpponentsEventCard',
   'StealsAndExecutesOpponentsEventCard',
   'OffersConquestPointOrExecutesAnotherEventCard',
+  'GrantsResourceTokensThenOffersFreeRaceTechnology',
 ])
 
 function resolutionEffectKindOf(card: EventCardDefJson): string {

@@ -22,6 +22,7 @@ import type {
   MapEntry,
   PlanetId,
   RouteId,
+  TransportId,
   UnitId,
 } from '../model/ids.js'
 import { mapGet } from '../model/ids.js'
@@ -265,7 +266,20 @@ function leadershipResolutionSuffix(
     }
     case 'GrantsResourceTokensChoice':
       return ` (taking ${resourceTokensLabel(resolution.tokens)})`
+    case 'DestroysTransports': {
+      const transports = resolution.transports ?? []
+      return transports.length === 0
+        ? ' (destroying no transports)'
+        : ` (destroying ${transports.map((t) => labelTransport(t)).join(', ')})`
+    }
+    case 'ChoosesPlanet':
+      return resolution.planet ? ` (targeting ${planetName(resolution.planet, ctx)})` : ''
   }
+}
+
+/** A comma-joined list of route labels, or `none`. */
+function routeListLabel(routes: readonly RouteId[], ctx: LabelCtx): string {
+  return routes.length === 0 ? 'none' : routes.map((r) => routeLabel(r, ctx)).join(', ')
 }
 
 /**
@@ -316,6 +330,10 @@ export function describeResolution(res: EventCardResolution, ctx: LabelCtx): str
       return 'take the conquest point'
     case 'ExecuteAnotherEventCardChoice':
       return `execute ${labelEventCardForViewer(res.card, ctx.view, ctx.catalog)} instead`
+    case 'ReceiveResourceTokensAndFreeTechnologyChoice': {
+      const token = res.chosenTokenType ? `take 1 ${res.chosenTokenType === 'MINERAL' ? 'mineral' : 'gas'} token, ` : ''
+      return `${token}${res.takeTechnology ? 'take the free technology' : 'decline the free technology'}`
+    }
   }
 }
 
@@ -609,6 +627,40 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `search your Combat deck and take ${labelCard(cmd.card, ctx.catalog)}`
     case 'UseHeroStartOfBattleAbility':
       return `use ${unitLabel(cmd.hero, ctx)}'s start-of-battle ability`
+
+    // ── Brood War: Stage II/III Leadership cards (engine BW10.11-BW11) ────────
+    case 'BuildFreeWorker':
+      return `build a free worker (Make Do With Little, ${labelOrder(cmd.order)})`
+    case 'BuildFreeTransport':
+      return `build a free transport on ${routeLabel(cmd.route, ctx)} (Make Do With Little, ${labelOrder(cmd.order)})`
+    case 'PlaceConquestPointToken':
+      return `place a special conquest-point token in ${areaName(cmd.planet, cmd.areaIndex, ctx)}`
+    case 'RotateOrderStack':
+      return `move the bottom order token on ${planetName(cmd.planet, ctx)} to the top of its stack`
+    case 'DeclineOrderStackRotation':
+      return 'decline the order-stack rotation'
+    case 'PlaceFreeLeadershipUnit':
+      return `place a free ${unitName(cmd.unit, ctx)} in ${areaName(cmd.planet, cmd.areaIndex, ctx)}`
+    case 'ChoosePsiDisruptorPlanet':
+      return `Psi-Disruptor: force every opponent off ${planetName(cmd.planet, ctx)}`
+    case 'RetreatFromPsiDisruptor':
+      return `retreat ${unitListLabel(cmd.units ?? [], ctx)} via ${routeLabel(cmd.route, ctx)} to area ${cmd.destAreaIndex}`
+    case 'UseReturnToAiur': {
+      const destroyed = cmd.destroyedFirst ?? []
+      const first = destroyed.length > 0
+        ? `destroy ${destroyed.map((t) => labelTransport(t)).join(', ')} first, then `
+        : ''
+      const routes = cmd.routes ?? []
+      return routes.length === 0
+        ? `Return To Aiur: ${first}place no transports`
+        : `Return To Aiur: ${first}place ${routes.length} transport(s) on ${routeListLabel(routes, ctx)}`
+    }
+    case 'UseUltimateSacrifice':
+      return `Ultimate Sacrifice: sacrifice ${unitLabel(cmd.sacrificed, ctx)} and wipe area ${cmd.areaIndex} of its planet`
+    case 'DeclineBonusOrderPlacement':
+      return 'skip your bonus order placement'
+    case 'UseDesperateMeasures':
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: execute ${labelOrder(cmd.order)} outside your Special Order Pool`
   }
 }
 
@@ -700,6 +752,12 @@ export function labelFieldValue(
     }
     case 'resourceTokenMap':
       return resourceTokensLabel((value as MapEntry<ResourceType, number>[]) ?? [])
+    case 'transportIdSet': {
+      const transports = (value as TransportId[]) ?? []
+      return transports.length === 0 ? 'none' : transports.map((t) => labelTransport(t)).join(', ')
+    }
+    case 'routeIdSet':
+      return routeListLabel((value as RouteId[]) ?? [], ctx)
     case 'attachment':
     case 'upgrade':
     case 'payment':

@@ -291,7 +291,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   },
   IllegalCombatCardRecoverySelection: () =>
     `those cards can't be recovered — check the count and that each is in your discard or draw pile`,
-  NoPlanningPhaseChoiceOwed: () => `you don't owe a Preemptive/Unexpected Action choice`,
+  NoPlanningPhaseChoiceOwed: () => `you don't owe a Preemptive/Unexpected Action or order-stack rotation choice`,
   PreemptiveActionChoicePending: () => `order placement is paused until every Preemptive Action choice is made`,
   PlanningScheduleExhausted: () => `you have placed every order this phase — only an Unexpected Action can add one`,
   WrongEventCardEffectCommand: (r, ctx) => {
@@ -416,6 +416,33 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
 
   // Forward Planning's mandatory base decision
   ForwardPlanningBaseIsMandatory: () => `Forward Planning makes your base decision mandatory on every planet you place`,
+
+  // The remaining Stage II Leadership cards (BW10.11-BW10.13)
+  NoFreeBuildGranted: () => `you don't hold Make Do With Little, so there is no free worker or transport to build`,
+  FreeBuildAlreadyUsed: () => `this Build order's one free worker or transport was already claimed`,
+  NoConquestPointTokenPlacementPending: () => `you don't owe a special conquest-point token placement right now`,
+  IllegalConquestPointTokenArea: (r, ctx) =>
+    `${areaOf(r, ctx)} can't take a special conquest-point token — it must be on the board and not already provide conquest points`,
+  NoOrderStackOnPlanet: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')} has no order stack to rotate`,
+
+  // Stage III Leadership cards (BW11)
+  OpponentOrderCapReached: (r, ctx) =>
+    `Subtle Influence caps you at ${get<number>(r, 'cap') ?? '?'} order(s) on ${pname(ctx, get<string>(r, 'planet') ?? '?')} this Planning phase, and you've reached it`,
+  OrderTypeOverrideNotGranted: (r) => {
+    const order = get<OrderId>(r, 'order')
+    return `${order ? labelOrder(order) : 'that order'} isn't a Star order, and no armed Leadership card lets it execute as that special type`
+  },
+  NoFreeUnitPlacementPending: () => `you don't owe a free unit placement right now`,
+  IllegalFreeUnitType: (r, ctx) => {
+    const unit = get<string>(r, 'unit')
+    return `${unit ? (ctx.catalog?.unitName(unit) ?? unit) : 'that unit'} isn't one of the unit types this card grants`
+  },
+  NoPsiDisruptorDecisionPending: () => `no Psi-Disruptor decision is waiting on you`,
+  NoFriendlyUnitOnPlanet: (r, ctx) => `you control no unit on ${pname(ctx, get<string>(r, 'planet') ?? '?')}`,
+  PsiDisruptorRetreatUnitsMismatch: (r, ctx) =>
+    `the retreat must move exactly every unit you control on ${pname(ctx, get<string>(r, 'planet') ?? '?')}`,
+  NoLeadershipCardResolutionPending: () => `you don't owe that Leadership card's resolution right now`,
+  NoBonusOrderPlacementPending: () => `there is no optional bonus order placement of yours to skip right now`,
 }
 
 /** Confirms `REJECTION_MESSAGES`'s keys exactly match `REJECTION_KINDS` — exhaustiveness test. */
