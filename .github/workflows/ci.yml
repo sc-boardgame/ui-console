@@ -6,6 +6,19 @@ name: CI
 # `"sc-console": "file:../ui-console"` and imports its compiled `dist/` through the `./core`
 # export, so a tree that type-checks but does not EMIT breaks the sibling repo rather than this
 # one — `tsc -p tsconfig.build.json` is the step that catches it on this side of the fence.
+#
+# ── The rulesEngine sibling ───────────────────────────────────────────────────────────────────
+# `src/core/model/wireManifest.test.ts` diffs this client's command/event/rejection rosters
+# against `../rulesEngine/docs/data/wire-manifest.json`, and several suites read the engine's
+# golden catalog; all of them skip when no sibling is checked out.
+# CI therefore checks rulesEngine out beside this repo at the revision in `.engine-ref`, so the
+# drift alarm actually runs. Renovate moves that pin when rulesEngine `main` moves, which makes
+# an engine wire change show up here as a red PR naming the exact variant.
+#
+# Required GitHub configuration (Settings -> Secrets and variables -> Actions):
+#   Secret    SIBLING_REPO_TOKEN   a token that can READ sc-boardgame/rulesEngine (the default
+#                                  GITHUB_TOKEN cannot read a second private repository)
+#   Variable  RULES_ENGINE_REF     optional; overrides .engine-ref for a one-off run
 
 # ── Exactly one run per commit ────────────────────────────────────────────────────────────────
 # `pull_request` covers the branches, `push` covers `main`, and the two do not overlap.
@@ -47,9 +60,45 @@ jobs:
     # The self-hosted Gitea runner also executes .github/workflows/ (see push-to-gitea.yml), and
     # this job has no business running there.
     if: ${{ github.server_url == 'https://github.com' }}
+    defaults:
+      run:
+        working-directory: ui-console
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          path: ui-console
+
+      - name: Resolve the engine ref
+        id: engine
+        working-directory: .
+        env:
+          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "${SIBLING_REPO_TOKEN}" ] || {
+            echo "::error::SIBLING_REPO_TOKEN is not set, so rulesEngine cannot be checked out and" \
+                 "the wire-manifest drift alarm would silently skip. Add a read-scoped token."
+            exit 1
+          }
+          REF="${{ vars.RULES_ENGINE_REF }}"
+          [ -n "$REF" ] || REF="$(grep -vE '^\s*(#|$)' ui-console/.engine-ref | head -n1 | tr -d '[:space:]')"
+          [ -n "$REF" ] || { echo "::error::ui-console/.engine-ref names no revision"; exit 1; }
+          echo "REF=$REF" >> "$GITHUB_OUTPUT"
+          echo "rulesEngine @ \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout rulesEngine (wire manifest + golden catalog)
+        uses: actions/checkout@v4
+        with:
+          repository: sc-boardgame/rulesEngine
+          ref: ${{ steps.engine.outputs.REF }}
+          token: ${{ secrets.SIBLING_REPO_TOKEN }}
+          path: rulesEngine
+          # Only what the tests read: the wire manifest and the golden catalog
+          # (catalog.golden.json). Anything they cannot find, they skip.
+          sparse-checkout: |
+            docs/data
+            src/test/java/engine/catalog
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -58,6 +107,7 @@ jobs:
           # the one place it ships — ui-browser/Dockerfile's build stage — so verify on that.
           node-version: '24'
           cache: npm
+          cache-dependency-path: ui-console/package-lock.json
 
       - name: Install
         run: npm ci --no-audit --fund=false

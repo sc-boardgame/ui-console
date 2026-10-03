@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Only the rulesEngine pin is managed here. ui-console is not released on its own: a merged bump reaches production through ui-browser's .console-ref.",
+  "enabledManagers": [
+    "custom.regex"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The rulesEngine revision pinned in .engine-ref: its last line, a full SHA on rulesEngine's `main`.",
+      "managerFilePatterns": [
+        "/(^|/)\\.engine-ref$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)(?<currentDigest>[0-9a-f]{40})\\s*$"
+      ],
+      "depNameTemplate": "rulesEngine",
+      "packageNameTemplate": "https://github.com/sc-boardgame/rulesEngine",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "semanticCommits": "enabled",
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "deps",
+      "commitMessageTopic": "{{depName}} pin",
+      "prBodyNotes": [
+        "CI on this PR builds and tests against the new revision."
+      ]
+    }
+  ]
+}
