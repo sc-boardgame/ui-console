@@ -365,6 +365,35 @@ describe('buildBattle', () => {
     expect(buildBattle(withBonus).join('\n')).toContain('whole-battle bonus: ATTACKER +2 health')
   })
 
+  it('renders the triggered Collateral Damage queue attacker-first (engine 42a5e5d)', () => {
+    const base = sampleBattleView()
+    const frame = findFrame(base, 'BattleFrame')
+    if (!frame) throw new Error('fixture has no BattleFrame')
+    const withQueue: PlayerView = {
+      ...base,
+      state: {
+        ...base.state,
+        flow: {
+          ...base.state.flow,
+          stack: [
+            {
+              ...frame,
+              triggeredCollateralDamage: [
+                { skirmishIndex: 0, side: 'DEFENDER' },
+                { skirmishIndex: 2, side: 'ATTACKER' },
+              ],
+            },
+            ...base.state.flow.stack.slice(1),
+          ],
+        },
+      },
+    }
+    expect(buildBattle(withQueue).join('\n')).toContain(
+      'Collateral Damage triggered, chosen after all skirmishes (in order): ATTACKER/skirmish 2, DEFENDER/skirmish 0',
+    )
+    expect(buildBattle(base).join('\n')).not.toContain('Collateral Damage')
+  })
+
   it('mustPlayCardsFirstFaceUp suppresses the hidden-placements note for the forced side, but not the other', () => {
     const base = sampleBattleView() // viewer (raynor) is the ATTACKER
     const frame = findFrame(base, 'BattleFrame')

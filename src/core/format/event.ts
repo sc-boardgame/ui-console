@@ -1007,8 +1007,13 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     ].filter((c): c is number => c != null)
     return `skirmish ${get<number>(ev, 'skirmishIndex') ?? '?'} cards flipped face-up${cards.length > 0 ? `: ${cardNames(ctx, cards)}` : ''}`
   },
-  CollateralDamageChoiceAwaited: (ev) =>
-    `skirmish ${get<number>(ev, 'skirmishIndex') ?? '?'} awaits a Collateral Damage choice from ${get<string>(ev, 'side') ?? '?'}`,
+  // Engine 42a5e5d (`KEY-BW-240` timing gap-fix): a skirmish only records the trigger; the owner
+  // chooses once every skirmish has resolved, and `CollateralDamageResolved` removes the entry
+  // (after the destruction event when a target was chosen, or bare when the trigger fizzled).
+  CollateralDamageTriggered: (ev) =>
+    `skirmish ${get<number>(ev, 'skirmishIndex') ?? '?'}: ${get<string>(ev, 'side') ?? '?'} triggered Collateral Damage (chosen after all skirmishes resolve)`,
+  CollateralDamageResolved: (ev) =>
+    `${get<string>(ev, 'side') ?? '?'}'s Collateral Damage from skirmish ${get<number>(ev, 'skirmishIndex') ?? '?'} was settled`,
   ForcedDestroyChoiceAwaited: (ev) =>
     `skirmish ${get<number>(ev, 'skirmishIndex') ?? '?'} awaits a forced-destroy choice (ability owner: ${get<string>(ev, 'abilityOwner') ?? '?'})`,
   PreValueForcedDestroyChoiceAwaited: (ev) =>

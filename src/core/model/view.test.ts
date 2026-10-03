@@ -165,6 +165,7 @@ describe('BattleFrame with the consolidated pending/triggeredSplash fields', () 
       guardTokenHealthBonus: [],
       heroBattleWideBonus: [],
       defensiveModuleUsed: false,
+      triggeredCollateralDamage: [{ skirmishIndex: 1, side: 'DEFENDER' }],
       mustPlayCardsFirstFaceUp: 'DEFENDER',
       pendingAdaptiveDraw: { side: 'ATTACKER', skirmishIndex: 0, candidateA: 5, candidateB: 6 },
     }

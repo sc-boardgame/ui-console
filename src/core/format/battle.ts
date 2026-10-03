@@ -3,7 +3,7 @@
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { BattleSide } from '../model/enums.js'
 import { mapGet } from '../model/ids.js'
-import type { CardPlacement, PendingBattleDecision, PlayerView } from '../model/view.js'
+import type { CardPlacement, PendingBattleDecision, PlayerView, TriggeredCollateralDamage } from '../model/view.js'
 import { findFrame } from '../model/view.js'
 import { planetName } from './board.js'
 import { describeBattleWideBonus, labelCard, labelUnit } from './idLabels.js'
@@ -45,13 +45,24 @@ export function labelAbilityPause(kind: string): string {
       return 'pre-value forced destroy'
     case 'SPAWN_BROODLING':
       return 'Spawn Broodling casualty'
-    case 'COLLATERAL_DAMAGE':
-      return 'Collateral Damage choice'
     case 'FORCED_DESTROY':
       return 'forced casualty'
     default:
       return kind
   }
+}
+
+/**
+ * `BattleQuery.nextCollateralDamageEntry`'s order: the attacker's entries before the defender's
+ * (`BTL-BG-220`), each side's in the order its skirmishes resolved.
+ */
+export function collateralDamageInSettlementOrder(
+  entries: readonly TriggeredCollateralDamage[],
+): TriggeredCollateralDamage[] {
+  return [
+    ...entries.filter((e) => e.side === 'ATTACKER'),
+    ...entries.filter((e) => e.side === 'DEFENDER'),
+  ]
 }
 
 export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] {
@@ -121,6 +132,15 @@ export function buildBattle(view: PlayerView, catalog?: CatalogIndex): string[] 
       t['@kind'] === 'CardTriggered' ? `${t.side}/${labelCard(t.card, catalog)}` : `${t.side}/Nuke`,
     )
     lines.push(`splash-damage casualties owed (in order): ${entries.join(', ')}`)
+  }
+
+  // Engine 42a5e5d (`KEY-BW-240` timing gap-fix): Collateral Damage triggers queue up as skirmishes
+  // resolve and are chosen once every skirmish has resolved — the attacker's before the defender's.
+  if (frame.triggeredCollateralDamage.length > 0) {
+    const entries = collateralDamageInSettlementOrder(frame.triggeredCollateralDamage).map(
+      (t) => `${t.side}/skirmish ${t.skirmishIndex}`,
+    )
+    lines.push(`Collateral Damage triggered, chosen after all skirmishes (in order): ${entries.join(', ')}`)
   }
 
   return lines

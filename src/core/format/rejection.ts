@@ -372,7 +372,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     `${labelUnitOr(r, ctx, 'unit')} is in the area but not yet a front-line or supporting unit`,
 
   // The new combat keywords and the Step-2 forced destroy
-  NoCollateralDamageChoicePending: () => `no Collateral Damage choice is pending for that skirmish`,
+  NoCollateralDamageChoicePending: () => `no Collateral Damage choice is due for that skirmish — choices come after every skirmish has resolved, the attacker's first`,
   CollateralDamageChoiceNotEligible: () => `that Collateral Damage target isn't available — no enemy base, no enemy installation, or no enemy workers on the area's Resource card`,
   NoRechargeChoicePending: () => `no Recharge choice is pending for that skirmish`,
   NoForcedDestroyChoicePending: () => `no forced-destroy choice is pending for that skirmish`,

@@ -60,9 +60,10 @@ const BASE_RULESET_BATTLE = {
   guardTokenHealthBonus: [],
   heroBattleWideBonus: [],
   defensiveModuleUsed: false,
+  triggeredCollateralDamage: [],
 } satisfies Pick<
   BattleFrame,
-  'guardTokenHealthBonus' | 'heroBattleWideBonus' | 'defensiveModuleUsed'
+  'guardTokenHealthBonus' | 'heroBattleWideBonus' | 'defensiveModuleUsed' | 'triggeredCollateralDamage'
 >
 
 /** The same, for `RegroupingFrame` — thirteen rosters/fields, every one of them a Brood War pause point. */

@@ -3,7 +3,7 @@
 // leaf to the shared confirm/submit path. Returns a result the play loop can act on.
 
 import { buildMenuTree } from '../core/commands/grouping.js'
-import { labelAbilityPause } from '../core/format/battle.js'
+import { collateralDamageInSettlementOrder, labelAbilityPause } from '../core/format/battle.js'
 import { labelVictory } from '../core/format/victory.js'
 import type { MenuNode } from '../core/commands/grouping.js'
 import type { PlayerView } from '../core/model/view.js'
@@ -69,6 +69,12 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       if (!frame.pending) {
         if (frame.step === 'RESOLVE_SPLASH_DAMAGE' && frame.triggeredSplash.length > 0) {
           return `${base} — ${frame.triggeredSplash.length} splash casualty/casualties owed`
+        }
+        // Engine 42a5e5d: triggered Collateral Damage is chosen once every skirmish has resolved,
+        // attacker's first — it no longer parks a skirmish, so it never shows up in `pending`.
+        if (frame.step === 'RESOLVE_SKIRMISHES' && frame.triggeredCollateralDamage.length > 0) {
+          const next = collateralDamageInSettlementOrder(frame.triggeredCollateralDamage)[0]!
+          return `${base} — ${frame.triggeredCollateralDamage.length} Collateral Damage trigger(s) queued, next: ${next.side} (skirmish ${next.skirmishIndex})`
         }
         if (frame.step === 'START_OF_BATTLE_ABILITIES') {
           return `${base} — use a start-of-battle ability or pass`

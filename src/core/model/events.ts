@@ -182,7 +182,9 @@ export const EVENT_KINDS = [
   'DefensiveModuleUnitsSwapped',
   // New combat keywords (BW8/BW9).
   'CombatCardsFlipped',
-  'CollateralDamageChoiceAwaited',
+  // Collateral Damage is triggered per skirmish and settled after all of them (engine 42a5e5d).
+  'CollateralDamageTriggered',
+  'CollateralDamageResolved',
   'ForcedDestroyChoiceAwaited',
   'PreValueForcedDestroyChoiceAwaited',
   'StartOfBattleForcedDestroyChoiceAwaited',

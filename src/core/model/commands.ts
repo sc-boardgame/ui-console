@@ -674,7 +674,7 @@ export interface UseDefensiveModule extends Base<'UseDefensiveModule'> {
 }
 
 // ── Brood War: the new combat keywords (engine BW8/BW9) ──────────────────────
-/** Collateral Damage (`KEY-BW-240`): which of the area's fixtures the winner wrecks. */
+/** Collateral Damage (`KEY-BW-240`): which of the area's fixtures the grant's owner wrecks — sent once every skirmish has resolved, for the next due `BattleFrame.triggeredCollateralDamage` entry. */
 export interface ChooseCollateralDamageTarget extends Base<'ChooseCollateralDamageTarget'> {
   order: OrderId
   skirmishIndex: number

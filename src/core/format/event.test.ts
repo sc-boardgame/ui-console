@@ -690,6 +690,15 @@ describe('Brood War events', () => {
   const UNIT = { owner: 'raynor', type: 'terran_marine', index: 3 }
   const CARD = { faction: 'RAYNOR', stage: 'I', index: 0 }
 
+  it('Collateral Damage is triggered per skirmish and resolved after all of them (engine 42a5e5d)', () => {
+    expect(formatEvent({ '@kind': 'CollateralDamageTriggered', skirmishIndex: 1, side: 'ATTACKER' }, k)).toBe(
+      'skirmish 1: ATTACKER triggered Collateral Damage (chosen after all skirmishes resolve)',
+    )
+    expect(formatEvent({ '@kind': 'CollateralDamageResolved', skirmishIndex: 1, side: 'ATTACKER' }, k)).toBe(
+      "ATTACKER's Collateral Damage from skirmish 1 was settled",
+    )
+  })
+
   it('a redacted Leadership commitment says a card was committed, never invents one', () => {
     expect(formatEvent({ '@kind': 'LeadershipCardCommitted', player: 'raynor' }, k)).toBe(
       'raynor committed a Leadership card (face-down)',
@@ -820,7 +829,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(204)
+    expect(EVENT_KINDS.length).toBe(205)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')

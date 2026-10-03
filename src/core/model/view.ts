@@ -391,6 +391,17 @@ export interface BattleFrame {
   pendingAdaptiveDraw: AdaptiveStrategyDraw | null
   /** Brood War (BW7.1): the Defensive module's once-per-battle swap has been used. */
   defensiveModuleUsed: boolean
+  /**
+   * Brood War (`KEY-BW-240`, engine 42a5e5d): Collateral Damage triggers recorded as skirmishes
+   * resolve; settled (attacker's first) once every skirmish has resolved, before Step 8 opens.
+   */
+  triggeredCollateralDamage: TriggeredCollateralDamage[]
+}
+
+/** `engine.state.TriggeredCollateralDamage`: one triggered grant; `side`'s controller chooses. */
+export interface TriggeredCollateralDamage {
+  skirmishIndex: number
+  side: BattleSide
 }
 
 /**
