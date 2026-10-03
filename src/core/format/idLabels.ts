@@ -81,7 +81,8 @@ export function labelEndpoint(e: RouteEndpoint, catalog?: CatalogIndex): string 
   return `${planet}/${e.side}`
 }
 
-/** `r4 (char ↔ tarsonis)` when the route is found among `routes`, else `r4`. */
+/** `r4 (char ↔ tarsonis)` when the route is found among `routes`, else `r4`. A z-axis route names
+ *  which planet holds which end: `z-axis r9 (major char ↔ minor aiur)`. */
 export function labelRoute(
   id: RouteId,
   routes?: readonly NavigationRoute[],
@@ -89,11 +90,11 @@ export function labelRoute(
 ): string {
   const route = routes?.find((r) => r.id === id)
   if (!route) return `r${id}`
-  const [a, b] =
-    route['@kind'] === 'NormalRoute' ? [route.a, route.b] : [route.majorEnd, route.minorEnd]
   const pn = (p: string) => (catalog ? catalog.planetName(p) : p)
-  const z = route['@kind'] === 'ZAxisRoute' ? 'z-axis ' : ''
-  return `${z}r${id} (${pn(a.planet)} ↔ ${pn(b.planet)})`
+  if (route['@kind'] === 'ZAxisRoute') {
+    return `z-axis r${id} (major ${pn(route.majorEnd.planet)} ↔ minor ${pn(route.minorEnd.planet)})`
+  }
+  return `r${id} (${pn(route.a.planet)} ↔ ${pn(route.b.planet)})`
 }
 
 export function labelResourceCard(id: ResourceCardId, catalog?: CatalogIndex): string {

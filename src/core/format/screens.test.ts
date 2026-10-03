@@ -219,7 +219,7 @@ describe('buildBoard (mid-game fixture)', () => {
 
   it('shows the normal route and the z-axis route', () => {
     expect(text).toContain('→ tarsonis (r4, transport:raynor)')
-    expect(text).toContain('⇅ z-axis → aiur (r9)')
+    expect(text).toContain('⇅ z-axis → aiur (r9, major end here)')
   })
 
   it('shows the trailer line with event deck size and conquest points', () => {

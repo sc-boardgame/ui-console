@@ -39,7 +39,9 @@ function routeLine(route: NavigationRoute, fromPlanet: string, index: ViewIndex,
   const transportSuffix =
     transports.length > 0 ? `, transport:${[...new Set(transports.map((t) => t.id.owner))].join(',')}` : ''
   const arrow = isZAxis ? '⇅ z-axis →' : '→'
-  return `${arrow} ${planetName(catalog, other.planet)} (r${route.id}${transportSuffix})`
+  // A z-axis route says which end sits on which planet (#29): the major end carries the transport.
+  const ends = isZAxis ? `, ${a.planet === fromPlanet ? 'major end here' : 'minor end here'}` : ''
+  return `${arrow} ${planetName(catalog, other.planet)} (r${route.id}${ends}${transportSuffix})`
 }
 
 /** The per-planet board block (header, orders, per-area line, routes) — reused by `planet.ts`. */
