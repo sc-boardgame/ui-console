@@ -26,8 +26,19 @@ import type { CommandType } from '../model/commands.js'
  * `eventCardResolution` (iteration 5 Stream 3, doc 03 §5.1) is the odd one out: the engine DOES
  * enumerate it exhaustively — as a cross product of held cards × candidate resolutions — which is
  * precisely why it must collapse. Same collapse mechanics as the list aspects; see grouping.ts.
+ *
+ * `areaList` is `PlaceStartingForces`' per-unit area assignment and nothing else; a set of the
+ * viewer's own area Resource cards (`UndepleteResourceCards.cards`) is `resourceCardSet`. Sharing
+ * one aspect let the menu open the starting-forces editor on an un-deplete command, which read
+ * the missing `unitAreaIndexes` and crashed (ui-browser #72).
  */
-export type EditableAspect = 'payment' | 'cardSet' | 'unitList' | 'areaList' | 'eventCardResolution'
+export type EditableAspect =
+  | 'payment'
+  | 'cardSet'
+  | 'unitList'
+  | 'areaList'
+  | 'resourceCardSet'
+  | 'eventCardResolution'
 
 export interface FieldSpec {
   name: string
@@ -1013,7 +1024,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
         suggestFrom: 'view',
       }),
     ],
-    editable: ['areaList'],
+    editable: ['resourceCardSet'],
     groupBy: [],
   },
 

@@ -10,11 +10,11 @@ import type {
   PlaceStartingForces,
   PlayEventCard,
   ResolveDrawnEventCard,
-  Retreat,
+  UndepleteResourceCards,
   UseSpecializedStrategy,
 } from '../core/model/commands.js'
 import type { PaymentWire } from '../core/model/commands.js'
-import type { CardId, EventCardId, PlanetId, RouteId, TransportId, UnitId } from '../core/model/ids.js'
+import type { AreaResourceCardId, CardId, EventCardId, PlanetId, RouteId, TransportId, UnitId } from '../core/model/ids.js'
 import type { PlayerView } from '../core/model/view.js'
 import type { Cost } from '../core/model/catalog.js'
 import {
@@ -45,14 +45,19 @@ import type { OptionList, ResolutionModel, ResolutionSelection } from '../core/c
 import {
   cardSetChoices,
   recoverableCardChoices,
-  retreatUnitChoices,
   startingForcesRows,
+  undepleteCap,
+  undepleteResourceCardChoices,
   withAreaAssignment,
   withCards,
   withPayment,
   withResolution,
-  withRetreatUnits,
+  unitListChoices,
+  unitListVerb,
+  withUndepleteCards,
+  withUnits,
 } from '../core/commands/setEditors.js'
+import type { UnitListCommand } from '../core/commands/setEditors.js'
 import { CANCEL, checkbox, input, select } from './prompts.js'
 import type { Cancelable } from './prompts.js'
 import type { ReplContext } from './context.js'
@@ -238,26 +243,48 @@ export async function runCardSetEditor(ctx: ReplContext, cmd: CardSetCommand): P
   return withCards(cmd, picked as CardId[])
 }
 
-/** Retreat unit-list editor (§7.4.3), plus optional route/dest edits. */
-export async function runUnitListEditor(ctx: ReplContext, cmd: Retreat): Promise<Cancelable<Retreat>> {
+/** Riches Of Aiur un-deplete editor: tick partially depleted area cards; none ticked declines. */
+export async function runResourceCardSetEditor(
+  ctx: ReplContext,
+  cmd: UndepleteResourceCards,
+): Promise<Cancelable<UndepleteResourceCards>> {
   const { view } = await ctx.session.view()
-  const choices = retreatUnitChoices(view, cmd.units, ctx.session.catalog)
+  const choices = undepleteResourceCardChoices(view, cmd.cards, ctx.session.catalog)
   if (choices.length === 0) {
-    ctx.printer.println('(no eligible units to retreat)')
+    ctx.printer.println('(no partially depleted resource cards to un-deplete)')
     return cmd
   }
-  const picked = await checkbox<UnitId>(
-    'select units to retreat',
+  const cap = undepleteCap(view, ctx.session.catalog)
+  const picked = await checkbox<AreaResourceCardId>(
+    `select resource cards to un-deplete${cap === undefined ? '' : ` (up to ${cap})`} — none declines`,
     choices.map((c) => ({ name: c.label, value: c.value, checked: c.checked })),
   )
   if (picked === CANCEL) return CANCEL
-  let next = withRetreatUnits(cmd, picked as UnitId[])
+  return withUndepleteCards(cmd, picked)
+}
 
-  const destRaw = await input('destination area index', String(cmd.destAreaIndex))
+/** Unit-list editor (§7.4.3): Retreat's units plus destination, or the unit set of a Warp Gate /
+ *  Covert Operations / Conclave Fleet move. Only Retreat has a `destAreaIndex` to ask for. */
+export async function runUnitListEditor(ctx: ReplContext, cmd: UnitListCommand): Promise<Cancelable<UnitListCommand>> {
+  const { view } = await ctx.session.view()
+  const verb = unitListVerb(cmd)
+  const choices = unitListChoices(view, cmd, ctx.session.catalog)
+  if (choices.length === 0) {
+    ctx.printer.println(`(no eligible units to ${verb})`)
+    return cmd
+  }
+  const picked = await checkbox<UnitId>(
+    `select units to ${verb}`,
+    choices.map((c) => ({ name: c.label, value: c.value, checked: c.checked })),
+  )
+  if (picked === CANCEL) return CANCEL
+  const next = withUnits(cmd, picked as UnitId[])
+  if (next['@type'] !== 'Retreat') return next
+
+  const destRaw = await input('destination area index', String(next.destAreaIndex))
   if (destRaw === CANCEL) return CANCEL
   const dest = Number(destRaw)
-  if (!Number.isNaN(dest)) next = { ...next, destAreaIndex: dest }
-  return next
+  return Number.isNaN(dest) ? next : { ...next, destAreaIndex: dest }
 }
 
 /** Starting-forces per-roster-unit area assignment editor (§7.4.4). */
