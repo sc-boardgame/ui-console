@@ -9,7 +9,8 @@ name: CI
 #
 # ── The rulesEngine sibling ───────────────────────────────────────────────────────────────────
 # `src/core/model/wireManifest.test.ts` diffs this client's command/event/rejection rosters
-# against `../rulesEngine/docs/data/wire-manifest.json` and skips when no sibling is checked out.
+# against `../rulesEngine/docs/data/wire-manifest.json`, and several suites read the engine's
+# golden catalog; all of them skip when no sibling is checked out.
 # CI therefore checks rulesEngine out beside this repo at the revision in `.engine-ref`, so the
 # drift alarm actually runs. Renovate moves that pin when rulesEngine `main` moves, which makes
 # an engine wire change show up here as a red PR naming the exact variant.
@@ -86,14 +87,18 @@ jobs:
           echo "REF=$REF" >> "$GITHUB_OUTPUT"
           echo "rulesEngine @ \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Checkout rulesEngine (wire-manifest drift alarm)
+      - name: Checkout rulesEngine (wire manifest + golden catalog)
         uses: actions/checkout@v4
         with:
           repository: sc-boardgame/rulesEngine
           ref: ${{ steps.engine.outputs.REF }}
           token: ${{ secrets.SIBLING_REPO_TOKEN }}
           path: rulesEngine
-          sparse-checkout: docs/data
+          # Only what the tests read: the wire manifest and the golden catalog
+          # (catalog.golden.json). Anything they cannot find, they skip.
+          sparse-checkout: |
+            docs/data
+            src/test/java/engine/catalog
 
       - name: Set up Node
         uses: actions/setup-node@v4
