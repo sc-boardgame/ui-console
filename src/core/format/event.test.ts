@@ -820,7 +820,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(202)
+    expect(EVENT_KINDS.length).toBe(204)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')
@@ -947,6 +947,22 @@ describe('Brood War Stage II/III Leadership-card events', () => {
         k,
       ),
     ).toBe('raynor used event card #72 to execute special BUILD order[0] of raynor outside their Special Order Pool')
+  })
+
+  it('SubtlePlanningUsed says the holder chooses after the others reveal', () => {
+    expect(formatEvent({ '@kind': 'SubtlePlanningUsed', player: 'raynor', card: 73 }, k)).toBe(
+      'raynor discarded event card #73 — their Leadership choice waits until everyone else has revealed',
+    )
+  })
+
+  it('UnusedLeadershipCardExecuted names the executed card and whether it stays in play', () => {
+    const stageII = { faction: 'RAYNOR', stage: 'II', index: 1 }
+    expect(
+      formatEvent({ '@kind': 'UnusedLeadershipCardExecuted', player: 'kerrigan', eventCard: 77, card: stageII, keptInPlayArea: true }, k),
+    ).toBe('you used event card #77 to execute Leadership card RAYNOR II/1 (stays in play)')
+    expect(
+      formatEvent({ '@kind': 'UnusedLeadershipCardExecuted', player: 'raynor', eventCard: 77, card: stageII, keptInPlayArea: false }, k),
+    ).toBe('raynor used event card #77 to execute Leadership card RAYNOR II/1')
   })
 
   it('TransportImmunityCountedDown says when the immunity ends', () => {

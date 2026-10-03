@@ -261,6 +261,7 @@ export function sampleBattleView(): PlayerView {
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       splashTriggeredBy: [],
       cardsRevealed: false,
+      revealedFinalHealth: [],
     },
     {
       attackerUnit: { owner: 'raynor', type: 'terran_firebat', index: 1 },
@@ -270,6 +271,7 @@ export function sampleBattleView(): PlayerView {
       defenderCards: { standard: null, reinforcement: null, standardFromDeck: false, faceUp: false },
       splashTriggeredBy: ['ATTACKER'],
       cardsRevealed: false,
+      revealedFinalHealth: [],
     },
   ]
 

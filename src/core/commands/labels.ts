@@ -334,6 +334,17 @@ export function describeResolution(res: EventCardResolution, ctx: LabelCtx): str
       const token = res.chosenTokenType ? `take 1 ${res.chosenTokenType === 'MINERAL' ? 'mineral' : 'gas'} token, ` : ''
       return `${token}${res.takeTechnology ? 'take the free technology' : 'decline the free technology'}`
     }
+    case 'DefendOrderChoice':
+      return `place a Defend order in ${areaName(res.planet, res.areaIndex, ctx)}`
+    case 'ExecuteLeadershipCardChoice': {
+      const placements = res.placements ?? []
+      const where = placements.length === 0
+        ? ''
+        : `, placing in ${placements
+            .map((p) => `${areaName(p.planet, p.areaIndex, ctx)}${p.destroyedForFigure ? ` (destroying ${unitLabel(p.destroyedForFigure, ctx)})` : ''}`)
+            .join(', ')}`
+      return `execute ${leadershipCardName(res.card, ctx)}${where}`
+    }
   }
 }
 
@@ -661,6 +672,8 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return 'skip your bonus order placement'
     case 'UseDesperateMeasures':
       return `use ${labelEventCard(cmd.card, ctx.catalog)}: execute ${labelOrder(cmd.order)} outside your Special Order Pool`
+    case 'UseSubtlePlanning':
+      return `use ${labelEventCard(cmd.card, ctx.catalog)}: choose your Leadership card after everyone else reveals`
   }
 }
 

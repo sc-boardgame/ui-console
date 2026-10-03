@@ -10,6 +10,7 @@ import type {
   BattleFrame,
   BuildFrame,
   ExecutionFrame,
+  DefendFrame,
   MobilizeFrame,
   PendingBattleDecision,
   PendingRetreat,
@@ -87,11 +88,36 @@ describe('Skirmish.splashTriggeredBy round-trip', () => {
       // Brood War (`KEY-BW-*`): Step 5 now says out loud whether the cards are face-up yet,
       // because Cloaking can hold a skirmish open past the flip.
       cardsRevealed: false,
+      // BW11 (Heroic Strategy): empty until `SkirmishCardsRevealed` folds the two final healths.
+      revealedFinalHealth: [],
     }
     expect(roundTrip(empty)).toEqual(empty)
 
     const populated: Skirmish = { ...empty, splashTriggeredBy: ['ATTACKER', 'DEFENDER'] }
     expect(roundTrip(populated)).toEqual(populated)
+
+    const revealed: Skirmish = {
+      ...empty,
+      cardsRevealed: true,
+      revealedFinalHealth: [
+        { key: 'ATTACKER', value: 4 },
+        { key: 'DEFENDER', value: 1 },
+      ],
+    }
+    expect(roundTrip(revealed)).toEqual(revealed)
+  })
+})
+
+describe('DefendFrame.player round-trip (BW11)', () => {
+  it('names whose Defend order it is', () => {
+    const frame: DefendFrame = {
+      '@kind': 'DefendFrame',
+      player: 'p1',
+      planet: 'char',
+      areaIndex: 1,
+      movedThisOrder: [{ owner: 'p1', type: 'terran_marine', index: 0 }],
+    }
+    expect(roundTrip(frame)).toEqual(frame)
   })
 })
 

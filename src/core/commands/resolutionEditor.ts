@@ -24,10 +24,11 @@
 //     placements — any legal value may be entered directly". A truncated list that looks complete
 //     is worse than a big list.
 
-import type { EventCardResolution, PaymentWire, Upgrade } from '../model/commands.js'
+import type { EventCardResolution, LeadershipCardPlacement, PaymentWire, Upgrade } from '../model/commands.js'
 import type {
   AreaResourceCardId,
   EventCardId,
+  LeadershipCardId,
   PlanetId,
   PlayerId,
   RouteId,
@@ -41,7 +42,7 @@ import { FACTION_RACE } from '../model/enums.js'
 import type { ResourceType } from '../model/enums.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
-import { labelCost, labelRoute, labelUnit } from '../format/idLabels.js'
+import { labelCost, labelLeadershipCard, labelRoute, labelUnit } from '../format/idLabels.js'
 import { labelEventCardForViewer } from './labels.js'
 import {
   costHintLine,
@@ -161,7 +162,7 @@ export interface EventCardChoice {
 // ── the model ────────────────────────────────────────────────────────────────
 
 /**
- * 12 model kinds for the 13 wire variants: `endDrawsNear` covers both `GainConquestPointChoice`
+ * 15 model kinds for the 16 wire variants: `endDrawsNear` covers both `GainConquestPointChoice`
  * and `ExecuteAnotherEventCardChoice` — one card, two branches, one form.
  */
 export type ResolutionModel =
@@ -218,7 +219,39 @@ export type ResolutionModel =
       technology: string | undefined
       options: OptionList<TokensAndTechnologyChoice>
     }
+  /** BW11 Fortified Position: one friendly area for the Defend order — a pick. */
+  | { kind: 'defendOrder'; areas: OptionList<AreaChoice> }
+  /**
+   * BW11 Inspiring Leadership: which unused Stage II card to execute, then the board placements its
+   * effect makes. A form, not a pick: the engine crosses each card with every placement set (every
+   * area × destroy target for a hero, every k-subset of eligible areas for Tactical Mastery's
+   * tokens), so the flat candidate list is a cross product.
+   */
+  | { kind: 'executeLeadershipCard'; cards: OptionList<UnusedLeadershipCardChoice> }
   | { kind: 'none' }
+
+/**
+ * One unused Stage II card Inspiring Leadership may execute, with what its placements draw from —
+ * all read off the engine's own candidates for that card.
+ */
+export interface UnusedLeadershipCardChoice {
+  card: LeadershipCardId
+  label: string
+  /**
+   * How many placements the card's effect takes: 1 for a hero or Cerebrate Doggath, the owed token
+   * count for Tactical Mastery, 0 otherwise — or when there is nowhere legal to put it.
+   */
+  placementCount: number
+  /** What the placements are for, from the catalog's effect kind — `undefined` when unknown. */
+  placementNoun: string | undefined
+  /** Every area any offered placement names. */
+  areas: OptionList<AreaChoice>
+  /**
+   * The own figures a hero placement may destroy (`HERO-BW-050`) — non-empty only when no unbuilt
+   * figure is left, which is exactly when every offered placement names one.
+   */
+  figures: OptionList<UnitRowChoice>
+}
 
 /** One complete `ReceiveResourceTokensAndFreeTechnologyChoice` answer. */
 export interface TokensAndTechnologyChoice {
@@ -249,6 +282,8 @@ export type ResolutionSelection =
   | { kind: 'chooseOpponentsEventCard'; card: EventCardId }
   | { kind: 'endDrawsNear'; executeCard: EventCardId | null }
   | { kind: 'tokensAndTechnology'; chosenTokenType: ResourceType | null; takeTechnology: boolean }
+  | { kind: 'defendOrder'; planet: PlanetId; areaIndex: number }
+  | { kind: 'executeLeadershipCard'; card: LeadershipCardId; placements: LeadershipCardPlacement[] }
 
 /**
  * A selection → its exact wire `EventCardResolution`. Deliberately total and mechanical: the
@@ -323,6 +358,19 @@ export function toResolution(model: ResolutionModel, selection: ResolutionSelect
         chosenTokenType: selection.chosenTokenType,
         takeTechnology: selection.takeTechnology,
       }
+    case 'defendOrder':
+      return { '@kind': 'DefendOrderChoice', planet: selection.planet, areaIndex: selection.areaIndex }
+    case 'executeLeadershipCard':
+      // `destroyedForFigure` is value-or-null, ALWAYS present — the codec's Optional convention.
+      return {
+        '@kind': 'ExecuteLeadershipCardChoice',
+        card: selection.card,
+        placements: selection.placements.map((p) => ({
+          planet: p.planet,
+          areaIndex: p.areaIndex,
+          destroyedForFigure: p.destroyedForFigure ?? null,
+        })),
+      }
   }
 }
 
@@ -385,6 +433,18 @@ export function selectionFrom(candidate: EventCardResolution): ResolutionSelecti
         // `?? null`: the codec's Optional convention is present-but-null, but tolerate absence.
         chosenTokenType: candidate.chosenTokenType ?? null,
         takeTechnology: candidate.takeTechnology,
+      }
+    case 'DefendOrderChoice':
+      return { kind: 'defendOrder', planet: candidate.planet, areaIndex: candidate.areaIndex }
+    case 'ExecuteLeadershipCardChoice':
+      return {
+        kind: 'executeLeadershipCard',
+        card: candidate.card,
+        placements: candidate.placements.map((p) => ({
+          planet: p.planet,
+          areaIndex: p.areaIndex,
+          destroyedForFigure: p.destroyedForFigure ?? null,
+        })),
       }
   }
 }
@@ -507,6 +567,10 @@ export function resolutionNoun(kind: EventCardResolution['@kind'] | undefined): 
       return 'branches'
     case 'ReceiveResourceTokensAndFreeTechnologyChoice':
       return 'choices'
+    case 'DefendOrderChoice':
+      return 'areas'
+    case 'ExecuteLeadershipCardChoice':
+      return 'Leadership card executions'
     default:
       return 'resolutions'
   }
@@ -546,6 +610,8 @@ const RESOLUTION_BEARING_EFFECTS: ReadonlySet<EventCardEffectKind> = new Set([
   'StealsAndExecutesOpponentsEventCard',
   'OffersConquestPointOrExecutesAnotherEventCard',
   'GrantsResourceTokensThenOffersFreeRaceTechnology',
+  'ExecutesDefendOrder',
+  'ExecutesUnusedStageIILeadershipCard',
 ])
 
 /** Whether this design's effect needs an `EventCardResolution` at all (most do not). */
@@ -595,6 +661,9 @@ export function needsResolutionEditor(def: EventCardDefJson | undefined): boolea
       case 'RelocatesUpToNUnitsToAnyPlanet':
       case 'GrantsBuildingOrModule':
       case 'GrantsTechnology':
+      // BW11 Inspiring Leadership: Stage II card × its placement set (area × destroy target, or a
+      // k-subset of areas for Tactical Mastery) — a cross product.
+      case 'ExecutesUnusedStageIILeadershipCard':
         return true
       case 'DepleteAreas':
         // `Refinery Bombardement (1, false)` names exactly one area — a pick. `Refinery Sabotage
@@ -610,6 +679,8 @@ export function needsResolutionEditor(def: EventCardDefJson | undefined): boolea
       case 'OffersConquestPointOrExecutesAnotherEventCard':
       // BW11: token type (at most two) × take-or-decline — every candidate is a complete answer.
       case 'GrantsResourceTokensThenOffersFreeRaceTechnology':
+      // BW11 Fortified Position: one friendly area — each candidate is a complete answer.
+      case 'ExecutesDefendOrder':
         return false
       default:
         continue
@@ -900,6 +971,16 @@ export function resolutionModelsFor(
         return [endDrawsNearModel(card, candidates, num(effect, 'conquestPoints', 1), ctx)]
       case 'GrantsResourceTokensThenOffersFreeRaceTechnology':
         return [tokensAndTechnologyModel(effect, candidates, ctx)]
+      case 'ExecutesDefendOrder': {
+        const rows: AreaChoice[] = []
+        for (const c of candidates) {
+          if (c['@kind'] !== 'DefendOrderChoice') continue
+          rows.push({ planet: c.planet, areaIndex: c.areaIndex, label: areaLabel(c.planet, c.areaIndex, ctx) })
+        }
+        return [{ kind: 'defendOrder', areas: cappedList(distinctBy(rows, (r) => `${r.planet}|${r.areaIndex}`), 'areas') }]
+      }
+      case 'ExecutesUnusedStageIILeadershipCard':
+        return [executeLeadershipCardModel(candidates, ctx)]
       default:
         continue
     }
@@ -1022,6 +1103,55 @@ function tokensAndTechnologyModel(
       'choices',
     ),
   }
+}
+
+/** What an executed Stage II card's placements put on the board, by its catalog effect kind. */
+function placementNounFor(card: LeadershipCardId, ctx: ResolutionCtx): string | undefined {
+  const kinds = (ctx.catalog?.leadershipCard(card)?.effects ?? []).map((e) => e.kind as string)
+  if (kinds.includes('GrantsHero')) return 'hero'
+  if (kinds.includes('PlacesInstallationAtResolutionAndGrantsFreeOrderWhileInPlay')) return 'installation'
+  if (kinds.includes('PlacesConquestPointTokensAtResolution')) return 'conquest point token'
+  return undefined
+}
+
+/**
+ * Inspiring Leadership, grouped by card. Each card's placement slots are filled independently from
+ * the areas (and destroy targets) its own candidates name, rather than listing the engine's
+ * candidates verbatim: Tactical Mastery's are every k-subset of eligible areas, which no menu can
+ * hold. Deviation stays possible — any area may be entered by hand, and `decide` is the judge.
+ */
+function executeLeadershipCardModel(candidates: readonly EventCardResolution[], ctx: ResolutionCtx): ResolutionModel {
+  const byCard = new Map<
+    string,
+    { card: LeadershipCardId; placementCount: number; areas: AreaChoice[]; figures: UnitRowChoice[] }
+  >()
+  for (const c of candidates) {
+    if (c['@kind'] !== 'ExecuteLeadershipCardChoice') continue
+    const key = idKey(c.card)
+    let row = byCard.get(key)
+    if (!row) {
+      row = { card: c.card, placementCount: 0, areas: [], figures: [] }
+      byCard.set(key, row)
+    }
+    row.placementCount = Math.max(row.placementCount, c.placements.length)
+    for (const p of c.placements) {
+      row.areas.push({ planet: p.planet, areaIndex: p.areaIndex, label: areaLabel(p.planet, p.areaIndex, ctx) })
+      if (p.destroyedForFigure)
+        row.figures.push({
+          id: p.destroyedForFigure,
+          label: labelUnit(p.destroyedForFigure, ctx.catalog, viewUnitAreaIndex(p.destroyedForFigure, ctx.view)),
+        })
+    }
+  }
+  const cards: UnusedLeadershipCardChoice[] = [...byCard.values()].map((row) => ({
+    card: row.card,
+    label: labelLeadershipCard(row.card, ctx.catalog),
+    placementCount: row.placementCount,
+    placementNoun: placementNounFor(row.card, ctx),
+    areas: cappedList(distinctBy(row.areas, (a) => `${a.planet}|${a.areaIndex}`), 'areas'),
+    figures: cappedList(distinctBy(row.figures, (f) => idKey(f.id)), 'figures'),
+  }))
+  return { kind: 'executeLeadershipCard', cards: cappedList(cards, 'Leadership cards') }
 }
 
 function endDrawsNearModel(

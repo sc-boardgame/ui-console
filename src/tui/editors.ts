@@ -13,8 +13,9 @@ import type {
   UndepleteResourceCards,
   UseSpecializedStrategy,
 } from '../core/model/commands.js'
-import type { PaymentWire } from '../core/model/commands.js'
+import type { LeadershipCardPlacement, PaymentWire } from '../core/model/commands.js'
 import type { AreaResourceCardId, CardId, EventCardId, PlanetId, RouteId, TransportId, UnitId } from '../core/model/ids.js'
+import { idKey } from '../core/model/ids.js'
 import type { PlayerView } from '../core/model/view.js'
 import type { Cost } from '../core/model/catalog.js'
 import {
@@ -627,6 +628,61 @@ async function editResolution(
       if (sel === CANCEL) return CANCEL
       const chosen = model.options.items[sel]!
       return { kind: 'tokensAndTechnology', chosenTokenType: chosen.chosenTokenType, takeTechnology: chosen.takeTechnology }
+    }
+
+    case 'defendOrder': {
+      // BW11 Fortified Position: the Defend order's area. Units move in afterwards, through the
+      // ordinary Defend-order commands the menu then offers.
+      const area = await askArea(
+        ctx,
+        'place the Defend order in which friendly area?',
+        model.areas,
+        seed?.kind === 'defendOrder' ? seed : undefined,
+      )
+      if (area === CANCEL) return CANCEL
+      return { kind: 'defendOrder', ...area }
+    }
+
+    case 'executeLeadershipCard': {
+      // BW11 Inspiring Leadership: the card first, then one area per placement its effect makes.
+      const notice = capNoticeLine(model.cards)
+      if (notice) ctx.printer.println(notice)
+      if (model.cards.items.length === 0) {
+        ctx.printer.println('(no unused Stage II Leadership card was offered — use `compose PlayEventCard` for a hand-built resolution)')
+        return CANCEL
+      }
+      const seeded = seed?.kind === 'executeLeadershipCard' ? seed : undefined
+      const rows = model.cards.items.map((c, i) => ({ name: c.label, value: i }))
+      const seededIndex = seeded ? model.cards.items.findIndex((c) => idKey(c.card) === idKey(seeded.card)) : -1
+      if (seededIndex > 0) rows.unshift(rows.splice(seededIndex, 1)[0]!)
+      const sel = await select<number>('execute which of your unused Stage II Leadership cards?', rows)
+      if (sel === CANCEL) return CANCEL
+      const chosen = model.cards.items[sel]!
+      const seededPlacements = seeded && idKey(seeded.card) === idKey(chosen.card) ? seeded.placements : []
+      const noun = chosen.placementNoun ?? 'placement'
+      const placements: LeadershipCardPlacement[] = []
+      for (let i = 0; i < chosen.placementCount; i++) {
+        const message =
+          chosen.placementCount > 1
+            ? `${noun} ${i + 1} of ${chosen.placementCount} — which area?`
+            : `place the ${noun} in which area?`
+        const area = await askArea(ctx, message, chosen.areas, seededPlacements[i])
+        if (area === CANCEL) return CANCEL
+        let destroyedForFigure: UnitId | null = null
+        if (chosen.figures.items.length > 0) {
+          // `HERO-BW-050`: no unbuilt figure is left, so one of your own on the board makes way.
+          const figureNotice = capNoticeLine(chosen.figures)
+          if (figureNotice) ctx.printer.println(figureNotice)
+          const fig = await select<number>(
+            'no unbuilt figure left — destroy which of yours for it?',
+            chosen.figures.items.map((f, j) => ({ name: f.label, value: j })),
+          )
+          if (fig === CANCEL) return CANCEL
+          destroyedForFigure = chosen.figures.items[fig]!.id
+        }
+        placements.push({ planet: area.planet, areaIndex: area.areaIndex, destroyedForFigure })
+      }
+      return { kind: 'executeLeadershipCard', card: chosen.card, placements }
     }
   }
 }

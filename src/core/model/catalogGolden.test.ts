@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LEADERSHIP_CARD_EFFECT_KINDS } from './catalog.js'
+import { EVENT_CARD_EFFECT_KINDS, LEADERSHIP_CARD_EFFECT_KINDS } from './catalog.js'
 import type { CatalogJson } from './catalog.js'
 
 const GOLDEN_PATH = join(
@@ -20,13 +20,19 @@ const available = existsSync(GOLDEN_PATH)
 describe.skipIf(!available)('catalog types vs the engine golden catalog', () => {
   const golden = available ? (JSON.parse(readFileSync(GOLDEN_PATH, 'utf8')) as CatalogJson) : undefined
 
-  it('is at least the schemaVersion this client was written against (73)', () => {
-    expect(golden!.schemaVersion).toBeGreaterThanOrEqual(73)
+  it('is at least the schemaVersion this client was written against (79)', () => {
+    expect(golden!.schemaVersion).toBeGreaterThanOrEqual(79)
   })
 
   it('every Leadership card effect kind is one LeadershipCardEffectKind names', () => {
     const known = new Set<string>(LEADERSHIP_CARD_EFFECT_KINDS)
     const kinds = new Set(golden!.leadershipCards.flatMap((c) => c.effects.map((e) => e.kind as string)))
+    expect([...kinds].filter((k) => !known.has(k)).sort()).toEqual([])
+  })
+
+  it('every Event card effect kind is one EventCardEffectKind names', () => {
+    const known = new Set<string>(EVENT_CARD_EFFECT_KINDS)
+    const kinds = new Set(golden!.eventCards.flatMap((c) => (c.effects ?? []).map((e) => e.kind as string)))
     expect([...kinds].filter((k) => !known.has(k)).sort()).toEqual([])
   })
 

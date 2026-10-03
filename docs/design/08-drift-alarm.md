@@ -33,7 +33,7 @@ instead of silently drifting.
   need a manifest-shape rethink, not silent tolerance.
 - **`docs/data/wire-manifest.json`** — the committed copy
   (`manifestVersion: 1`; 66 commands, 117 redacted events, 130 rejections as of
-  rulesEngine `70a79f8` — 111/202/205 as of `6c077f2`, see below — the Accelerated Progress two-command split, `cf028d6`, is the most
+  rulesEngine `70a79f8` — 111/202/205 as of `6c077f2`, 112/204/205 as of `6e614ce`, see below — the Accelerated Progress two-command split, `cf028d6`, is the most
   recent variant-adding change: `Command.ResolveDrawnEventCard`,
   `RedactedEvent.EventCardDrawnForImmediateExecution`, and three rejections).
 - **`engine.WireManifestTest`** — fails the build when the committed file no longer matches
@@ -128,6 +128,19 @@ kinds, and catalog schemaVersion 65 → 75 (`EventCardDefJson.availability`,
 `broodWarEventDeckRemovalCounts`). The catalog half now has its
 own golden-backed check, `model/catalogGolden.test.ts`, which fails when the engine adds a
 Leadership-card effect kind this client does not name.
+
+**The rulesEngine `6e614ce` catch-up** (BW11 Event cards: Subtle Planning #39, Heroic Strategy #41,
+Fortified Position #40, Inspiring Leadership #42) moved the pin from `401b8b1`: the alarm named
+**1** missing command (`UseSubtlePlanning`) and **2** missing events (`SubtlePlanningUsed`,
+`UnusedLeadershipCardExecuted`), no rejections, restoring green at **112/204/205**. Un-alarmed
+shape drift, reconciled by hand against `api-reference.md` §3.8.1/§8/§9: `DefendFrame` gained a
+leading `player` (Fortified Position opens it above the `RegroupingFrame`), `Skirmish` gained
+`revealedFinalHealth`, `PendingLeadershipChoice.deferred` became live, two new nested
+`EventCardResolution` variants (`DefendOrderChoice`, a pick; `ExecuteLeadershipCardChoice` with its
+`Placement` list, a form) with editor models, and catalog schemaVersion 75 → 79 (four new
+`EventCardEffect` kinds, three new `GainCondition` kinds inside Heroic Strategy's loosely typed
+abilities). `model/catalogGolden.test.ts` now also fails when the engine adds an Event-card effect
+kind this client does not name (`EVENT_CARD_EFFECT_KINDS`).
 
 ## What the alarm explicitly does NOT cover: nested record components
 

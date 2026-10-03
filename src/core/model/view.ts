@@ -76,6 +76,10 @@ export interface PendingLeadershipChoice {
   stage: Stage
   committed: MapEntry<PlayerId, LeadershipCardId>[]
   awaiting: PlayerId[]
+  /**
+   * BW11 (Subtle Planning): players who used `UseSubtlePlanning` and choose in a second roster
+   * once `awaiting` empties — a second `LeadershipChoiceOpened` re-opens it for them alone.
+   */
   deferred: PlayerId[]
   resolutions: MapEntry<PlayerId, LeadershipCardResolution>[]
 }
@@ -281,6 +285,11 @@ export interface Skirmish {
    * parked on a non-target-choice barrier (engine `a3ffeea`). Read this flag, never re-derive it.
    */
   cardsRevealed: boolean
+  /**
+   * BW11 (Heroic Strategy, `BTL-BG-180`): each side's front-line final health as revealed, folded
+   * from `SkirmishCardsRevealed`; empty before the reveal. Public once cards are revealed.
+   */
+  revealedFinalHealth: MapEntry<BattleSide, number>[]
 }
 
 /**
@@ -386,12 +395,18 @@ export interface BattleFrame {
 
 /**
  * `engine.state.Frame.DefendFrame` (BW6) — the Defend order's own Move Units sub-step, pushed by
- * `UseDefendOrder` during the PLANNING phase. Note the phase: this is the only sub-frame that
- * opens outside Execution, and a client that assumes "a sub-frame means we're executing an order"
- * will mislabel it.
+ * `UseDefendOrder` during the PLANNING phase, or (BW11, Fortified Position) by `PlayEventCard`
+ * above the `RegroupingFrame` at Step 8. Note the phases: this is the only sub-frame that opens
+ * outside Execution, and a client that assumes "a sub-frame means we're executing an order" will
+ * mislabel it.
  */
 export interface DefendFrame {
   '@kind': 'DefendFrame'
+  /**
+   * Whose Defend order it is (BW11). On the Planning path it always equals the enclosing
+   * `PlanningFrame.pending[0]`; under Regrouping nothing else on the stack names him.
+   */
+  player: PlayerId
   planet: PlanetId
   areaIndex: number
   movedThisOrder: UnitId[]

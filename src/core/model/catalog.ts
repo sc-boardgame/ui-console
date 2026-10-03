@@ -1,6 +1,6 @@
 // The static rules catalog as served by GET /api/catalog — the engine's own
-// CatalogExporter JSON (schemaVersion 75, up from 65 — see the §"schemaVersion 65 -> 75" note at
-// the bottom of this header; 36 -> 65 was the iteration 17 Brood War catch-up).
+// CatalogExporter JSON (schemaVersion 79, up from 65 — see the §"schemaVersion 65 -> 75" and
+// §"75 -> 79" notes at the bottom of this header; 36 -> 65 was the iteration 17 Brood War catch-up).
 // Historical note (schemaVersion 36, up from 31 — iteration 6 catch-up). 32/33/34 each only
 // added a new Ability/GainCondition sealed-subtype variant inside the already-loosely-typed
 // `abilities`/`outcome` arrays (Parasite's faceUp clause, EMP Shockwave's Archon/Protoss
@@ -55,6 +55,16 @@
 //     `EventCardResolution.ReceiveResourceTokensAndFreeTechnologyChoice`.
 //   * 75: `EventCardEffectKind` `ExecutesRevealedSpecialOrderOutsidePool` (Desperate Measures,
 //     played with `UseDesperateMeasures`).
+//
+// ── schemaVersion 75 -> 79 (engine BW11 Event cards, rulesEngine #39-#42) ─────────────────────
+//   * 76: `DefersOwnLeadershipChoiceUntilOthersReveal` (Subtle Planning, played with
+//     `UseSubtlePlanning`), a marker.
+//   * 77: `GrantsBattleAbilities` (Heroic Strategy) carrying `abilities`, plus three new
+//     `GainCondition` kinds inside them (`AnyOf`, `ExceedsOpposingHealthBy`, `OwnFrontLineIsAnyHero`).
+//     Abilities stay loosely typed here (see `CardDefJson.abilities`), so only the effect kind is new.
+//   * 78: `ExecutesDefendOrder` (Fortified Position), resolved by `EventCardResolution.DefendOrderChoice`.
+//   * 79: `ExecutesUnusedStageIILeadershipCard` (Inspiring Leadership), resolved by
+//     `EventCardResolution.ExecuteLeadershipCardChoice`.
 
 import type {
   AreaRestriction,
@@ -343,7 +353,7 @@ export interface PermanentResourceDefJson {
 }
 
 /**
- * `engine.catalog.EventCardEffect`'s `kind` tags (29 variants) — the M11.2–M11.6 one-shot
+ * `engine.catalog.EventCardEffect`'s `kind` tags (33 variants) — the M11.2–M11.6 one-shot
  * command-shaped effect data an `EventCardDefJson.effects` entry carries (empty for the 4 M11.1
  * battle-modifier designs, which use `abilities` instead). Named so a switch over `.kind` can at
  * least narrow the *name*, even though the body below is intentionally permissive (a single
@@ -351,39 +361,50 @@ export interface PermanentResourceDefJson {
  * fully-typed per-variant union — deciding how to display each beautifully is doc 04's rendering
  * nicety, not this stream's job (see `08-drift-alarm.md`'s closing note on this run).
  */
-export type EventCardEffectKind =
-  | 'IncreasesCombatCardHandLimit'
-  | 'GrantsBonusCombatCardDrawWhenStartingBattle'
-  | 'GrantsBonusCombatCardDrawWhenBattledAgainst'
-  | 'IncreasesEventCardsExecutedPerRegroupingPhase'
-  | 'OffersDrawTwoChooseOneFromDeck'
-  | 'OffersConquestPointForResourceCostAtRegroupingOpen'
-  | 'OffersEventCardDrawAtRegroupingOpen'
-  | 'OffersCombatCardRecoveryAtRegroupingOpen'
-  | 'IgnoresResearchModuleCapForSpecialOrders'
-  | 'GainUnits'
-  | 'GainUnitsOrTransports'
-  | 'DepleteAreas'
-  | 'GrantsWorkersAndOptionallyUndepletesArea'
-  | 'RelocatesOrGrantsTransports'
-  | 'DestroysTransportsOnChosenRoute'
-  | 'SwapsZAxisRouteEndpoints'
-  | 'RelocatesUpToNUnitsToAnyPlanet'
-  | 'GrantsBuildingOrModule'
-  | 'GrantsTechnology'
-  | 'GrantsBonusOrderAtPlanningPhaseOpen'
-  | 'GrantsBonusOrderAtPlanningPhaseClose'
-  | 'AllowsWorkersRecalledBeforeOrderExecution'
-  | 'DiscardsOpponentsEventCard'
-  | 'StealsAndExecutesOpponentsEventCard'
-  | 'DrawsAndExecutesTopEventCard'
-  | 'GrantsConquestPointAndReshufflesIntoDeck'
-  | 'OffersConquestPointOrExecutesAnotherEventCard'
+export const EVENT_CARD_EFFECT_KINDS = [
+  'IncreasesCombatCardHandLimit',
+  'GrantsBonusCombatCardDrawWhenStartingBattle',
+  'GrantsBonusCombatCardDrawWhenBattledAgainst',
+  'IncreasesEventCardsExecutedPerRegroupingPhase',
+  'OffersDrawTwoChooseOneFromDeck',
+  'OffersConquestPointForResourceCostAtRegroupingOpen',
+  'OffersEventCardDrawAtRegroupingOpen',
+  'OffersCombatCardRecoveryAtRegroupingOpen',
+  'IgnoresResearchModuleCapForSpecialOrders',
+  'GainUnits',
+  'GainUnitsOrTransports',
+  'DepleteAreas',
+  'GrantsWorkersAndOptionallyUndepletesArea',
+  'RelocatesOrGrantsTransports',
+  'DestroysTransportsOnChosenRoute',
+  'SwapsZAxisRouteEndpoints',
+  'RelocatesUpToNUnitsToAnyPlanet',
+  'GrantsBuildingOrModule',
+  'GrantsTechnology',
+  'GrantsBonusOrderAtPlanningPhaseOpen',
+  'GrantsBonusOrderAtPlanningPhaseClose',
+  'AllowsWorkersRecalledBeforeOrderExecution',
+  'DiscardsOpponentsEventCard',
+  'StealsAndExecutesOpponentsEventCard',
+  'DrawsAndExecutesTopEventCard',
+  'GrantsConquestPointAndReshufflesIntoDeck',
+  'OffersConquestPointOrExecutesAnotherEventCard',
   // BW11 (Encrypted Data Chip, Xel'Naga Artifact): `tokens`, `tokensOfChosenType`,
   // `technologyByRace` (an `IdValue<Race, string>[]`).
-  | 'GrantsResourceTokensThenOffersFreeRaceTechnology'
+  'GrantsResourceTokensThenOffersFreeRaceTechnology',
   // BW11 (Desperate Measures, `UseDesperateMeasures`): a marker, no fields.
-  | 'ExecutesRevealedSpecialOrderOutsidePool'
+  'ExecutesRevealedSpecialOrderOutsidePool',
+  // BW11 (Subtle Planning, `UseSubtlePlanning`): a marker, no fields.
+  'DefersOwnLeadershipChoiceUntilOthersReveal',
+  // BW11 (Heroic Strategy): `abilities`, a standing battle grant while it is the active Strategy card.
+  'GrantsBattleAbilities',
+  // BW11 (Fortified Position): a marker; resolved by `DefendOrderChoice`.
+  'ExecutesDefendOrder',
+  // BW11 (Inspiring Leadership): a marker; resolved by `ExecuteLeadershipCardChoice`.
+  'ExecutesUnusedStageIILeadershipCard',
+] as const
+
+export type EventCardEffectKind = (typeof EVENT_CARD_EFFECT_KINDS)[number]
 
 /** `EventCardEffect.GainUnits.options` / `GainUnitsOrTransports.unitOptions` element — shape not
  *  confirmed against exported JSON yet, kept fully permissive. */

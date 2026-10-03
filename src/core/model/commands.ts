@@ -141,7 +141,7 @@ export type Upgrade =
   | { '@kind': 'Module'; id: { race: Race; type: ModuleType } }
 
 /**
- * `engine.command.EventCardResolution`'s 14 wire variants (`@kind`-tagged, inbound nested union —
+ * `engine.command.EventCardResolution`'s 16 wire variants (`@kind`-tagged, inbound nested union —
  * carried inside `PlayEventCard.resolutions`). Verified against `engine/command/
  * EventCardResolution.java`: `GainConquestPointChoice` and `ExecuteAnotherEventCardChoice` are The
  * End Draws Near's two branches, two variants not one. `UndepleteAreaChoice.area` is an
@@ -184,6 +184,29 @@ export type EventCardResolution =
       chosenTokenType: ResourceType | null
       takeTechnology: boolean
     }
+  /**
+   * BW11 (Fortified Position). The friendly area the Defend order goes in; opens a `DefendFrame`
+   * above Regrouping Step 8, finished with `MoveUnitForDefend`/`TransportUnitForDefend`/
+   * `PassDefendMoveUnits`. Omitted from `resolutions` only when no Defend order can be placed.
+   */
+  | { '@kind': 'DefendOrderChoice'; planet: PlanetId; areaIndex: number }
+  /**
+   * BW11 (Inspiring Leadership). Executes `card`, one of your own unused Stage II Leadership
+   * cards, with the board placements its effect makes committed up front: one for a Hero-trait
+   * card or Cerebrate Doggath, one per owed token for Tactical Mastery, none otherwise.
+   */
+  | { '@kind': 'ExecuteLeadershipCardChoice'; card: LeadershipCardId; placements: LeadershipCardPlacement[] }
+
+/**
+ * `EventCardResolution.ExecuteLeadershipCardChoice.Placement`: `areaIndex` of `planet`, plus a
+ * hero's `HERO-BW-050` fallback — `destroyedForFigure` names one of your own figures of that type
+ * to destroy when none is left unbuilt (value-or-null, always present).
+ */
+export interface LeadershipCardPlacement {
+  planet: PlanetId
+  areaIndex: number
+  destroyedForFigure: UnitId | null
+}
 
 interface Base<T extends string> {
   '@type': T
@@ -808,6 +831,15 @@ export interface UseDesperateMeasures extends Base<'UseDesperateMeasures'> {
   order: OrderId
   card: EventCardId
 }
+/**
+ * Subtle Planning: while still awaiting a Regrouping "Choose Leadership Cards" roster
+ * (`REGR-BW-107`, never Setup's), discard your play-area `card` to choose only after everyone else
+ * has revealed. Moves you to `PendingLeadershipChoice.deferred`; a second `LeadershipChoiceOpened`
+ * later re-opens the roster for you, answered with an ordinary `ChooseLeadershipCard`.
+ */
+export interface UseSubtlePlanning extends Base<'UseSubtlePlanning'> {
+  card: EventCardId
+}
 
 export type Command =
   | ChooseFaction
@@ -923,5 +955,6 @@ export type Command =
   | UseUltimateSacrifice
   | DeclineBonusOrderPlacement
   | UseDesperateMeasures
+  | UseSubtlePlanning
 
 export type CommandType = Command['@type']

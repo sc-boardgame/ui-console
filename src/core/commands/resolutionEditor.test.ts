@@ -11,6 +11,7 @@ import {
   cardsGroupKey,
   freeNoticeLine,
   needsResolution,
+  needsResolutionEditor,
   resolutionModelsFor,
   resolutionNoun,
   resolvedCardsOf,
@@ -140,6 +141,34 @@ describe('toResolution / selectionFrom', () => {
       name: 'ReceiveResourceTokensAndFreeTechnologyChoice (fixed tokens, keeps chosenTokenType present-but-null)',
       model: 'tokensAndTechnology',
       wire: { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: null, takeTechnology: false },
+    },
+    {
+      name: 'DefendOrderChoice',
+      model: 'defendOrder',
+      wire: { '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 2 },
+    },
+    {
+      name: 'ExecuteLeadershipCardChoice (no placements)',
+      model: 'executeLeadershipCard',
+      wire: { '@kind': 'ExecuteLeadershipCardChoice', card: { faction: 'RAYNOR', stage: 'II', index: 0 }, placements: [] },
+    },
+    {
+      name: 'ExecuteLeadershipCardChoice (hero placement, keeps destroyedForFigure present-but-null)',
+      model: 'executeLeadershipCard',
+      wire: {
+        '@kind': 'ExecuteLeadershipCardChoice',
+        card: { faction: 'RAYNOR', stage: 'II', index: 1 },
+        placements: [{ planet: 'char', areaIndex: 0, destroyedForFigure: null }],
+      },
+    },
+    {
+      name: 'ExecuteLeadershipCardChoice (hero placement destroying a figure)',
+      model: 'executeLeadershipCard',
+      wire: {
+        '@kind': 'ExecuteLeadershipCardChoice',
+        card: { faction: 'RAYNOR', stage: 'II', index: 1 },
+        placements: [{ planet: 'char', areaIndex: 0, destroyedForFigure: { owner: 'player1', type: 'terran_hero', index: 0 } }],
+      },
     },
   ]
 
@@ -395,6 +424,59 @@ describe('resolutionModelsFor', () => {
     expect(model.needingResolution.map((c) => c.id)).toEqual([68])
   })
 
+  it('Fortified Position (ExecutesDefendOrder) is a pick over the offered friendly areas', () => {
+    const d = def([{ kind: 'ExecutesDefendOrder' }], 74, 'Fortified Position')
+    const candidates: EventCardResolution[] = [
+      { '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 0 },
+      { '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 2 },
+      { '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 0 },
+    ]
+    const [model] = resolutionModelsFor(74, d, candidates, { catalog: catalogOf([d]) })
+    if (model?.kind !== 'defendOrder') throw new Error(`expected defendOrder, got ${model?.kind}`)
+    expect(model.areas.items).toEqual([
+      { planet: 'char', areaIndex: 0, label: 'Char area 0' },
+      { planet: 'char', areaIndex: 2, label: 'Char area 2' },
+    ])
+    expect(needsResolutionEditor(d)).toBe(false)
+    expect(seedSelection(model, candidates)).toEqual({ kind: 'defendOrder', planet: 'char', areaIndex: 0 })
+  })
+
+  it('Inspiring Leadership groups the offered executions by card, with each card\'s placement slots', () => {
+    const d = def([{ kind: 'ExecutesUnusedStageIILeadershipCard' }], 77, 'Inspiring Leadership')
+    const PLAIN = { faction: 'RAYNOR', stage: 'II', index: 0 } as const
+    const HERO = { faction: 'RAYNOR', stage: 'II', index: 1 } as const
+    const figure = { owner: 'player1', type: 'terran_marine', index: 4 }
+    const candidates: EventCardResolution[] = [
+      { '@kind': 'ExecuteLeadershipCardChoice', card: PLAIN, placements: [] },
+      { '@kind': 'ExecuteLeadershipCardChoice', card: HERO, placements: [{ planet: 'char', areaIndex: 0, destroyedForFigure: figure }] },
+      { '@kind': 'ExecuteLeadershipCardChoice', card: HERO, placements: [{ planet: 'char', areaIndex: 1, destroyedForFigure: figure }] },
+    ]
+    const catalog = catalogOf([d], {
+      leadershipCards: [
+        { id: PLAIN, printedName: 'Plain Card', effects: [{ kind: 'DrawsEventCards' }] },
+        { id: HERO, printedName: 'Hero Card', effects: [{ kind: 'GrantsHero' }] },
+      ],
+    } as unknown as Partial<CatalogJson>)
+    const [model] = resolutionModelsFor(77, d, candidates, { catalog })
+    if (model?.kind !== 'executeLeadershipCard') throw new Error(`expected executeLeadershipCard, got ${model?.kind}`)
+    expect(model.cards.items.map((c) => [c.label, c.placementCount, c.placementNoun])).toEqual([
+      ['Plain Card (RAYNOR II/0)', 0, undefined],
+      ['Hero Card (RAYNOR II/1)', 1, 'hero'],
+    ])
+    const hero = model.cards.items[1]!
+    expect(hero.areas.items.map((a) => a.areaIndex)).toEqual([0, 1])
+    expect(hero.figures.items.map((f) => f.id)).toEqual([figure])
+    expect(needsResolutionEditor(d)).toBe(true)
+    // The selection the TUI builds from those rows is exactly the wire the engine offered.
+    expect(
+      toResolution(model, {
+        kind: 'executeLeadershipCard',
+        card: HERO,
+        placements: [{ planet: 'char', areaIndex: 1, destroyedForFigure: figure }],
+      }),
+    ).toEqual(candidates[2])
+  })
+
   it('needsResolution agrees with resolutionModelsFor on every resolution-bearing effect kind', () => {
     const kinds: EventCardEffectJson['kind'][] = [
       'GainUnits',
@@ -410,6 +492,9 @@ describe('resolutionModelsFor', () => {
       'DiscardsOpponentsEventCard',
       'StealsAndExecutesOpponentsEventCard',
       'OffersConquestPointOrExecutesAnotherEventCard',
+      'GrantsResourceTokensThenOffersFreeRaceTechnology',
+      'ExecutesDefendOrder',
+      'ExecutesUnusedStageIILeadershipCard',
     ]
     for (const kind of kinds) {
       const d = def([{ kind }])
@@ -531,6 +616,8 @@ describe('resolutionNoun', () => {
   it('names the space a collapsed leaf stands for', () => {
     expect(resolutionNoun('GainUnitsChoice')).toBe('placements')
     expect(resolutionNoun('RelocateUnitsChoice')).toBe('unit relocations')
+    expect(resolutionNoun('DefendOrderChoice')).toBe('areas')
+    expect(resolutionNoun('ExecuteLeadershipCardChoice')).toBe('Leadership card executions')
     expect(resolutionNoun(undefined)).toBe('resolutions')
   })
 })

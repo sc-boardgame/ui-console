@@ -128,14 +128,15 @@ const EXPECTED_ROSTER = [
   'UseReturnToAiur',
   'UseUltimateSacrifice',
   'DeclineBonusOrderPlacement',
-  // ── Brood War Event cards (engine BW11) — 110 -> 111 ────────────────────────
+  // ── Brood War Event cards (engine BW11) — 110 -> 112 ────────────────────────
   'UseDesperateMeasures',
+  'UseSubtlePlanning',
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 111-command roster', () => {
+  it('covers exactly the 112-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(111)
+    expect(EXPECTED_ROSTER).toHaveLength(112)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {

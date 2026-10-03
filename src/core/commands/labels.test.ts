@@ -585,6 +585,13 @@ describe('no user-visible label ever contains the text `undefined`', () => {
       { '@kind': 'ExecuteAnotherEventCardChoice', card: 5 },
       { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: 'MINERAL', takeTechnology: true },
       { '@kind': 'ReceiveResourceTokensAndFreeTechnologyChoice', chosenTokenType: null, takeTechnology: false },
+      { '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 1 },
+      { '@kind': 'ExecuteLeadershipCardChoice', card: { faction: 'RAYNOR', stage: 'II', index: 0 }, placements: [] },
+      {
+        '@kind': 'ExecuteLeadershipCardChoice',
+        card: { faction: 'RAYNOR', stage: 'II', index: 1 },
+        placements: [{ planet: 'char', areaIndex: 0, destroyedForFigure: { owner: 'p1', type: 'terran_marine', index: 2 } }],
+      },
     ] as const
     for (const res of resolutions) {
       const text = describeResolution(res as never, ctx)
@@ -710,5 +717,40 @@ describe('labelCommand — Stage II/III Leadership-card commands (rulesEngine BW
         ctx,
       ),
     ).toBe('build a free worker (Make Do With Little, BUILD order[0] of p1)')
+  })
+})
+
+describe('Brood War Event cards (rulesEngine BW11: Subtle Planning, Fortified Position, Inspiring Leadership)', () => {
+  const ctx: LabelCtx = {}
+
+  it('UseSubtlePlanning names the card and what it does', () => {
+    expect(labelCommand({ '@type': 'UseSubtlePlanning', player: 'p1', card: 73 }, ctx)).toBe(
+      'use event card #73: choose your Leadership card after everyone else reveals',
+    )
+  })
+
+  it('describeResolution states the Defend area and the executed card with its placements', () => {
+    expect(describeResolution({ '@kind': 'DefendOrderChoice', planet: 'char', areaIndex: 1 }, ctx)).toBe(
+      'place a Defend order in char area 1',
+    )
+    expect(
+      describeResolution(
+        { '@kind': 'ExecuteLeadershipCardChoice', card: { faction: 'RAYNOR', stage: 'II', index: 0 }, placements: [] },
+        ctx,
+      ),
+    ).toBe('execute RAYNOR stage II card 0')
+    expect(
+      describeResolution(
+        {
+          '@kind': 'ExecuteLeadershipCardChoice',
+          card: { faction: 'RAYNOR', stage: 'II', index: 1 },
+          placements: [
+            { planet: 'char', areaIndex: 0, destroyedForFigure: null },
+            { planet: 'char', areaIndex: 2, destroyedForFigure: null },
+          ],
+        },
+        ctx,
+      ),
+    ).toBe('execute RAYNOR stage II card 1, placing in char area 0, char area 2')
   })
 })

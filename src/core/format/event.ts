@@ -1222,6 +1222,23 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
     return `${who(ctx, player)} used ${cardLabel} to execute ${order ? labelOrder(order) : 'a gold order'} outside ${poss(ctx, player)} Special Order Pool`
   },
+  // Subtle Planning: the holder steps out of the open Leadership roster and chooses after the
+  // others reveal — a second `LeadershipChoiceOpened` re-opens it for him alone.
+  SubtlePlanningUsed: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const card = get<number>(ev, 'card')
+    const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
+    return `${who(ctx, player)} discarded ${cardLabel} — ${poss(ctx, player)} Leadership choice waits until everyone else has revealed`
+  },
+  // Inspiring Leadership: the executed card's own resolution events (hero/installation/token
+  // placement, …) follow this one, so the line only names the card and whether it stays in play.
+  UnusedLeadershipCardExecuted: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const eventCard = get<number>(ev, 'eventCard')
+    const eventLabel = eventCard != null ? labelEventCard(eventCard, ctx.catalog) : 'an Event card'
+    const kept = get<boolean>(ev, 'keptInPlayArea') === true ? ' (stays in play)' : ''
+    return `${who(ctx, player)} used ${eventLabel} to execute ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)}${kept}`
+  },
 }
 
 /** Confirms every kind in `EVENT_KINDS` has a formatter — used by the exhaustiveness test. */

@@ -1420,6 +1420,15 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     // One revealed order, one granting card — nothing to drill through (like UseDoubleTime).
     groupBy: [],
   },
+  UseSubtlePlanning: {
+    type: 'UseSubtlePlanning',
+    // Only ever legal at a Regrouping Phase's "Choose Leadership Cards" roster (`REGR-BW-107`).
+    phase: 'regrouping',
+    summary: 'use Subtle Planning (choose your Leadership card after the others reveal)',
+    fields: [field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' })],
+    // One granting card — nothing to drill through.
+    groupBy: [],
+  },
 }
 
 export const ALL_COMMAND_TYPES: CommandType[] = Object.keys(COMMAND_SPECS) as CommandType[]

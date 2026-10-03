@@ -59,6 +59,9 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       const base = `Research order on ${planetName(catalog, frame.planet)} — step ${frame.step}`
       return frame.step === 'SPECIAL_CAPABILITY' ? `${base} (mandatory — passing is refused here)` : base
     }
+    case 'DefendFrame':
+      // BW6, and BW11's Fortified Position from Regrouping Step 8 — `player` says whose it is.
+      return `Defend order${frame.player ? ` (${frame.player})` : ''} on ${planetName(catalog, frame.planet)} area ${frame.areaIndex} — move/transport units in, or pass to place the guard token`
     case 'MobilizeFrame':
       return `Mobilize on ${planetName(catalog, frame.planet)} — move/transport units${frame.recallUsed ? '' : ' (Recall still available)'}, or pass to close`
     case 'BattleFrame': {
@@ -100,6 +103,10 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
             ? `Psi-Disruptor planet choice from ${frame.pendingPsiDisruptor.player}`
             : `Psi-Disruptor retreat from ${frame.pendingPsiDisruptor.retreatQueue[0] ?? '?'}`,
         )
+      // BW11 Subtle Planning: deferred players choose in a second roster after the others reveal.
+      const choice = frame.pendingLeadershipChoice
+      if (choice && choice.deferred?.length > 0 && choice.awaiting.length > 0)
+        owed.push(`Leadership choice from ${choice.awaiting.join(', ')} (then ${choice.deferred.join(', ')}, via Subtle Planning)`)
       if (owed.length > 0) return `Regrouping — waiting on ${owed.join('; ')}`
       return 'Regrouping — play event cards / discard to hand limit'
     }

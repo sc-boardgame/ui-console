@@ -9,7 +9,7 @@ export interface RedactedEvent {
 
 /**
  * Every RedactedEvent kind the engine emits — the formatter must cover each. Not "the base game":
- * since engine BW1-BW11 the list includes 85 Brood War kinds a base-ruleset game never produces.
+ * since engine BW1-BW11 the list includes 87 Brood War kinds a base-ruleset game never produces.
  * They are all listed anyway, because the roster's job is to match the engine's sealed hierarchy
  * exactly (`model/wireManifest.test.ts` diffs it against the engine's own generated manifest), not
  * to predict which ones a given game will use.
@@ -246,6 +246,8 @@ export const EVENT_KINDS = [
   'BonusOrderPlacementDeclined',
   // Brood War Event cards (BW11).
   'DesperateMeasuresUsed',
+  'SubtlePlanningUsed',
+  'UnusedLeadershipCardExecuted',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]
