@@ -9,7 +9,7 @@ import { idKey } from '../model/ids.js'
 import type { EventCardId } from '../model/ids.js'
 import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { CommandSpec, FieldSpec } from './catalogOfCommands.js'
-import { cardsGroupKey, needsResolutionEditor, resolutionNoun, resolvedCardsOf } from './resolutionEditor.js'
+import { cardsGroupKey, executesAnotherCard, needsResolutionEditor, resolutionNoun, resolvedCardsOf } from './resolutionEditor.js'
 import { labelCommand, labelFieldValue } from './labels.js'
 import type { LabelCtx } from './labels.js'
 
@@ -63,7 +63,8 @@ const COLLAPSIBLE_ASPECTS = new Set(['areaList', 'resourceCardSet', 'unitList', 
  * Doc 03 §7.2.1's laziness is untouched — no candidate's `resolutions` is read here, and nothing
  * beyond the representative is touched.
  */
-function collapseIsAnEditor(representative: Command, spec: CommandSpec, ctx: LabelCtx): boolean {
+function collapseIsAnEditor(items: readonly Command[], spec: CommandSpec, ctx: LabelCtx): boolean {
+  const representative = items[0]!
   if (!(spec.editable ?? []).some((a) => COLLAPSIBLE_ASPECTS.has(a))) return false
   // `ResolveDrawnEventCard` (rulesEngine cf028d6) must be asked the same question as
   // `PlayEventCard`: its one drawn card may or may not need a real editor, and collapsing a flat
@@ -72,7 +73,14 @@ function collapseIsAnEditor(representative: Command, spec: CommandSpec, ctx: Lab
   if (representative['@type'] !== 'PlayEventCard' && representative['@type'] !== 'ResolveDrawnEventCard') return true
   const cards = resolvedCardsOf(representative)
   if (cards.length !== 1) return true
-  return needsResolutionEditor(ctx.catalog?.eventCardDef(cards[0]!))
+  const def = ctx.catalog?.eventCardDef(cards[0]!)
+  if (needsResolutionEditor(def)) return true
+  // The End Draws Near and Informant are picks — until the card they execute needs a resolution
+  // of its own. The engine then crosses every such pick with every resolution of the executed card
+  // (Surprise Assault's unit subsets × destinations), which is a form again: hundreds of leaves
+  // that differ only in an inner choice. Only for these two designs, and only in the one bucket the
+  // user opened, does this look into `resolutions`.
+  return executesAnotherCard(def) && items.some((c) => ((c as PlayEventCard).resolutions?.length ?? 0) > 1)
 }
 
 /**
@@ -178,7 +186,7 @@ function buildWithinType(items: readonly Command[], type: CommandType, ctx: Labe
     // than a cross product, and for those every command is its own honest leaf (`execute #16
     // Refinery Bombardement — deplete Torus/a1`). Collapsing them was the live "opened a
     // resolution editor for a card that needs none" defect.
-    if (items.length > 1 && collapseIsAnEditor(items[0]!, spec, ctx)) {
+    if (items.length > 1 && collapseIsAnEditor(items, spec, ctx)) {
       const representative = items[0]!
       return [
         {

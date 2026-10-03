@@ -6,7 +6,6 @@
 import type {
   Command,
   DiscardCombatCards,
-  EventCardResolution,
   PlaceStartingForces,
   PlayEventCard,
   ResolveDrawnEventCard,
@@ -33,15 +32,15 @@ import {
 } from '../core/commands/paymentEditor.js'
 import type { BuildCommand, PaymentState } from '../core/commands/paymentEditor.js'
 import {
-  candidateResolutionsFor,
-  resolvedCardsOf,
   capNoticeLine,
   freeNoticeLine,
+  nextResolutionStep,
+  pruneUnreachedResolutions,
   purchaseCostHint,
-  resolutionModelsFor,
   seedSelection,
   toResolution,
 } from '../core/commands/resolutionEditor.js'
+import { labelEventCardForViewer } from '../core/commands/labels.js'
 import type { OptionList, ResolutionModel, ResolutionSelection } from '../core/commands/resolutionEditor.js'
 import {
   cardSetChoices,
@@ -740,12 +739,18 @@ export async function runResolutionEditor<T extends PlayEventCard | ResolveDrawn
   const catalog = ctx.session.catalog
   const legal: Command[] = await ctx.session.legalCommands().catch(() => [])
   let current = cmd
-  const cards = resolvedCardsOf(cmd)
+  const done: EventCardId[] = []
+  const rctx = { view, catalog, player: cmd.player }
 
-  for (const card of cards) {
-    const candidates: EventCardResolution[] = candidateResolutionsFor(legal, cards, card, cmd['@type'])
-    const models = resolutionModelsFor(card, catalog?.eventCardDef(card), candidates, { view, catalog, player: cmd.player })
-    if (models.length === 1 && models[0]!.kind === 'none') continue
+  // `nextResolutionStep` walks the command's own cards and then any card one of them executes
+  // (The End Draws Near / Informant → the executed card's own resolution).
+  for (let step = nextResolutionStep(current, done, legal, rctx); step; step = nextResolutionStep(current, done, legal, rctx)) {
+    const { card, candidates, models } = step
+    if (step.executedBy !== undefined) {
+      ctx.printer.println(
+        `${labelEventCardForViewer(step.executedBy, view, catalog)} executes ${labelEventCardForViewer(card, view, catalog)} — resolve it too`,
+      )
+    }
 
     let model = models[0]!
     if (models.length > 1) {
@@ -762,8 +767,9 @@ export async function runResolutionEditor<T extends PlayEventCard | ResolveDrawn
     const selection = await editResolution(ctx, cmd.player, model, seedSelection(model, candidates))
     if (selection === CANCEL) return CANCEL
     current = withResolution(current, card, toResolution(model, selection))
+    done.push(card)
   }
-  return current
+  return pruneUnreachedResolutions(current, done, catalog)
 }
 
 function branchLabel(model: ResolutionModel): string {

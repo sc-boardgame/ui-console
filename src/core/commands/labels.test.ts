@@ -754,3 +754,14 @@ describe('Brood War Event cards (rulesEngine BW11: Subtle Planning, Fortified Po
     ).toBe('execute RAYNOR stage II card 1, placing in char area 0, char area 2')
   })
 })
+
+describe('build labels name a token payment', () => {
+  it('a token-paid build reads differently from the worker-paid one', () => {
+    const order = { owner: 'player1', type: 'BUILD', special: false, index: 0 } as const
+    const base = { '@type': 'BuildUnit', player: 'player1', order, unit: 'terran_marine', areaIndex: 0, destroys: [], useSpecialDiscount: false } as const
+    const byWorker = labelCommand({ ...base, payment: { workers: [{ key: { '@kind': 'PermanentResourceId', owner: 'player1', index: 0 }, value: 1 }], tokens: [] } } as never, {})
+    const byToken = labelCommand({ ...base, payment: { workers: [], tokens: [{ key: 'MINERAL', value: 1 }] } } as never, {})
+    expect(byWorker).toBe('build terran_marine in area 0')
+    expect(byToken).toBe('build terran_marine in area 0 (paying with 1 mineral token)')
+  })
+})

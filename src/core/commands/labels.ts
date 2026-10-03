@@ -10,6 +10,7 @@ import type {
   EventCardResolution,
   HeroRetaliationTarget,
   LeadershipCardResolution,
+  PaymentWire,
 } from '../model/commands.js'
 import type { ResourceType, Side } from '../model/enums.js'
 import type { NavigationRoute, PlayerView } from '../model/view.js'
@@ -28,6 +29,7 @@ import type {
 import { mapGet } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
+import { resourceTokensOf } from './payment.js'
 import { buildCostOf } from './paymentEditor.js'
 import {
   labelBase,
@@ -113,6 +115,17 @@ function routeLabel(id: number, ctx: LabelCtx): string {
  *  menu leaves offered for the same build (one with the discount applied, one without). */
 function discountSuffix(useSpecialDiscount: boolean): string {
   return useSpecialDiscount ? ' (−1 resource, special order discount)' : ''
+}
+
+/**
+ * ` (paying with 1 mineral token)` when the offered payment spends Brood War resource tokens. The
+ * engine offers a build twice when a token can stand in for a worker — once paid by workers, once
+ * by tokens — and without this the two leaves read identically (`build Marine in area 0` ×2).
+ */
+function tokenPaymentSuffix(payment: PaymentWire | undefined): string {
+  const tokens = resourceTokensOf(payment).filter((t) => t.value > 0)
+  if (tokens.length === 0) return ''
+  return ` (paying with ${tokens.map((t) => `${t.value} ${t.key.toLowerCase()} token${t.value === 1 ? '' : 's'}`).join(', ')})`
 }
 
 /**
@@ -398,20 +411,20 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'PassBuildStep':
       return `pass the current build step (${labelOrder(cmd.order)})`
     case 'BuildWorkers':
-      return `build ${cmd.count} worker(s) (${labelOrder(cmd.order)})${discountSuffix(cmd.useSpecialDiscount)}`
+      return `build ${cmd.count} worker(s) (${labelOrder(cmd.order)})${discountSuffix(cmd.useSpecialDiscount)}${tokenPaymentSuffix(cmd.payment)}`
     case 'BuildTransport':
-      return `build a transport on ${routeLabel(cmd.route, ctx)} (${labelOrder(cmd.order)})${discountSuffix(cmd.useSpecialDiscount)}`
+      return `build a transport on ${routeLabel(cmd.route, ctx)} (${labelOrder(cmd.order)})${discountSuffix(cmd.useSpecialDiscount)}${tokenPaymentSuffix(cmd.payment)}`
     case 'BuildUnit':
-      return `build ${unitName(cmd.unit, ctx)} in area ${cmd.areaIndex}${discountSuffix(cmd.useSpecialDiscount)}`
+      return `build ${unitName(cmd.unit, ctx)} in area ${cmd.areaIndex}${discountSuffix(cmd.useSpecialDiscount)}${tokenPaymentSuffix(cmd.payment)}`
     case 'BuildBase':
-      return `build a base in area ${cmd.areaIndex}${discountSuffix(cmd.useSpecialDiscount)}`
+      return `build a base in area ${cmd.areaIndex}${discountSuffix(cmd.useSpecialDiscount)}${tokenPaymentSuffix(cmd.payment)}`
     case 'PurchaseBuildingOrModule': {
       const u = cmd.upgrade
       const what =
         u['@kind'] === 'Building'
           ? ctx.catalog?.building(u.id)?.printedName ?? u.id
           : `${u.id.race} ${u.id.type} module`
-      return `purchase ${what}${discountSuffix(cmd.useSpecialDiscount)}`
+      return `purchase ${what}${discountSuffix(cmd.useSpecialDiscount)}${tokenPaymentSuffix(cmd.payment)}`
     }
     case 'MoveUnit':
       return `move ${unitLabel(cmd.unit, ctx)} to area ${cmd.destAreaIndex}`
@@ -569,7 +582,7 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'ChooseLeadershipCard':
       return `commit ${leadershipCardName(cmd.card, ctx)}${leadershipResolutionSuffix(cmd.resolution, ctx)}`
     case 'BuildUnitOntoLeadershipCard':
-      return `build ${unitName(cmd.unit, ctx)} onto ${leadershipCardName(cmd.card, ctx)}${discountSuffix(cmd.useSpecialDiscount)}`
+      return `build ${unitName(cmd.unit, ctx)} onto ${leadershipCardName(cmd.card, ctx)}${discountSuffix(cmd.useSpecialDiscount)}${tokenPaymentSuffix(cmd.payment)}`
     case 'MoveUnitsFromLeadershipCard':
       return `bring ${unitListLabel(cmd.units, ctx)} in from a Leadership card to area ${cmd.areaIndex}`
     case 'UseConclaveFleetReaction':

@@ -539,6 +539,146 @@ export function candidateResolutionsFor(
   return out
 }
 
+/**
+ * The Event card a resolution makes its own card execute in turn, if any — The End Draws Near's
+ * `ExecuteAnotherEventCardChoice`, or Informant's `ChooseOpponentsEventCardChoice` (Saboteur shares
+ * that resolution kind but only discards, so the owning card's design decides). The engine
+ * enumerates the executed card's own resolution into the same `resolutions` map
+ * (`LegalCommandGenerator.recursiveEventCardResolutions`), so the editor has to resolve it too.
+ */
+export function executedCardOf(
+  def: EventCardDefJson | undefined,
+  resolution: EventCardResolution | undefined,
+): EventCardId | undefined {
+  if (!resolution) return undefined
+  if (resolution['@kind'] === 'ExecuteAnotherEventCardChoice') return resolution.card
+  if (
+    resolution['@kind'] === 'ChooseOpponentsEventCardChoice' &&
+    (def?.effects ?? []).some((e) => e.kind === 'StealsAndExecutesOpponentsEventCard')
+  ) {
+    return resolution.card
+  }
+  return undefined
+}
+
+/** Whether this design can execute another Event card whose own resolution then rides along. */
+export function executesAnotherCard(def: EventCardDefJson | undefined): boolean {
+  return (def?.effects ?? []).some(
+    (e) => e.kind === 'OffersConquestPointOrExecutesAnotherEventCard' || e.kind === 'StealsAndExecutesOpponentsEventCard',
+  )
+}
+
+/** One card the resolution editor must still answer, with what the engine offered for it. */
+export interface ResolutionStepInfo {
+  card: EventCardId
+  /** The card that executes this one, when it is not one of the command's own cards. */
+  executedBy?: EventCardId
+  candidates: EventCardResolution[]
+  models: ResolutionModel[]
+}
+
+/**
+ * The cards the editor walks for `cmd`, in order: the command's own cards, then every card one of
+ * the answers in `done` executes in turn (The End Draws Near, Informant). Only `done` cards'
+ * current resolutions are followed — an untouched representative resolution never pulls a card in.
+ */
+function resolutionQueue(
+  cmd: ResolutionBearingCommand,
+  done: readonly EventCardId[],
+  catalog: CatalogIndex | undefined,
+): { card: EventCardId; executedBy?: EventCardId }[] {
+  const queue: { card: EventCardId; executedBy?: EventCardId }[] = resolvedCardsOf(cmd).map((card) => ({ card }))
+  for (let i = 0; i < queue.length; i++) {
+    const { card } = queue[i]!
+    if (!done.includes(card)) continue
+    const resolution = cmd.resolutions?.find((e) => e.key === card)?.value
+    const executed = executedCardOf(catalog?.eventCardDef(card), resolution)
+    if (executed !== undefined && !queue.some((q) => q.card === executed)) queue.push({ card: executed, executedBy: card })
+  }
+  return queue
+}
+
+/**
+ * The candidates for a card another card executes: only those offered together with the answer
+ * already given for the executing card, so Surprise Assault's units are the ones offered when The
+ * End Draws Near executes Surprise Assault. Falls back to every offer for that card when the
+ * executing card's answer deviated from what the engine enumerated.
+ */
+function nestedCandidates(
+  commands: readonly { '@type': string }[],
+  cmd: ResolutionBearingCommand,
+  parent: EventCardId,
+  card: EventCardId,
+): EventCardResolution[] {
+  const wanted = cardsGroupKey(resolvedCardsOf(cmd))
+  const parentAnswer = cmd.resolutions?.find((e) => e.key === parent)?.value
+  const parentKey = parentAnswer === undefined ? undefined : idKey(parentAnswer)
+  const matching: EventCardResolution[] = []
+  const all: EventCardResolution[] = []
+  const seenMatching = new Set<string>()
+  const seenAll = new Set<string>()
+  for (const candidate of commands) {
+    if (candidate['@type'] !== cmd['@type']) continue
+    const command = candidate as ResolutionBearingCommand
+    if (cardsGroupKey(resolvedCardsOf(command)) !== wanted) continue
+    const entry = command.resolutions?.find((e) => e.key === card)
+    if (!entry) continue
+    const key = idKey(entry.value)
+    if (!seenAll.has(key)) {
+      seenAll.add(key)
+      all.push(entry.value)
+    }
+    const parentEntry = command.resolutions?.find((e) => e.key === parent)
+    if (parentKey !== undefined && parentEntry && idKey(parentEntry.value) === parentKey && !seenMatching.has(key)) {
+      seenMatching.add(key)
+      matching.push(entry.value)
+    }
+  }
+  return matching.length > 0 ? matching : all
+}
+
+/**
+ * The next card the resolution editor must ask about, or `undefined` once every card is answered.
+ * `done` lists the cards already answered (in order); `cmd` carries their answers. Cards whose
+ * design needs no resolution are skipped. Both frontends (the TUI's `runResolutionEditor`,
+ * ui-browser's `ResolutionEditor`) walk this one function, so a card that executes another one
+ * (The End Draws Near → Surprise Assault, Informant → a stolen card) gets a step for the executed
+ * card too, seeded from the offers that go with the answer just given.
+ */
+export function nextResolutionStep(
+  cmd: ResolutionBearingCommand,
+  done: readonly EventCardId[],
+  commands: readonly { '@type': string }[],
+  ctx: ResolutionCtx,
+): ResolutionStepInfo | undefined {
+  const cards = resolvedCardsOf(cmd)
+  for (const { card, executedBy } of resolutionQueue(cmd, done, ctx.catalog)) {
+    if (done.includes(card)) continue
+    const candidates =
+      executedBy === undefined
+        ? candidateResolutionsFor(commands, cards, card, cmd['@type'])
+        : nestedCandidates(commands, cmd, executedBy, card)
+    const models = resolutionModelsFor(card, ctx.catalog?.eventCardDef(card), candidates, ctx)
+    if (models.length === 1 && models[0]!.kind === 'none') continue
+    return executedBy === undefined ? { card, candidates, models } : { card, executedBy, candidates, models }
+  }
+  return undefined
+}
+
+/**
+ * Drop the resolutions of cards the finished walk never reached — a representative's nested answer
+ * for a card the user chose not to execute after all (taking The End Draws Near's conquest point
+ * instead) would otherwise ride along and be refused.
+ */
+export function pruneUnreachedResolutions<T extends ResolutionBearingCommand>(
+  cmd: T,
+  done: readonly EventCardId[],
+  catalog: CatalogIndex | undefined,
+): T {
+  const reached = new Set(resolutionQueue(cmd, done, catalog).map((q) => q.card))
+  return { ...cmd, resolutions: (cmd.resolutions ?? []).filter((e) => reached.has(e.key)) }
+}
+
 /** The menu noun for a collapsed `PlayEventCard` leaf — "84 legal **placements**" (doc 03 §5.2). */
 export function resolutionNoun(kind: EventCardResolution['@kind'] | undefined): string {
   switch (kind) {
@@ -1173,6 +1313,9 @@ function endDrawsNearModel(
     offered.push(entry.key)
   }
 
+  const engineOffered = new Set(
+    candidates.flatMap((c) => (c['@kind'] === 'ExecuteAnotherEventCardChoice' ? [c.card] : [])),
+  )
   const executable: EventCardChoice[] = []
   const needingResolution: EventCardChoice[] = []
   for (const id of distinctBy(offered, (i) => String(i))) {
@@ -1181,7 +1324,10 @@ function endDrawsNearModel(
     // "Needs a resolution of its own" is read off the catalog, not guessed. Deliberately NOT
     // `resolutionModelsFor` recursing: two revealed The-End-Draws-Near cards would each ask about
     // the other forever, and §7.4 rules the recursive editor out of this iteration anyway.
-    if (needsResolution(ctx.catalog?.eventCardDef(id))) needingResolution.push(row)
+    // A card the engine offered is executable even when it needs a resolution of its own: the
+    // engine enumerated that nested resolution too, and the editor walks it as the next step
+    // (`nextResolutionStep`). Only a view-only extra that needs one stays out of reach.
+    if (needsResolution(ctx.catalog?.eventCardDef(id)) && !engineOffered.has(id)) needingResolution.push(row)
     else executable.push(row)
   }
   return {

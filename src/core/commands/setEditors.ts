@@ -264,7 +264,9 @@ export function withResolution<T extends PlayEventCard | ResolveDrawnEventCard>(
   // Keep the command's own card order so a two-card command's map reads the way its menu label does.
   const order = resolvedCardsOf(cmd)
   const next = [...rest, { key: card, value: resolution }]
-  next.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
+  // A card another card executes (The End Draws Near, Informant) is not in that list: after them.
+  const rank = (card: EventCardId) => (order.includes(card) ? order.indexOf(card) : order.length)
+  next.sort((a, b) => rank(a.key) - rank(b.key))
   return { ...cmd, resolutions: next }
 }
 

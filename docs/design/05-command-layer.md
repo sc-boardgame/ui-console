@@ -291,17 +291,31 @@ field, never on comparing the viewer to the owner:
   intended, and is stated in a comment on `resolutionEditor.ts`'s `opponentsCards` so a later
   reader does not "fix" it.
 
-**Known limitation — The End Draws Near does not recurse.** `ExecuteAnotherEventCardChoice` names
-*another* of your currently-revealed cards, and that card may itself need a resolution (the engine
-recurses through `EventCardDecider.resolveCard`). The console's editor deliberately does **not**:
-the `endDrawsNear` model offers the `GainConquestPointChoice` branch plus the
-`ExecuteAnotherEventCardChoice` branch **limited to cards that need no resolution of their own**
-(`needsResolution`, read off the catalog). Cards that would need a nested editor are listed by
-name under `needingResolution` with an explicit note — they remain playable by picking one of the
-prepared candidates the engine already enumerated correctly from the menu. A recursive editor is a
-genuine second feature and was scoped out of iteration 5 rather than ridden along un-designed.
-(This also removes an infinite-regress hazard: two revealed The-End-Draws-Near cards would
-otherwise each ask about the other forever.)
+**The End Draws Near and Informant walk into the card they execute.** `ExecuteAnotherEventCardChoice`
+(The End Draws Near) and Informant's `ChooseOpponentsEventCardChoice` make another card execute, and
+that card may need a resolution of its own. The engine enumerates it into the same `resolutions`
+map (`LegalCommandGenerator.recursiveEventCardResolutions`), crossing every pick with every
+resolution of the executed card — for Surprise Assault, every unit subset × destination.
+
+This used to be a known limitation: the editor only offered executed cards that need no
+resolution, and a lone The End Draws Near stayed a "pick", so its bucket became hundreds of flat
+leaves whose labels did not say which units would move (`move 1 unit(s) to Char area 0` twice). A
+replay of 240 seeded engine playouts through the menu found 1,761 such look-alike leaves, and
+~14,000 offers inside collapsed two-card buckets that the editor could not build at all.
+
+Now:
+
+- `nextResolutionStep(cmd, done, legal, ctx)` is the editor walk both frontends share. It returns
+  the command's own cards in order, then any card an answered card executes (`executedCardOf`),
+  marked `executedBy`. An executed card's candidates are the offers that go with the answer just
+  given for its executor (falling back to every offer for it when that answer deviated).
+  `pruneUnreachedResolutions` drops a representative's nested answer that the user's walk no
+  longer reaches (taking the conquest point instead). Cycles cannot form: a card already in the
+  walk is never queued twice.
+- `endDrawsNearModel` lists every card the engine offered as `executable`; `needingResolution` is
+  left for view-only extras the engine did not offer and the walk could not seed.
+- `grouping.ts` collapses a single-card The End Draws Near / Informant bucket into the editor when
+  any of its offers carries a nested resolution; a plain pick stays one leaf per offer.
 
 ## Manual composer (`core/commands/composer.ts`)
 
