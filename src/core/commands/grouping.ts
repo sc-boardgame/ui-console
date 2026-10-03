@@ -35,7 +35,7 @@ export type MenuNode =
  * leaf, `collapsedCount` set, the editor IS the selection step, backing out of the editor backs
  * out of the leaf — are identical.
  */
-const COLLAPSIBLE_ASPECTS = new Set(['areaList', 'unitList', 'cardSet', 'eventCardResolution'])
+const COLLAPSIBLE_ASPECTS = new Set(['areaList', 'resourceCardSet', 'unitList', 'cardSet', 'eventCardResolution'])
 
 /**
  * Whether the surviving commands really do need an editor, or are just several commands.

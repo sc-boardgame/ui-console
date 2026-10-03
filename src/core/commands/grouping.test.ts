@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Command, EventCardResolution, PlaceOrder } from '../model/commands.js'
 import { buildMenuTree } from './grouping.js'
+import { COMMAND_SPECS } from './catalogOfCommands.js'
 import type { LabelCtx } from './labels.js'
 
 function order(type: 'BUILD' | 'MOBILIZE', planet: string): PlaceOrder {
@@ -436,5 +437,23 @@ describe('buildMenuTree', () => {
         expect(walked).toBe(0)
       })
     })
+  })
+
+  // ui-browser #72: the engine offers Riches Of Aiur's choice as two canonical sets (decline,
+  // and every eligible card up to the cap). They collapse into one leaf whose editor is the
+  // resource-card one — never `areaList`, which is PlaceStartingForces' and crashed on this shape.
+  it('collapses UndepleteResourceCards candidates into one resourceCardSet leaf', () => {
+    const area = { '@kind': 'AreaResourceCardId' as const, planet: 'halcyon', areaIndex: 2 }
+    const tree = buildMenuTree(
+      [
+        { '@type': 'UndepleteResourceCards', player: 'player1', cards: [] },
+        { '@type': 'UndepleteResourceCards', player: 'player1', cards: [area] },
+      ],
+      ctx,
+    )
+    expect(tree).toHaveLength(1)
+    if (tree[0]?.kind !== 'leaf') throw new Error('expected leaf')
+    expect(tree[0].collapsedCount).toBe(2)
+    expect(COMMAND_SPECS.UndepleteResourceCards.editable).toEqual(['resourceCardSet'])
   })
 })

@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from '../catalogIndex.js'
 import type { CatalogJson, FactionSheetDefJson } from '../model/catalog.js'
-import type { PlaceStartingForces, PlayEventCard, UseSpecializedStrategy } from '../model/commands.js'
+import type {
+  PlaceStartingForces,
+  PlayEventCard,
+  UndepleteResourceCards,
+  UseSpecializedStrategy,
+  UseWarpGateRelocation,
+} from '../model/commands.js'
 import type { Faction } from '../model/enums.js'
 import type { PlayerView } from '../model/view.js'
 import {
   recoverableCardChoices,
   startingForcesRows,
   startingUnitRoster,
+  undepleteCap,
+  undepleteResourceCardChoices,
+  unitListChoices,
+  unitListVerb,
   withCards,
+  withUnits,
   withResolution,
+  withUndepleteCards,
 } from './setEditors.js'
 
 // Local fixtures: `src/core/format/fixtures.ts` belongs to another stream.
@@ -265,5 +277,113 @@ describe('startingForcesRows', () => {
     const rows = startingForcesRows(NO_ASSIGNMENT, rosterView(false), rosterCatalog())
     expect(rows).toHaveLength(5)
     expect(rows.every((r) => r.areaIndex === 0)).toBe(true)
+  })
+})
+
+// ui-browser #72: the board state the report was filed from — player1 holds Riches Of Aiur and
+// owns three area cards, one of them (Halcyon area 2) partially depleted.
+function undepleteView(): PlayerView {
+  const area = (planet: string, areaIndex: number) => ({ '@kind': 'AreaResourceCardId' as const, planet, areaIndex })
+  const card = (planet: string, areaIndex: number, owner: string) => ({
+    key: area(planet, areaIndex),
+    value: { id: area(planet, areaIndex), owner },
+  })
+  return {
+    player: 'player1',
+    state: {
+      players: [
+        { key: 'player1', value: { chosenLeadershipCards: [{ faction: 'ALDARIS', stage: 'I', index: 2 }] } },
+        { key: 'player2', value: { chosenLeadershipCards: [{ faction: 'KERRIGAN', stage: 'I', index: 0 }] } },
+      ],
+      planets: [
+        { key: 'halcyon', value: { id: 'halcyon', depletion: ['NONE', 'NONE', 'PARTIALLY_DEPLETED'] } },
+        { key: 'gehenna_station', value: { id: 'gehenna_station', depletion: ['NONE', 'PARTIALLY_DEPLETED', 'NONE'] } },
+        { key: 'paladino_belt', value: { id: 'paladino_belt', depletion: ['NONE', 'NONE', 'NONE', 'NONE'] } },
+      ],
+      resourceCards: [
+        card('halcyon', 1, 'player1'),
+        card('halcyon', 2, 'player1'),
+        card('gehenna_station', 1, 'player2'),
+        card('paladino_belt', 0, 'player1'),
+      ],
+    },
+  } as unknown as PlayerView
+}
+
+describe('undepleteResourceCardChoices', () => {
+  it("lists only the viewer's own partially depleted area cards", () => {
+    const choices = undepleteResourceCardChoices(undepleteView(), [])
+    expect(choices.map((c) => c.value)).toEqual([{ '@kind': 'AreaResourceCardId', planet: 'halcyon', areaIndex: 2 }])
+    expect(choices[0]?.label).toBe('halcyon area 2')
+    expect(choices[0]?.checked).toBe(false)
+  })
+
+  it('preselects the canonical set the engine offered', () => {
+    const choices = undepleteResourceCardChoices(undepleteView(), [
+      { '@kind': 'AreaResourceCardId', planet: 'halcyon', areaIndex: 2 },
+    ])
+    expect(choices.map((c) => c.checked)).toEqual([true])
+  })
+
+  it('names planets through the catalog when one is given', () => {
+    const catalog = { planetName: (id: string) => (id === 'halcyon' ? 'Halcyon' : id) } as unknown as CatalogIndex
+    expect(undepleteResourceCardChoices(undepleteView(), [], catalog)[0]?.label).toBe('Halcyon area 2')
+  })
+})
+
+describe('undepleteCap', () => {
+  const catalog = {
+    leadershipCard: (id: { faction: string }) =>
+      id.faction === 'ALDARIS'
+        ? { effects: [{ kind: 'UndepletesResourceCardsAtRegroupingEndAndImmuneToOpponentsDepletion', maxCardsPerRegroupingPhase: 2 }] }
+        : { effects: [] },
+  } as unknown as CatalogIndex
+
+  it("reads the cap off the viewer's own chosen Leadership card", () => {
+    expect(undepleteCap(undepleteView(), catalog)).toBe(2)
+  })
+
+  it('is undefined without a catalog', () => {
+    expect(undepleteCap(undepleteView())).toBeUndefined()
+  })
+})
+
+describe('withUndepleteCards', () => {
+  it('replaces the set without touching the rest of the command', () => {
+    const cmd: UndepleteResourceCards = { '@type': 'UndepleteResourceCards', player: 'player1', cards: [] }
+    const area = { '@kind': 'AreaResourceCardId' as const, planet: 'halcyon', areaIndex: 2 }
+    expect(withUndepleteCards(cmd, [area])).toEqual({ ...cmd, cards: [area] })
+    expect(cmd.cards).toEqual([])
+  })
+})
+
+// The Warp Gate / Covert Operations / Conclave Fleet moves share Retreat's `unitList` editor, which
+// used to list only units in an open battle's area — so outside a battle it offered nothing.
+describe('unitListChoices', () => {
+  const zealot = (index: number) => ({ owner: 'player1', type: 'zealot', index })
+  const warp: UseWarpGateRelocation = {
+    '@type': 'UseWarpGateRelocation',
+    player: 'player1',
+    units: [zealot(1), zealot(2)],
+    planet: 'halcyon',
+    areaIndex: 0,
+  }
+  const noBattle = { player: 'player1', state: { flow: { stack: [] }, units: [] } } as unknown as PlayerView
+
+  it("offers a non-Retreat command's own canonical units, all ticked, with no battle open", () => {
+    const choices = unitListChoices(noBattle, warp)
+    expect(choices.map((c) => c.value)).toEqual([zealot(1), zealot(2)])
+    expect(choices.every((c) => c.checked)).toBe(true)
+    expect(choices[0]?.label).toBe('zealot #1')
+  })
+
+  it('still reads the battle area for Retreat', () => {
+    const retreat = { '@type': 'Retreat', player: 'player1', units: [zealot(1)], destAreaIndex: 0 } as never
+    expect(unitListChoices(noBattle, retreat)).toEqual([])
+  })
+
+  it('names the action per command and narrows the set without touching the destination', () => {
+    expect(unitListVerb(warp)).toBe('warp')
+    expect(withUnits(warp, [zealot(2)])).toEqual({ ...warp, units: [zealot(2)] })
   })
 })
