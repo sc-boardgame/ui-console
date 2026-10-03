@@ -20,6 +20,7 @@ import { fmtCtx, labelCtx } from './context.js'
 import type { ReplContext } from './context.js'
 import {
   runAreaListEditor,
+  runResourceCardSetEditor,
   runCardSetEditor,
   runPaymentEditor,
   runResolutionEditor,
@@ -129,6 +130,8 @@ async function runEditor(ctx: ReplContext, cmd: Command, editable: readonly stri
       return runUnitListEditor(ctx, cmd as Parameters<typeof runUnitListEditor>[1])
     case 'areaList':
       return runAreaListEditor(ctx, cmd as Parameters<typeof runAreaListEditor>[1])
+    case 'resourceCardSet':
+      return runResourceCardSetEditor(ctx, cmd as Parameters<typeof runResourceCardSetEditor>[1])
     case 'eventCardResolution':
       return runResolutionEditor(ctx, cmd as Parameters<typeof runResolutionEditor>[1])
     default:

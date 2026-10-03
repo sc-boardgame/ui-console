@@ -11,10 +11,11 @@ import type {
   PlayEventCard,
   ResolveDrawnEventCard,
   Retreat,
+  UndepleteResourceCards,
   UseSpecializedStrategy,
 } from '../core/model/commands.js'
 import type { PaymentWire } from '../core/model/commands.js'
-import type { CardId, EventCardId, PlanetId, RouteId, TransportId, UnitId } from '../core/model/ids.js'
+import type { AreaResourceCardId, CardId, EventCardId, PlanetId, RouteId, TransportId, UnitId } from '../core/model/ids.js'
 import type { PlayerView } from '../core/model/view.js'
 import type { Cost } from '../core/model/catalog.js'
 import {
@@ -47,11 +48,14 @@ import {
   recoverableCardChoices,
   retreatUnitChoices,
   startingForcesRows,
+  undepleteCap,
+  undepleteResourceCardChoices,
   withAreaAssignment,
   withCards,
   withPayment,
   withResolution,
   withRetreatUnits,
+  withUndepleteCards,
 } from '../core/commands/setEditors.js'
 import { CANCEL, checkbox, input, select } from './prompts.js'
 import type { Cancelable } from './prompts.js'
@@ -236,6 +240,26 @@ export async function runCardSetEditor(ctx: ReplContext, cmd: CardSetCommand): P
   )
   if (picked === CANCEL) return CANCEL
   return withCards(cmd, picked as CardId[])
+}
+
+/** Riches Of Aiur un-deplete editor: tick partially depleted area cards; none ticked declines. */
+export async function runResourceCardSetEditor(
+  ctx: ReplContext,
+  cmd: UndepleteResourceCards,
+): Promise<Cancelable<UndepleteResourceCards>> {
+  const { view } = await ctx.session.view()
+  const choices = undepleteResourceCardChoices(view, cmd.cards, ctx.session.catalog)
+  if (choices.length === 0) {
+    ctx.printer.println('(no partially depleted resource cards to un-deplete)')
+    return cmd
+  }
+  const cap = undepleteCap(view, ctx.session.catalog)
+  const picked = await checkbox<AreaResourceCardId>(
+    `select resource cards to un-deplete${cap === undefined ? '' : ` (up to ${cap})`} — none declines`,
+    choices.map((c) => ({ name: c.label, value: c.value, checked: c.checked })),
+  )
+  if (picked === CANCEL) return CANCEL
+  return withUndepleteCards(cmd, picked)
 }
 
 /** Retreat unit-list editor (§7.4.3), plus optional route/dest edits. */
