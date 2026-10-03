@@ -4,6 +4,7 @@
   "enabledManagers": [
     "custom.regex"
   ],
+  "semanticCommits": "enabled",
   "customManagers": [
     {
       "customType": "regex",
@@ -25,7 +26,6 @@
       "matchManagers": [
         "custom.regex"
       ],
-      "semanticCommits": "enabled",
       "semanticCommitType": "fix",
       "semanticCommitScope": "deps",
       "commitMessageTopic": "{{depName}} pin",
