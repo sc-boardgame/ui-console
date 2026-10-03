@@ -64,3 +64,11 @@ sc-console legal --json --seat player1 | jq '.[0]' | sc-console send - --seat pl
 - The wire contract this app consumes:
   [`server/docs/api-reference.md`](../server/docs/api-reference.md) and
   [`rulesEngine/docs/api-reference.md`](../rulesEngine/docs/api-reference.md).
+
+## Releasing
+
+This repo is never released on its own; it ships inside `ui-browser`, which pins it through
+`.console-ref`. Renovate keeps `.engine-ref` current through `fix(deps)` PRs. If that PR is red,
+the engine's wire contract changed, and this repo needs a fix before `ui-browser` can take it. See
+[the cross-repo release
+guide](https://github.com/sc-boardgame/manager/blob/master/docs/releasing.md).
