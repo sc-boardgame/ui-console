@@ -29,6 +29,10 @@ on:
   push:
     branches:
       - "**"
+      # Bot branches are force-pushed on every refresh, which this no-force-push mirror rejects.
+      # Gitea never needs them: it builds from the default branch and tags.
+      - "!release-please--**"
+      - "!renovate/**"
     tags:
       - "*"
 
