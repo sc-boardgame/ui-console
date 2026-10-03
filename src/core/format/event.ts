@@ -439,7 +439,10 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const player = get<string>(ev, 'player') ?? '?'
     const majorEnd = get<RouteEndpoint>(ev, 'majorEnd')
     const minorEnd = get<RouteEndpoint>(ev, 'minorEnd')
-    const ends = majorEnd && minorEnd ? `: ${labelEndpoint(majorEnd, ctx.catalog)} ↔ ${labelEndpoint(minorEnd, ctx.catalog)}` : ''
+    const ends =
+      majorEnd && minorEnd
+        ? `: major ${labelEndpoint(majorEnd, ctx.catalog)} ↔ minor ${labelEndpoint(minorEnd, ctx.catalog)}`
+        : ''
     return `${who(ctx, player)} created z-axis route r${route ?? '?'}${ends}`
   },
   ZAxisRouteUnplaceable: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} had no legal z-axis slot (forced bounce)`,
@@ -792,9 +795,13 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const aMajor = get<boolean>(ev, 'routeAMajorEnd')
     const routeB = get<number>(ev, 'routeB')
     const bMajor = get<boolean>(ev, 'routeBMajorEnd')
+    const newA = get<RouteEndpoint>(ev, 'newRouteAEndpoint')
+    const newB = get<RouteEndpoint>(ev, 'newRouteBEndpoint')
     const cardLabel = card != null ? labelEventCard(card, ctx.catalog) : 'an Event card'
-    const endA = `r${routeA ?? '?'} ${aMajor ? 'major' : 'minor'}`
-    const endB = `r${routeB ?? '?'} ${bMajor ? 'major' : 'minor'}`
+    // Each end names the planet it now connects to, so the log says where the route goes (#29).
+    const now = (e: RouteEndpoint | undefined) => (e ? ` (now ${labelEndpoint(e, ctx.catalog)})` : '')
+    const endA = `r${routeA ?? '?'} ${aMajor ? 'major' : 'minor'}${now(newA)}`
+    const endB = `r${routeB ?? '?'} ${bMajor ? 'major' : 'minor'}${now(newB)}`
     return `${cardLabel} swapped the ends of two z-axis routes: ${endA} ↔ ${endB}`
   },
   BuildingGrantedByEventCard: (ev, ctx) => {

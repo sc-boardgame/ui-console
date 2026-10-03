@@ -338,7 +338,7 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'DeclineBasePlacement':
       return 'decline the base decision'
     case 'PlaceZAxisRoute':
-      return `place a z-axis route ${labelEndpoint(cmd.majorEnd, ctx.catalog)} ↔ ${labelEndpoint(cmd.minorEnd, ctx.catalog)}`
+      return `place a z-axis route: major ${labelEndpoint(cmd.majorEnd, ctx.catalog)} ↔ minor ${labelEndpoint(cmd.minorEnd, ctx.catalog)}`
     case 'PlaceStartingForces':
       return `place starting forces (transport via ${routeLabel(cmd.transportRoute, ctx)})`
     case 'PlaceOrder': {

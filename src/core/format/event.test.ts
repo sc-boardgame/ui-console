@@ -521,7 +521,9 @@ describe('iteration 5 — new event formatters (M10.2–M11.6) spot checks', () 
         },
         ctx(null),
       ),
-    ).toBe('event card #51 swapped the ends of two z-axis routes: r11 major ↔ r14 minor')
+    ).toBe(
+      'event card #51 swapped the ends of two z-axis routes: r11 major (now char/NORTH) ↔ r14 minor (now aiur/SOUTH)',
+    )
 
     expect(
       formatEvent(
@@ -824,5 +826,24 @@ describe('Brood War events', () => {
       expect(line, kind).toBeTypeOf('string')
       expect(line, kind).not.toContain('undefined')
     }
+  })
+})
+
+// sc-boardgame/ui-browser#29: "the console should always give the info what planet the major or
+// minor end of a z-axis route is connected to."
+describe('z-axis routes name which planet holds which end', () => {
+  it('ZAxisRouteCreated labels the major and the minor end', () => {
+    expect(
+      formatEvent(
+        {
+          '@kind': 'ZAxisRouteCreated',
+          route: 3,
+          player: 'p2',
+          majorEnd: { planet: 'antiga_prime', side: 'NORTH' },
+          minorEnd: { planet: 'helios', side: 'EAST' },
+        } as unknown as RedactedEvent,
+        ctx('p2'),
+      ),
+    ).toBe('you created z-axis route r3: major antiga_prime/NORTH ↔ minor helios/EAST')
   })
 })
