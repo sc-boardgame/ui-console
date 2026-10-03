@@ -6,13 +6,16 @@ import type {
   Command,
   DiscardCombatCards,
   EventCardResolution,
+  MoveUnitsFromLeadershipCard,
   PaymentWire,
   PlaceStartingForces,
   PlayEventCard,
   ResolveDrawnEventCard,
   Retreat,
   UndepleteResourceCards,
+  UseConclaveFleetReaction,
   UseSpecializedStrategy,
+  UseWarpGateRelocation,
 } from '../model/commands.js'
 import type { AreaResourceCardId, CardId, EventCardId, MapEntry, UnitId } from '../model/ids.js'
 import { idKey } from '../model/ids.js'
@@ -88,6 +91,44 @@ export function retreatUnitChoices(view: PlayerView, preselected: UnitId[], cata
     label: catalog ? `${catalog.unitName(u.id.type)} #${u.id.index}` : `${u.id.type} #${u.id.index}`,
     checked: chosen.has(idKey(u.id)),
   }))
+}
+
+/** Every command carrying the `unitList` editable aspect. */
+export type UnitListCommand = Retreat | MoveUnitsFromLeadershipCard | UseConclaveFleetReaction | UseWarpGateRelocation
+
+/**
+ * Checkbox list for any `unitList` command. Retreat draws from the open battle's area
+ * ({@link retreatUnitChoices}). The other three move a set the engine already offers whole — its
+ * canonical candidate is "every eligible unit together" (units held on a Covert Operations /
+ * Conclave Fleet card, or sharing the Warp Gate's area) — so their choices are exactly the
+ * command's own units, all ticked, and the editor only narrows that set. Reading the battle area
+ * for them listed nothing outside a battle.
+ */
+export function unitListChoices(view: PlayerView, cmd: UnitListCommand, catalog?: CatalogIndex): UnitChoice[] {
+  if (cmd['@type'] === 'Retreat') return retreatUnitChoices(view, cmd.units, catalog)
+  return cmd.units.map((u) => ({
+    value: u,
+    label: catalog ? `${catalog.unitName(u.type)} #${u.index}` : `${u.type} #${u.index}`,
+    checked: true,
+  }))
+}
+
+/** What the `unitList` editor's prompt and tally call the action, per command. */
+export function unitListVerb(cmd: UnitListCommand): string {
+  switch (cmd['@type']) {
+    case 'Retreat':
+      return 'retreat'
+    case 'UseWarpGateRelocation':
+      return 'warp'
+    case 'MoveUnitsFromLeadershipCard':
+    case 'UseConclaveFleetReaction':
+      return 'move'
+  }
+}
+
+/** Return a copy of any `unitList` command with its unit set replaced. */
+export function withUnits<T extends UnitListCommand>(cmd: T, units: UnitId[]): T {
+  return { ...cmd, units }
 }
 
 export interface ResourceCardChoice {

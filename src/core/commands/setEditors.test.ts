@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { CatalogIndex } from '../catalogIndex.js'
 import type { CatalogJson, FactionSheetDefJson } from '../model/catalog.js'
-import type { PlaceStartingForces, PlayEventCard, UndepleteResourceCards, UseSpecializedStrategy } from '../model/commands.js'
+import type {
+  PlaceStartingForces,
+  PlayEventCard,
+  UndepleteResourceCards,
+  UseSpecializedStrategy,
+  UseWarpGateRelocation,
+} from '../model/commands.js'
 import type { Faction } from '../model/enums.js'
 import type { PlayerView } from '../model/view.js'
 import {
@@ -10,7 +16,10 @@ import {
   startingUnitRoster,
   undepleteCap,
   undepleteResourceCardChoices,
+  unitListChoices,
+  unitListVerb,
   withCards,
+  withUnits,
   withResolution,
   withUndepleteCards,
 } from './setEditors.js'
@@ -345,5 +354,36 @@ describe('withUndepleteCards', () => {
     const area = { '@kind': 'AreaResourceCardId' as const, planet: 'halcyon', areaIndex: 2 }
     expect(withUndepleteCards(cmd, [area])).toEqual({ ...cmd, cards: [area] })
     expect(cmd.cards).toEqual([])
+  })
+})
+
+// The Warp Gate / Covert Operations / Conclave Fleet moves share Retreat's `unitList` editor, which
+// used to list only units in an open battle's area — so outside a battle it offered nothing.
+describe('unitListChoices', () => {
+  const zealot = (index: number) => ({ owner: 'player1', type: 'zealot', index })
+  const warp: UseWarpGateRelocation = {
+    '@type': 'UseWarpGateRelocation',
+    player: 'player1',
+    units: [zealot(1), zealot(2)],
+    planet: 'halcyon',
+    areaIndex: 0,
+  }
+  const noBattle = { player: 'player1', state: { flow: { stack: [] }, units: [] } } as unknown as PlayerView
+
+  it("offers a non-Retreat command's own canonical units, all ticked, with no battle open", () => {
+    const choices = unitListChoices(noBattle, warp)
+    expect(choices.map((c) => c.value)).toEqual([zealot(1), zealot(2)])
+    expect(choices.every((c) => c.checked)).toBe(true)
+    expect(choices[0]?.label).toBe('zealot #1')
+  })
+
+  it('still reads the battle area for Retreat', () => {
+    const retreat = { '@type': 'Retreat', player: 'player1', units: [zealot(1)], destAreaIndex: 0 } as never
+    expect(unitListChoices(noBattle, retreat)).toEqual([])
+  })
+
+  it('names the action per command and narrows the set without touching the destination', () => {
+    expect(unitListVerb(warp)).toBe('warp')
+    expect(withUnits(warp, [zealot(2)])).toEqual({ ...warp, units: [zealot(2)] })
   })
 })

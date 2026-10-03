@@ -10,7 +10,6 @@ import type {
   PlaceStartingForces,
   PlayEventCard,
   ResolveDrawnEventCard,
-  Retreat,
   UndepleteResourceCards,
   UseSpecializedStrategy,
 } from '../core/model/commands.js'
@@ -46,7 +45,6 @@ import type { OptionList, ResolutionModel, ResolutionSelection } from '../core/c
 import {
   cardSetChoices,
   recoverableCardChoices,
-  retreatUnitChoices,
   startingForcesRows,
   undepleteCap,
   undepleteResourceCardChoices,
@@ -54,9 +52,12 @@ import {
   withCards,
   withPayment,
   withResolution,
-  withRetreatUnits,
+  unitListChoices,
+  unitListVerb,
   withUndepleteCards,
+  withUnits,
 } from '../core/commands/setEditors.js'
+import type { UnitListCommand } from '../core/commands/setEditors.js'
 import { CANCEL, checkbox, input, select } from './prompts.js'
 import type { Cancelable } from './prompts.js'
 import type { ReplContext } from './context.js'
@@ -262,26 +263,28 @@ export async function runResourceCardSetEditor(
   return withUndepleteCards(cmd, picked)
 }
 
-/** Retreat unit-list editor (§7.4.3), plus optional route/dest edits. */
-export async function runUnitListEditor(ctx: ReplContext, cmd: Retreat): Promise<Cancelable<Retreat>> {
+/** Unit-list editor (§7.4.3): Retreat's units plus destination, or the unit set of a Warp Gate /
+ *  Covert Operations / Conclave Fleet move. Only Retreat has a `destAreaIndex` to ask for. */
+export async function runUnitListEditor(ctx: ReplContext, cmd: UnitListCommand): Promise<Cancelable<UnitListCommand>> {
   const { view } = await ctx.session.view()
-  const choices = retreatUnitChoices(view, cmd.units, ctx.session.catalog)
+  const verb = unitListVerb(cmd)
+  const choices = unitListChoices(view, cmd, ctx.session.catalog)
   if (choices.length === 0) {
-    ctx.printer.println('(no eligible units to retreat)')
+    ctx.printer.println(`(no eligible units to ${verb})`)
     return cmd
   }
   const picked = await checkbox<UnitId>(
-    'select units to retreat',
+    `select units to ${verb}`,
     choices.map((c) => ({ name: c.label, value: c.value, checked: c.checked })),
   )
   if (picked === CANCEL) return CANCEL
-  let next = withRetreatUnits(cmd, picked as UnitId[])
+  const next = withUnits(cmd, picked as UnitId[])
+  if (next['@type'] !== 'Retreat') return next
 
-  const destRaw = await input('destination area index', String(cmd.destAreaIndex))
+  const destRaw = await input('destination area index', String(next.destAreaIndex))
   if (destRaw === CANCEL) return CANCEL
   const dest = Number(destRaw)
-  if (!Number.isNaN(dest)) next = { ...next, destAreaIndex: dest }
-  return next
+  return Number.isNaN(dest) ? next : { ...next, destAreaIndex: dest }
 }
 
 /** Starting-forces per-roster-unit area assignment editor (§7.4.4). */

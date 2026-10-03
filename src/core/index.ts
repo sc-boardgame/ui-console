@@ -107,8 +107,17 @@ export {
   undepleteResourceCardChoices,
   undepleteCap,
   withUndepleteCards,
+  unitListChoices,
+  unitListVerb,
+  withUnits,
 } from './commands/setEditors.js'
-export type { CardChoice, UnitChoice, StartingForcesRow, ResourceCardChoice } from './commands/setEditors.js'
+export type {
+  CardChoice,
+  UnitChoice,
+  StartingForcesRow,
+  ResourceCardChoice,
+  UnitListCommand,
+} from './commands/setEditors.js'
 
 // -- Editor: Event-card resolutions (M11.3-M11.6, pure) ---------------------------------------
 export {
