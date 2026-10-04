@@ -6,6 +6,7 @@
 
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { EventCardState, PlayerView } from '../model/view.js'
+import { eventDeckLabel } from './board.js'
 import { describeEffect } from './eventCardEffect.js'
 import { labelEventCard } from './idLabels.js'
 import { indexView } from './viewIndex.js'
@@ -79,7 +80,7 @@ export function buildEventCards(view: PlayerView, catalog?: CatalogIndex): strin
   const counts = view.drawnEventCardCounts.map((e) => `${e.key === view.player ? 'you' : e.key}: ${e.value}`)
   lines.push(`drawn (unread): ${counts.length > 0 ? counts.join(', ') : '(none)'}`)
 
-  lines.push(`event deck: ${view.eventDeckSize}`)
+  lines.push(`event deck: ${eventDeckLabel(view)}`)
 
   const strategyLines = activeStrategyEffectLines(view, catalog)
   if (strategyLines.length > 0) lines.push('active strategy effects:', ...strategyLines.map((s) => `  ${s}`))

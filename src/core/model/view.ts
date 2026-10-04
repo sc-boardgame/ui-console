@@ -685,6 +685,10 @@ export interface PlayerView {
   /** Opaque per-player technology-deck sizes (mirrors engine `PlayerView.technologyDeckSizes`). */
   technologyDeckSizes: MapEntry<PlayerId, number>[]
   eventDeckSize: number
+  /** The printed stage of the Event deck's top card (public: it is on the card's back), `null` for
+   *  an empty deck (mirrors engine `PlayerView.eventDeckTopStage`). Optional only so a view from an
+   *  engine older than that field still parses; ui-browser#139. */
+  eventDeckTopStage?: Stage | null
 }
 
 // `Flow.stack`'s ordering convention (rulesEngine/docs/api-reference.md §8.2, the `Flow` record):

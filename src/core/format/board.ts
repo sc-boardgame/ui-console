@@ -101,7 +101,14 @@ export function buildBoard(view: PlayerView, catalog?: CatalogIndex): string[] {
   const conquest = [...index.players.values()]
     .map((p) => `${p.id} ${p.conquestPoints}`)
     .join(' · ')
-  lines.push(`event deck: ${view.eventDeckSize} · conquest: ${conquest}`)
+  lines.push(`event deck: ${eventDeckLabel(view)} · conquest: ${conquest}`)
 
   return lines
+}
+
+/** The Event deck's size, plus its top card's printed stage when the engine reports one
+ *  (`REGR-BW-107`: a new stage on top is what makes the next Regrouping's Leadership choice due). */
+export function eventDeckLabel(view: PlayerView): string {
+  const stage = view.eventDeckTopStage
+  return stage ? `${view.eventDeckSize} (Stage ${stage})` : `${view.eventDeckSize}`
 }

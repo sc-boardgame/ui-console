@@ -602,6 +602,13 @@ describe('buildEventCards (eventcards.ts, new screen)', () => {
     expect(text).toContain('event deck: 47')
   })
 
+  // ui-browser#139: the top card's stage is public and tells the player a new stage was reached.
+  it("renders the event deck's top stage when the view carries one", () => {
+    const view = { ...sampleRegroupingView(), eventDeckTopStage: 'III' as const }
+    expect(buildEventCards(view, iteration5Catalog).join('\n')).toContain('event deck: 47 (Stage III)')
+    expect(buildBoard(view).join('\n')).toContain('event deck: 47 (Stage III) · conquest:')
+  })
+
   // rulesEngine cf028d6 (Accelerated Progress split into a two-command reveal-then-resolve flow).
   // `DrawnForImmediateExecution` is a card the viewer has ALREADY drawn and must finish executing
   // before he may play or decline anything else, so it leads the screen.
