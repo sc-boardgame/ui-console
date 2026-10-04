@@ -251,9 +251,42 @@ describe('M9 combat-abilities event formatters — spot checks', () => {
     expect(formatEvent(ev, ctx('raynor'))).toBe('Recall was used')
   })
 
-  it('SplashTriggerCredited', () => {
+  // [sc-boardgame/ui-browser#138] The engine emits this on every destruction, splash card or not.
+  // The old "credited a splash trigger" line made a player expect splash damage that the rules
+  // never owed them (their Irradiate sat in a different skirmish, where nothing died).
+  it('SplashTriggerCredited — reports the destruction, never promises splash damage', () => {
     const ev: RedactedEvent = { '@kind': 'SplashTriggerCredited', skirmishIndex: 2, side: 'ATTACKER' }
-    expect(formatEvent(ev, ctx(null))).toBe('skirmish 2 credited a splash trigger (ATTACKER)')
+    const line = formatEvent(ev, ctx(null))
+    expect(line).toBe('skirmish 2: ATTACKER destroyed an opposing unit')
+    expect(line).not.toMatch(/splash/i)
+  })
+
+  it('SkirmishResolved — no splash triggered', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'SkirmishResolved',
+      skirmishIndex: 1,
+      returnedToTechnologyDeck: [],
+      triggeredSplash: [],
+    }
+    expect(formatEvent(ev, ctx(null))).toBe('skirmish 1 resolved')
+  })
+
+  it('SkirmishResolved — names each splash card that triggered in this skirmish', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'SkirmishResolved',
+      skirmishIndex: 0,
+      returnedToTechnologyDeck: [],
+      triggeredSplash: [
+        { '@kind': 'CardTriggered', side: 'ATTACKER', card: 108 },
+        { '@kind': 'CardTriggered', side: 'ATTACKER', card: 7 },
+      ],
+    }
+    expect(formatEvent(ev, ctx(null))).toBe('skirmish 0 resolved — splash damage triggered: #108 (ATTACKER), #7 (ATTACKER)')
+  })
+
+  it('SkirmishResolved — tolerates a missing triggeredSplash field', () => {
+    const ev: RedactedEvent = { '@kind': 'SkirmishResolved', skirmishIndex: 3 }
+    expect(formatEvent(ev, ctx(null))).toBe('skirmish 3 resolved')
   })
 
   it('ExtraCasualtiesScheduled', () => {

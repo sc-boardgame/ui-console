@@ -541,7 +541,20 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const awaiting = arr<string>(ev, 'awaiting')
     return `skirmish ${skirmishIndex} awaits a target choice from ${awaiting.join(', ') || '?'}`
   },
-  SkirmishResolved: (ev) => `skirmish ${get<number>(ev, 'skirmishIndex') ?? '?'} resolved`,
+  // [sc-boardgame/ui-browser#138] Name the splash cards that actually triggered here (KEY-BG-160:
+  // only a card in the skirmish where its side destroyed a unit triggers), so the log says which
+  // splash damage is coming at Step 8 instead of leaving players to guess from
+  // `SplashTriggerCredited`, which fires on every destruction, splash card or not.
+  SkirmishResolved: (ev, ctx) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const triggered = arr<{ '@kind'?: string; side?: string; card?: number }>(ev, 'triggeredSplash')
+    const labels = triggered.map((entry) => {
+      const card = entry.card != null ? labelCard(entry.card, ctx.catalog) : 'a splash effect'
+      return `${card} (${entry.side ?? '?'})`
+    })
+    const splash = labels.length > 0 ? ` — splash damage triggered: ${labels.join(', ')}` : ''
+    return `skirmish ${skirmishIndex} resolved${splash}`
+  },
   BattleOutcomeDetermined: (ev) => `battle outcome: ${get<string>(ev, 'outcome') ?? '?'}`,
   RetreatPending: (ev) => {
     const side = get<string>(ev, 'side') ?? '?'
@@ -614,7 +627,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   SplashTriggerCredited: (ev) => {
     const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
     const side = get<string>(ev, 'side') ?? '?'
-    return `skirmish ${skirmishIndex} credited a splash trigger (${side})`
+    // [sc-boardgame/ui-browser#138] This fires on EVERY destruction in a skirmish (KEY-BG-150's
+    // "destroyed at least one opposing unit"), whether or not a splash card was played there. The
+    // old "credited a splash trigger" wording read as "splash damage is coming", so a player whose
+    // splash card sat in a different skirmish believed the engine skipped it. Say what happened.
+    return `skirmish ${skirmishIndex}: ${side} destroyed an opposing unit`
   },
   ExtraCasualtiesScheduled: (ev) => {
     const side = get<string>(ev, 'side') ?? '?'
