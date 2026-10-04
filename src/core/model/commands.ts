@@ -515,6 +515,10 @@ export interface UseRetreatEventCard extends Base<'UseRetreatEventCard'> {
   order: OrderId
   card: EventCardId
   destAreaIndex: number
+  /** Survivor priority order (ui-browser#97): every own unit in the contested area exactly once,
+   *  in the order they should be kept when the destination cannot take them all. The engine
+   *  offers each destination with its default order spelled out; any reordering is legal. */
+  units: UnitId[]
 }
 
 // ── Strategy family + Adaptive Strategy (M11.2) — §3.7/§3.8 ─────────────────

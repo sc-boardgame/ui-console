@@ -333,7 +333,7 @@ describe('COMMAND_SPECS', () => {
         UseEventCardStartOfBattleAbility: { phase: 'combat', fields: ['order', 'card'], groupBy: ['card'] },
         UseRetreatEventCard: {
           phase: 'combat',
-          fields: ['order', 'card', 'destAreaIndex'],
+          fields: ['order', 'card', 'destAreaIndex', 'units'],
           groupBy: ['card', 'destAreaIndex'],
         },
         UseAdaptiveStrategy: {

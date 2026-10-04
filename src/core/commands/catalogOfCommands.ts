@@ -793,6 +793,7 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
       field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
       field({ name: 'card', kind: 'eventCardId', prompt: 'Which Event card?', suggestFrom: 'view' }),
       field({ name: 'destAreaIndex', kind: 'int', prompt: 'Destination area index?' }),
+      field({ name: 'units', kind: 'unitIdList', prompt: 'Units, in the order they should survive?', suggestFrom: 'view' }),
     ],
     groupBy: ['card', 'destAreaIndex'],
   },
