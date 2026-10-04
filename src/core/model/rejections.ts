@@ -78,6 +78,7 @@ export const REJECTION_KINDS = [
   'NoMobilizeInProgress',
   'UnitNotOnActivePlanet',
   'UnitAlreadyOnActivePlanet',
+  'UnitAlreadyInArea',
   'NoFriendlyTransportOnRoute',
   'SecondEnemyAreaThisOrder',
   'UnitAlreadyMovedThisOrder',

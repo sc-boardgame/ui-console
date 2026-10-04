@@ -147,6 +147,10 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     const unit = get<UnitId>(r, 'unit')
     return `${unit ? labelUnit(unit, ctx.catalog) : 'that unit'} is already on the active planet (${pname(ctx, get<string>(r, 'activePlanet') ?? '?')})`
   },
+  UnitAlreadyInArea: (r, ctx) => {
+    const unit = get<UnitId>(r, 'unit')
+    return `${unit ? labelUnit(unit, ctx.catalog) : 'that unit'} is already in ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} (pick a different area)`
+  },
   NoFriendlyTransportOnRoute: (r) => `no friendly transport on route r${get<number>(r, 'route') ?? '?'}`,
   SecondEnemyAreaThisOrder: (r, ctx) =>
     `a mobilize order may start at most one battle — ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} would be a second`,
