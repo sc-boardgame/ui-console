@@ -65,7 +65,7 @@ jobs:
         working-directory: ui-console
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ui-console
 
@@ -81,7 +81,7 @@ jobs:
           echo "rulesEngine @ \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout rulesEngine (wire manifest + golden catalog)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: sc-boardgame/rulesEngine
           ref: ${{ steps.engine.outputs.REF }}
@@ -94,11 +94,11 @@ jobs:
             src/test/java/engine/catalog
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           # package.json's `engines` floor is >=22; 24 is what actually compiles this package in
           # the one place it ships — ui-browser/Dockerfile's build stage — so verify on that.
-          node-version: '24'
+          node-version: '26'
           cache: npm
           cache-dependency-path: ui-console/package-lock.json
 

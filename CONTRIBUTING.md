@@ -2,7 +2,7 @@
 
 Read [`README.md`](README.md) and [`docs/`](docs). Wire types are checked against the engine's wire manifest at the revision pinned in [`.engine-ref`](.engine-ref).
 
-Node.js 22.
+Node.js 26.
 
 ```sh
 npm ci
