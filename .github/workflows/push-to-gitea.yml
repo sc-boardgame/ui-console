@@ -17,9 +17,7 @@ name: Push to Gitea Repository
 # symptom appears in another repo's CI, which is the worst place to look for it.
 #
 # Required GitHub configuration (Settings -> Secrets and variables -> Actions):
-#   Variable  GITEA_HOST   public host of the Gitea instance — gitea.example.com
-#                          (must be reachable from GitHub-hosted runners; the in-cluster route
-#                          gitea.apps.example.com is NOT, so do not use it here)
+#   Secret    GITEA_HOST   public host of the Gitea instance, reachable from GitHub-hosted runners
 #   Secret    GITEA_TOKEN  a Gitea access token with write:repository on gitea_admin/ui-console
 #
 # One-way mirror, no force-push: a mirrored branch that has diverged on Gitea makes this fail
@@ -54,7 +52,7 @@ jobs:
       - name: Push to Gitea repository
         env:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
-          GITEA_HOST: ${{ vars.GITEA_HOST }}
+          GITEA_HOST: ${{ secrets.GITEA_HOST || vars.GITEA_HOST }}
         run: |
           set -euo pipefail
           git config --global user.name  "github-actions[bot]"
