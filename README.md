@@ -3,6 +3,7 @@
 [![CI](https://github.com/sc-boardgame/ui-console/actions/workflows/ci.yml/badge.svg)](https://github.com/sc-boardgame/ui-console/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sc-boardgame/ui-console/actions/workflows/codeql.yml/badge.svg)](https://github.com/sc-boardgame/ui-console/security/code-scanning)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sc-boardgame/ui-console/badge)](https://scorecard.dev/viewer/?uri=github.com/sc-boardgame/ui-console)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=sc-boardgame_ui-console&metric=security_rating)](https://sonarcloud.io/summary/overall?id=sc-boardgame_ui-console)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 An interactive terminal client for the [StarCraft board-game server](https://github.com/sc-boardgame/server) — a friendly
