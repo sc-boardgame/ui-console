@@ -534,3 +534,164 @@ describe('GameSession.loadCatalog — the ruleset the index answers for', () => 
     expect(session.catalog).toBeUndefined()
   })
 })
+
+describe('GameSession — overlapping requests', () => {
+  /** Two seats whose `getView` calls resolve only when the test says so. */
+  function makeDeferred() {
+    const views: { player: string; resolve: (seq: number) => void; reject: () => void }[] = []
+    const streams: { opts: StreamFactoryOptions; running: boolean }[] = []
+    const client = (player: string): ServerClientLike => ({
+      getStatus: () => Promise.resolve({ round: 1, phase: 'EXECUTION', currentPlayer: null }),
+      getMeta: () => Promise.reject(new Error('not needed')),
+      getCatalog: () => Promise.reject(new Error('not needed')),
+      getView: () =>
+        new Promise((resolve, reject) => {
+          views.push({
+            player,
+            resolve: (seq) => resolve({ seq, view: makeView(player) }),
+            reject: () => reject(new Error('unreachable')),
+          })
+        }),
+      getLegalCommands: () => Promise.resolve([]),
+      postCommand: () => Promise.resolve([]),
+      withSeatToken: (token) => client(token),
+    })
+    const session = new GameSession({
+      baseUrl: 'http://fake',
+      client: client('a'),
+      streamFactory: (_c, opts) => {
+        const rec = { opts, running: false }
+        streams.push(rec)
+        return {
+          start: () => {
+            rec.running = true
+          },
+          stop: () => {
+            rec.running = false
+          },
+          state: 'live' as const,
+          lastSeq: undefined,
+        }
+      },
+    })
+    const settle = async (index: number, seq: number) => {
+      views[index]!.resolve(seq)
+      await sleep(0)
+    }
+    /** Seats `a` (active, streaming) and `b`; clears the recorded fetches. */
+    const seatBoth = async () => {
+      const a = session.addSeat('a')
+      await settle(0, 1)
+      await settle(1, 1)
+      await a
+      const b = session.addSeat('b')
+      await settle(2, 1)
+      await b
+      views.length = 0
+    }
+    return { session, views, streams, settle, seatBoth, running: () => streams.filter((s) => s.running) }
+  }
+
+  it("never returns or caches the previous seat's view after a switch", async () => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const late = f.session.view({ fresh: true })
+    const switched = f.session.setActiveSeat('b')
+    await f.settle(1, 2)
+    await switched
+    await f.settle(0, 2)
+    expect((await late).view.player).toBe('b')
+    expect((await f.session.view()).view.player).toBe('b')
+  })
+
+  it("does not serve the previous seat's cached view while a switch is still loading", async () => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const switched = f.session.setActiveSeat('b')
+    const during = f.session.view()
+    await f.settle(0, 2)
+    await f.settle(1, 2)
+    await switched
+    expect((await during).view.player).toBe('b')
+  })
+
+  it('stays stale when an event arrives while the view is being fetched', async () => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const first = f.session.view({ fresh: true })
+    f.streams.at(-1)!.opts.onEvent(2, { '@kind': 'OrderPlaced' })
+    await f.settle(0, 1)
+    await first
+    const second = f.session.view()
+    expect(f.views).toHaveLength(2)
+    await f.settle(1, 2)
+    expect((await second).seq).toBe(2)
+  })
+
+  it('an older view response never replaces a newer one', async () => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const older = f.session.view({ fresh: true })
+    const newer = f.session.view({ fresh: true })
+    await f.settle(1, 5)
+    await f.settle(0, 4)
+    expect((await newer).seq).toBe(5)
+    expect((await older).seq).toBe(5)
+  })
+
+  it.each([
+    ['in order', [0, 1]],
+    ['out of order', [1, 0]],
+  ])('two overlapping resyncs answered %s leave one stream', async (_name, order) => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const both = Promise.all([f.session.resync(), f.session.resync()])
+    for (const i of order) await f.settle(i, 2)
+    await both
+    expect(f.running()).toHaveLength(1)
+    f.session.close()
+    expect(f.running()).toHaveLength(0)
+  })
+
+  it('keeps a stream when only the newer of two resyncs fails', async () => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const older = f.session.resync()
+    const newer = f.session.resync()
+    f.views[1]!.reject()
+    await expect(newer).rejects.toThrow()
+    await f.settle(0, 2)
+    await older
+    expect(f.running()).toHaveLength(1)
+  })
+
+  it('a first seat whose bootstrap fails can be added again', async () => {
+    const f = makeDeferred()
+    const failing = f.session.addSeat('a')
+    await f.settle(0, 1)
+    f.views[1]!.reject()
+    await expect(failing).rejects.toThrow()
+    expect(f.session.activeSeat).toBeNull()
+
+    const again = f.session.addSeat('a')
+    await f.settle(2, 1)
+    await f.settle(3, 1)
+    await again
+    expect(f.session.activeSeat).toBe('a')
+    expect(f.running()).toHaveLength(1)
+  })
+
+  it('a session closed during a resync opens no stream and reports nothing more', async () => {
+    const f = makeDeferred()
+    await f.seatBoth()
+    const events: number[] = []
+    f.session.on({ onEvent: (seq) => events.push(seq) })
+    const pending = f.session.resync()
+    f.session.close()
+    await f.settle(0, 2)
+    await pending
+    expect(f.running()).toHaveLength(0)
+    f.streams.at(-1)!.opts.onEvent(9, { '@kind': 'OrderPlaced' })
+    expect(events).toEqual([])
+  })
+})

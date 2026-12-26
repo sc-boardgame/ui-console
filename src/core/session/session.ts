@@ -96,6 +96,14 @@ export class GameSession {
   private readonly logCapacity: number
   private viewCache: { seq: number; view: PlayerView } | undefined
   private viewStale = true
+  /** Bumped by every new event, so a view fetched before one cannot mark the cache fresh. */
+  private eventEpoch = 0
+  private viewsRequested = 0
+  /** Number of the newest view request whose response is cached. */
+  private viewApplied = 0
+  private bootstrapsStarted = 0
+  /** Number of the newest bootstrap that has put its stream up. */
+  private bootstrapApplied = 0
   private callbacks: SessionCallbacks = {}
   private lastKnownTurn: string | null | undefined
   private turnCheckQueued = false
@@ -207,7 +215,16 @@ export class GameSession {
     })
     if (this.activeSeatName === null) {
       this.activeSeatName = player
-      await this.bootstrap()
+      try {
+        await this.bootstrap()
+      } catch (err) {
+        // Leave no half-added seat behind, so adding it again starts over with a stream.
+        if (this.activeSeatName === player && !this.stream) {
+          this.activeSeatName = null
+          this.seats.delete(player)
+        }
+        throw err
+      }
     }
     return player
   }
@@ -217,6 +234,8 @@ export class GameSession {
     if (!this.seats.has(player)) throw new Error(`no seat token registered for "${player}"`)
     if (this.activeSeatName === player) return
     this.activeSeatName = player
+    this.viewCache = undefined
+    this.viewStale = true
     await this.bootstrap()
   }
 
@@ -226,8 +245,7 @@ export class GameSession {
    * ## The stream resumes from THIS SEAT'S OWN log, not from the view's seq (hotseat bug)
    *
    * Every seat has its own {@link EventLog}, but only ONE stream exists at a time — the active
-   * seat's — and {@link handleIncomingEvent} files whatever it delivers under whichever seat is
-   * active. So a seat that became active mid-game used to start streaming from the view's seq, i.e.
+   * seat's. So a seat that became active mid-game used to start streaming from the view's seq, i.e.
    * from *now*, and never learned anything that happened before its first activation. Its log
    * covered only the stretches during which it happened to be the active seat.
    *
@@ -252,22 +270,34 @@ export class GameSession {
    *
    * `retainedFromSeq` is the fallback for the one case a full backfill cannot serve — see
    * {@link handleBootstrapRequired}.
+   *
+   * Calls may overlap (a wake-up resync during a seat switch): a response that arrives after a newer
+   * call's, after a seat change or after {@link close} is dropped, so only one stream ever runs.
    */
   async bootstrap(): Promise<void> {
     const seat = this.requireActiveSeat()
     this.stream?.stop()
-    const { seq, view } = await seat.client.getView()
-    this.viewCache = { seq, view }
-    this.viewStale = false
+    const attempt = ++this.bootstrapsStarted
+    const { seq } = await this.fetchView(seat)
+    if (this.closed || seat.player !== this.activeSeatName || attempt < this.bootstrapApplied) return
+    this.bootstrapApplied = attempt
+    this.stream?.stop()
     // `?? 0`, never `?? seq`: a seat with no log of its own wants the history, not "from now".
     const resumeFrom = seat.retainedFromSeq ?? seat.log.lastSeq ?? 0
-    this.stream = this.streamFactory(seat.client, {
+    const stream = this.streamFactory(seat.client, {
       fromSeq: resumeFrom,
-      onEvent: (s, ev) => this.handleIncomingEvent(s, ev),
-      onBootstrapRequired: () => this.handleBootstrapRequired(seat, seq),
-      onStateChange: (state) => this.callbacks.onConnectionState?.(state),
+      onEvent: (s, ev) => {
+        if (this.stream === stream) this.handleIncomingEvent(seat, s, ev)
+      },
+      onBootstrapRequired: () => {
+        if (this.stream === stream) this.handleBootstrapRequired(seat, seq)
+      },
+      onStateChange: (state) => {
+        if (this.stream === stream) this.callbacks.onConnectionState?.(state)
+      },
     })
-    this.stream.start()
+    this.stream = stream
+    stream.start()
   }
 
   /**
@@ -308,11 +338,25 @@ export class GameSession {
   async view(opts?: { fresh?: boolean }): Promise<{ seq: number; view: PlayerView }> {
     const seat = this.requireActiveSeat()
     if (!this.viewCache || this.viewStale || opts?.fresh) {
-      const { seq, view } = await seat.client.getView()
-      this.viewCache = { seq, view }
-      this.viewStale = false
+      const fetched = await this.fetchView(seat)
+      // The seat changed while this was in flight: answer for the seat that is active now.
+      if (seat.player !== this.activeSeatName) return this.view()
+      return this.viewCache ?? fetched
     }
     return this.viewCache
+  }
+
+  /** Fetch `seat`'s view, caching it unless the seat has changed or a newer request already answered. */
+  private async fetchView(seat: Seat): Promise<{ seq: number; view: PlayerView }> {
+    const epoch = this.eventEpoch
+    const request = ++this.viewsRequested
+    const fetched = await seat.client.getView()
+    if (seat.player === this.activeSeatName && request > this.viewApplied) {
+      this.viewApplied = request
+      this.viewCache = fetched
+      this.viewStale = epoch !== this.eventEpoch
+    }
+    return fetched
   }
 
   legalCommands(): Promise<Command[]> {
@@ -353,6 +397,7 @@ export class GameSession {
   close(): void {
     this.closed = true
     this.stream?.stop()
+    this.callbacks = {}
   }
 
   // ── internals ──────────────────────────────────────────────────────────────
@@ -364,9 +409,7 @@ export class GameSession {
     return seat
   }
 
-  private handleIncomingEvent(seq: number, event: RedactedEvent): void {
-    const seat = this.activeSeatName ? this.seats.get(this.activeSeatName) : undefined
-    if (!seat) return
+  private handleIncomingEvent(seat: Seat, seq: number, event: RedactedEvent): void {
     this.insertEvent(seat, seq, event)
     this.scheduleTurnCheck()
   }
@@ -374,6 +417,7 @@ export class GameSession {
   private insertEvent(seat: Seat, seq: number, event: RedactedEvent): void {
     if (!seat.log.add(seq, event)) return
     this.viewStale = true
+    this.eventEpoch++
     this.callbacks.onEvent?.(seq, event, seat.player)
   }
 
