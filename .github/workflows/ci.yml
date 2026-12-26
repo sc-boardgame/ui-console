@@ -15,9 +15,9 @@ name: CI
 # drift alarm actually runs. Renovate moves that pin when rulesEngine `main` moves, which makes
 # an engine wire change show up here as a red PR naming the exact variant.
 #
-# Required GitHub configuration (Settings -> Secrets and variables -> Actions):
-#   Secret    SIBLING_REPO_TOKEN   a token that can READ sc-boardgame/rulesEngine (the default
-#                                  GITHUB_TOKEN cannot read a second private repository)
+# GitHub configuration (Settings -> Secrets and variables -> Actions):
+#   Secret    SIBLING_REPO_TOKEN   optional; reads the sibling repo while it is private. Pull
+#                                  requests from forks do not get it and use the default token.
 #   Variable  RULES_ENGINE_REF     optional; overrides .engine-ref for a one-off run
 
 # ── Exactly one run per commit ────────────────────────────────────────────────────────────────
@@ -72,15 +72,8 @@ jobs:
       - name: Resolve the engine ref
         id: engine
         working-directory: .
-        env:
-          SIBLING_REPO_TOKEN: ${{ secrets.SIBLING_REPO_TOKEN }}
         run: |
           set -euo pipefail
-          [ -n "${SIBLING_REPO_TOKEN}" ] || {
-            echo "::error::SIBLING_REPO_TOKEN is not set, so rulesEngine cannot be checked out and" \
-                 "the wire-manifest drift alarm would silently skip. Add a read-scoped token."
-            exit 1
-          }
           REF="${{ vars.RULES_ENGINE_REF }}"
           [ -n "$REF" ] || REF="$(grep -vE '^\s*(#|$)' ui-console/.engine-ref | head -n1 | tr -d '[:space:]')"
           [ -n "$REF" ] || { echo "::error::ui-console/.engine-ref names no revision"; exit 1; }
@@ -92,7 +85,7 @@ jobs:
         with:
           repository: sc-boardgame/rulesEngine
           ref: ${{ steps.engine.outputs.REF }}
-          token: ${{ secrets.SIBLING_REPO_TOKEN }}
+          token: ${{ secrets.SIBLING_REPO_TOKEN || github.token }}
           path: rulesEngine
           # Only what the tests read: the wire manifest and the golden catalog
           # (catalog.golden.json). Anything they cannot find, they skip.
