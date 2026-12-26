@@ -713,6 +713,20 @@ describe('#22 — the REDACTED wire shape, which is what a live game actually se
     const ev: RedactedEvent = { '@kind': 'OrderRevealed', owner: 'kerrigan', type: 'RESEARCH', planet: 'char', special: true }
     expect(formatEvent(ev, ctx('kerrigan'))).toBe('you revealed a special RESEARCH order on char')
   })
+
+  it.each([
+    [{ '@kind': 'OrderReturned', owner: 'kerrigan', planet: 'char' }, 'your order returned on char'],
+    [{ '@kind': 'HandLimitExceeded', player: 'kerrigan' }, 'you are over the combat-card hand limit'],
+  ] as [RedactedEvent, string][])('addresses the viewer in correct English: %o', (ev, expected) => {
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe(expected)
+  })
+
+  it.each(EVENT_KINDS)('%s never says "you\'s", "you is" or "you … their"', (kind) => {
+    const me = 'kerrigan'
+    const id = { owner: me, type: 'x', index: 0 }
+    const ev: RedactedEvent = { '@kind': kind, player: me, owner: me, planet: 'char', base: id }
+    expect(formatEvent(ev, ctx(me))).not.toMatch(/\byou('s| is\b|\b.*\btheir\b)/)
+  })
 })
 
 // The Brood War catch-up (BW2–BW11) — 56 new kinds. The exhaustiveness block at the top already

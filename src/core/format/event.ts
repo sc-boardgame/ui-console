@@ -44,6 +44,11 @@ function who(ctx: FmtCtx, player: string): string {
   return ctx.viewer !== null && ctx.viewer === player ? 'you' : player
 }
 
+/** 'you are' / 'player2 is'. */
+function whoIs(ctx: FmtCtx, player: string): string {
+  return ctx.viewer !== null && ctx.viewer === player ? 'you are' : `${player} is`
+}
+
 /** 'your' / 'their' — gendered pronouns are deliberately never used. */
 function poss(ctx: FmtCtx, player: string): string {
   return ctx.viewer !== null && ctx.viewer === player ? 'your' : 'their'
@@ -234,7 +239,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const owner = get<string>(ev, 'owner') ?? order?.owner
     const type = get<string>(ev, 'type') ?? order?.type
     if (!owner) return `an order returned on ${pname(ctx, planet)}`
-    return `${who(ctx, owner)}'s ${type ? `${type} order` : 'order'} returned on ${pname(ctx, planet)}`
+    return `${possName(ctx, owner)} ${type ? `${type} order` : 'order'} returned on ${pname(ctx, planet)}`
   },
   ExecutionTurnAdvanced: (ev) => `execution turn advances to ${get<string>(ev, 'next') ?? '?'}`,
   EventCardDrawn: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} drew an event card`,
@@ -245,7 +250,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   BuildingStarted: (ev, ctx) => {
     const planet = get<string>(ev, 'planet') ?? '?'
     const step = get<string>(ev, 'step') ?? '?'
-    return `${who(ctx, actorOf(ev))}'s build order began on ${pname(ctx, planet)} (step ${step})`
+    return `${possName(ctx, actorOf(ev))} build order began on ${pname(ctx, planet)} (step ${step})`
   },
   BuildStepAdvanced: (ev) => `build step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   WorkersBuilt: (ev, ctx) => {
@@ -290,7 +295,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   // Mobilize & voluntary destruction
   MobilizationStarted: (ev, ctx) => {
     const planet = get<string>(ev, 'planet') ?? '?'
-    return `${who(ctx, actorOf(ev))}'s mobilize order on ${pname(ctx, planet)} began`
+    return `${possName(ctx, actorOf(ev))} mobilize order on ${pname(ctx, planet)} began`
   },
   UnitMoved: (ev, ctx) => {
     const unit = get<UnitId>(ev, 'unit')
@@ -303,7 +308,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const planet = get<string>(ev, 'planet') ?? '?'
     const areaIndex = get<number>(ev, 'areaIndex') ?? '?'
     if (!base) return `a base moved to ${pname(ctx, planet)}/area ${areaIndex}`
-    return `${who(ctx, base.owner)}'s base moved to ${pname(ctx, planet)}/area ${areaIndex}`
+    return `${possName(ctx, base.owner)} base moved to ${pname(ctx, planet)}/area ${areaIndex}`
   },
   UnitDestroyed: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
@@ -370,14 +375,14 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const list = cards.length > 0 ? `: ${cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')}` : ''
     return `${who(ctx, player)} discarded ${cards.length} unexecuted event card(s)${list}`
   },
-  HandLimitExceeded: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} is over the combat-card hand limit`,
+  HandLimitExceeded: (ev, ctx) => `${whoIs(ctx, get<string>(ev, 'player') ?? '?')} over the combat-card hand limit`,
   CombatCardsDiscarded: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
     const cards = arr<number>(ev, 'cards')
     const list = cards.length > 0 ? `: ${cardNames(ctx, cards)}` : ''
     return `${who(ctx, player)} discarded ${cards.length} combat card(s)${list}`
   },
-  HandLimitSatisfied: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} is now within the hand limit`,
+  HandLimitSatisfied: (ev, ctx) => `${whoIs(ctx, get<string>(ev, 'player') ?? '?')} now within the hand limit`,
   FirstPlayerPassed: (ev) => `first player token passes to ${get<string>(ev, 'next') ?? '?'}`,
 
   // Win conditions & elimination
@@ -655,7 +660,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     return `${who(ctx, owner)} began a research order on ${pname(ctx, planet)}`
   },
   ResearchStepAdvanced: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'owner') ?? '?')}'s research step advanced to ${get<string>(ev, 'step') ?? '?'}`,
+    `${possName(ctx, get<string>(ev, 'owner') ?? '?')} research step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   // RCH-BG-060's "must be announced" makes every field here public for every viewer, unlike
   // an ordinary hand draw (`techName`/`cardsGained`/`destination`/`payments` all included) —
   // the one purchase whose card identities are never hidden even from opponents.
@@ -936,7 +941,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     return `Stage ${get<string>(ev, 'stage') ?? '?'} Leadership cards revealed — ${parts.join('; ') || '(none)'}`
   },
   FirstPlayerReassigned: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} is now the first player`,
+    `${whoIs(ctx, get<string>(ev, 'player') ?? '?')} now the first player`,
   ResourceTokensGranted: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} gained ${tokensText(arr(ev, 'tokens'))} in resource tokens`,
   UndepleteChoiceOpened: (ev) =>
@@ -984,7 +989,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
 
   // ── Brood War: the Special Order Pool & the Star order (engine BW5) ─────────
   SpecialOrdersRetrievedFromPool: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} retrieved their special orders from the pool`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} retrieved ${poss(ctx, get<string>(ev, 'player') ?? '?')} special orders from the pool`,
   StarOrderTreatedAsSpecial: (ev) => {
     const order = get<OrderId>(ev, 'order')
     return `${order ? labelOrder(order) : 'a Star order'} is being treated as a special order`
@@ -1084,7 +1089,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const unit = get<UnitId>(ev, 'unit')
     const destroyed = get<UnitId>(ev, 'destroyedForFigure')
     const tail = destroyed ? `, destroying ${labelUnit(destroyed, ctx.catalog)} to free the figure` : ''
-    return `${who(ctx, get<string>(ev, 'player') ?? '?')} respawned ${unit ? labelUnit(unit, ctx.catalog) : 'their hero'} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}${tail}`
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} respawned ${unit ? labelUnit(unit, ctx.catalog) : `${poss(ctx, get<string>(ev, 'player') ?? '?')} hero`} in ${areaText(ctx, get(ev, 'planet'), get(ev, 'areaIndex'))}${tail}`
   },
   HeroRespawnDeclined: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} declined the hero respawn`,
@@ -1109,7 +1114,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   TechnologyGrantedByHeroGain: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} gained ${get<string>(ev, 'techName') ?? 'a technology'} for free (hero) → ${get<string>(ev, 'destination') ?? '?'}`,
   CombatDeckSearchPending: (ev, ctx) =>
-    `${who(ctx, get<string>(ev, 'player') ?? '?')} must search their Combat deck`,
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} must search ${poss(ctx, get<string>(ev, 'player') ?? '?')} Combat deck`,
   // `card` is present only in the searcher's own feed (the draw pile is otherwise hidden even
   // from its owner); `found` says whether the search succeeded for everyone else.
   // ⚠ The card taken is `found`, NOT `card` — `card` is the Leadership card that granted the
@@ -1120,7 +1125,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const found = get<number>(ev, 'found')
     const drawPile = get<number>(ev, 'combatCardDrawPileSize')
     const tail = ` (draw pile: ${drawPile ?? '?'}, reshuffled)`
-    if (found == null) return `${who(ctx, player)} searched their Combat deck${tail}`
+    if (found == null) return `${who(ctx, player)} searched ${poss(ctx, player)} Combat deck${tail}`
     return `${who(ctx, player)} searched out ${labelCard(found, ctx.catalog)}${tail}`
   },
 
