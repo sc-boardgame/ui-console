@@ -1,0 +1,45 @@
+- name: bug
+  color: d73a4a
+  description: Something does not work as documented
+- name: enhancement
+  color: a2eeef
+  description: New feature or improvement
+- name: rules
+  color: fbca04
+  description: Rules interpretation, or the game does not follow the rulebook
+- name: brood-war
+  color: 5319e7
+  description: Brood War expansion
+- name: documentation
+  color: 0075ca
+  description: Documentation only
+- name: question
+  color: d876e3
+  description: Further information is requested
+- name: needs-triage
+  color: ededed
+  description: Not looked at yet
+- name: good first issue
+  color: 7057ff
+  description: Good for newcomers
+- name: help wanted
+  color: 008672
+  description: Extra attention is wanted
+- name: security
+  color: b60205
+  description: Security hardening (report vulnerabilities privately, see SECURITY.md)
+- name: breaking-change
+  color: e11d21
+  description: Changes the wire contract or another public interface
+- name: dependencies
+  color: 0366d6
+  description: Dependency updates
+- name: duplicate
+  color: cfd3d7
+  description: This issue or pull request already exists
+- name: invalid
+  color: e4e669
+  description: This does not seem right
+- name: wontfix
+  color: ffffff
+  description: This will not be worked on

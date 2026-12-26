@@ -1,6 +1,11 @@
 # sc-console
 
-An interactive terminal client for the [StarCraft board-game server](../server) — a friendly
+[![CI](https://github.com/sc-boardgame/ui-console/actions/workflows/ci.yml/badge.svg)](https://github.com/sc-boardgame/ui-console/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/sc-boardgame/ui-console/actions/workflows/codeql.yml/badge.svg)](https://github.com/sc-boardgame/ui-console/security/code-scanning)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/sc-boardgame/ui-console/badge)](https://scorecard.dev/viewer/?uri=github.com/sc-boardgame/ui-console)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+
+An interactive terminal client for the [StarCraft board-game server](https://github.com/sc-boardgame/server) — a friendly
 `curl` wrapper you can play a whole game with.
 
 ## What it solves
@@ -19,7 +24,7 @@ follow the game. `sc-console` closes that gap:
 
 The code splits into an **isomorphic core** (`src/core/` — transport, session, formatting, command
 logic, no Node-only APIs) and a **terminal frontend** (`src/tui/`). That split is why
-[`ui-browser`](../ui-browser) can consume the same core in the browser.
+[`ui-browser`](https://github.com/sc-boardgame/ui-browser) can consume the same core in the browser.
 
 ## Quickstart
 
@@ -62,8 +67,8 @@ sc-console legal --json --seat player1 | jq '.[0]' | sc-console send - --seat pl
   concern (architecture, transport/SSE, session & state, commands, formatting, TUI, drift alarm,
   tests).
 - The wire contract this app consumes:
-  [`server/docs/api-reference.md`](../server/docs/api-reference.md) and
-  [`rulesEngine/docs/api-reference.md`](../rulesEngine/docs/api-reference.md).
+  [`server/docs/api-reference.md`](https://github.com/sc-boardgame/server/blob/HEAD/docs/api-reference.md) and
+  [`rulesEngine/docs/api-reference.md`](https://github.com/sc-boardgame/rulesEngine/blob/HEAD/docs/api-reference.md).
 
 ## Releasing
 
@@ -72,3 +77,8 @@ This repo is never released on its own; it ships inside `ui-browser`, which pins
 the engine's wire contract changed, and this repo needs a fix before `ui-browser` can take it. See
 [the cross-repo release
 guide](https://github.com/sc-boardgame/manager/blob/master/docs/releasing.md).
+
+## License
+
+[AGPL-3.0-or-later](LICENSE). Unofficial fan project, not affiliated with Blizzard
+Entertainment or Fantasy Flight Games; see [NOTICE](NOTICE).

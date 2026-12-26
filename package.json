@@ -2,6 +2,7 @@
   "name": "sc-console",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "description": "Interactive console client for the SC board game server — a user-friendly curl wrapper that can play a full game.",
   "type": "module",
   "engines": {
