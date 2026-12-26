@@ -48,6 +48,12 @@ interface ApiVersioned {
   apiVersion: number
 }
 
+function withoutTrailingSlashes(url: string): string {
+  let end = url.length
+  while (url[end - 1] === '/') end--
+  return url.slice(0, end)
+}
+
 export class ServerClient {
   readonly baseUrl: string
   private readonly seatToken: string | undefined
@@ -55,7 +61,7 @@ export class ServerClient {
   private readonly fetchImpl: typeof fetch
 
   constructor(opts: ServerClientOptions) {
-    this.baseUrl = opts.baseUrl.replace(/\/+$/, '')
+    this.baseUrl = withoutTrailingSlashes(opts.baseUrl)
     this.seatToken = opts.seatToken
     this.adminToken = opts.adminToken
     // Wrap the global `fetch` in an arrow so it is never invoked as a method of this

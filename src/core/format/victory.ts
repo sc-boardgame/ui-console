@@ -55,9 +55,7 @@ export function victoryExplanation(resolution: VictoryResolution | undefined): s
       if (resolution.aldarisOverride) parts.push("Aldaris's objective overrode the comparison")
       break
   }
-  const tie = tiebreakSuffix(
-    resolution['@kind'] === 'EndGame' ? resolution.tiebreak : resolution.tiebreak,
-  )
+  const tie = tiebreakSuffix(resolution.tiebreak)
   if (tie) parts.push(tie)
   return parts.length > 0 ? parts.join('; ') : undefined
 }

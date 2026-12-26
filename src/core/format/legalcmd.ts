@@ -28,12 +28,7 @@ import { RESOLUTION_LIST_CAP, capNoticeLine } from '../commands/resolutionEditor
 import type { Command, CommandType } from '../model/commands.js'
 import { findFrame } from '../model/view.js'
 import type { PlayerView } from '../model/view.js'
-
-/** `3,412` — locale-independent thousands grouping (mirrors resolutionEditor.ts's `grouped`;
- *  a locale-aware `toLocaleString` drifts between hosts, which a test would catch flakily). */
-function grouped(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-}
+import { groupThousands } from './numbers.js'
 
 /** Canonical game-flow order (setup → build → research → mobilize → battle → …), the same order
  *  `catalogOfCommands.ts`'s `COMMAND_SPECS` declares every `CommandType` in. A type that
@@ -76,10 +71,10 @@ export function buildLegalCommands(legal: Command[], view: PlayerView | null, ca
   }
   const types = [...byType.keys()].sort((a, b) => groupOrder(a) - groupOrder(b) || a.localeCompare(b))
 
-  const lines: string[] = [`${grouped(legal.length)} legal command(s):`]
+  const lines: string[] = [`${groupThousands(legal.length)} legal command(s):`]
   for (const type of types) {
     const cmds = byType.get(type)!
-    lines.push(`${type} — ${grouped(cmds.length)}`)
+    lines.push(`${type} — ${groupThousands(cmds.length)}`)
     const shown = cmds.slice(0, RESOLUTION_LIST_CAP)
     for (const cmd of shown) lines.push(`  · ${labelCommand(cmd, ctx)}`)
     const notice = capNoticeLine({ items: shown, total: cmds.length, noun: `${type} commands` })

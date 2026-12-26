@@ -123,10 +123,6 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
   }
 }
 
-function nodeLabel(node: MenuNode): string {
-  return node.kind === 'group' ? node.label : node.label
-}
-
 export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
   if (!ctx.session.activeSeat) {
     ctx.printer.println('no active seat — add a seat token first (seat add <token>)')
@@ -194,7 +190,7 @@ export async function openDoMenu(ctx: ReplContext): Promise<DoMenuResult> {
       | { back: true }
       | { refresh: true }
       | { compose: true }
-    const choices: { name: string; value: Choice }[] = level.map((n) => ({ name: nodeLabel(n), value: { node: n } }))
+    const choices: { name: string; value: Choice }[] = level.map((n) => ({ name: n.label, value: { node: n } }))
     if (isRoot) {
       choices.push({ name: '[refresh]', value: { refresh: true } })
       choices.push({ name: '[manual compose]', value: { compose: true } })

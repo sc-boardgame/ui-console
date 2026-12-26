@@ -69,6 +69,12 @@ describe('ServerClient — headers per endpoint', () => {
     expect(calls[0]!.headers.Authorization).toBeUndefined()
   })
 
+  it('drops trailing slashes from baseUrl', async () => {
+    const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, { apiVersion: 1, status: 'ok' }))
+    await new ServerClient({ baseUrl: `${BASE}//`, fetchImpl }).getHealth()
+    expect(calls[0]!.url).toBe(`${BASE}/api/health`)
+  })
+
   it('getMeta strips apiVersion from the returned Meta', async () => {
     const { fetchImpl } = makeFetch(() =>
       jsonResponse(200, {

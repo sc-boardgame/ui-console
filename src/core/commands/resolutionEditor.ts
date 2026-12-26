@@ -43,6 +43,7 @@ import type { ResourceType } from '../model/enums.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
 import { labelCost, labelLeadershipCard, labelRoute, labelUnit } from '../format/idLabels.js'
+import { groupThousands } from '../format/numbers.js'
 import { labelEventCardForViewer } from './labels.js'
 import {
   costHintLine,
@@ -75,11 +76,6 @@ function cappedList<T>(items: T[], noun: string): OptionList<T> {
   return { items: items.slice(0, RESOLUTION_LIST_CAP), total: items.length, noun }
 }
 
-/** `3,412` — locale-independent thousands grouping (a locale-aware one drifts between hosts). */
-function grouped(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-}
-
 /**
  * `showing 200 of 3,412 offered placements — any legal value may be entered directly`, or
  * `undefined` when nothing was withheld. The wording is deliberate: it states the withheld count
@@ -87,7 +83,7 @@ function grouped(n: number): string {
  */
 export function capNoticeLine(list: OptionList<unknown>): string | undefined {
   if (list.items.length >= list.total) return undefined
-  return `showing ${grouped(list.items.length)} of ${grouped(list.total)} offered ${list.noun} — any legal value may be entered directly`
+  return `showing ${groupThousands(list.items.length)} of ${groupThousands(list.total)} offered ${list.noun} — any legal value may be entered directly`
 }
 
 // ── choice rows ──────────────────────────────────────────────────────────────
