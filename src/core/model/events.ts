@@ -22,6 +22,7 @@ export const EVENT_KINDS = [
   'RegroupingPhaseBegan',
   // Execution — reveal / resolve / turn
   'OrderRevealed',
+  'SpecialOrderTokenRemoved',
   'OrderReturned',
   'ExecutionTurnAdvanced',
   'EventCardDrawn',
@@ -58,12 +59,16 @@ export const EVENT_KINDS = [
   // Win conditions & elimination
   'GameEnded',
   'PlayerEliminated',
+  'EliminatedPlayerPiecesRemoved',
   // Setup & galaxy
   'SetupStepAdvanced',
   'FirstPlayerDetermined',
   'FactionChosen',
+  'FactionDealt',
   'EventDeckAssembled',
+  'EventDeckRebuilt',
   'PlanetsDrawn',
+  'UnplacedPlanetsReturned',
   'PlanetPlaced',
   'NavigationRouteCreated',
   'BaseDecisionPending',
@@ -154,6 +159,8 @@ export const EVENT_KINDS = [
   'LeadershipCardsRevealed',
   'FirstPlayerReassigned',
   'ResourceTokensGranted',
+  'ResourceTokensOwed',
+  'OwedResourceTokensTaken',
   'UndepleteChoiceOpened',
   'ResourceCardsUndepletedByLeadershipCard',
   'UnitBuiltOntoLeadershipCard',

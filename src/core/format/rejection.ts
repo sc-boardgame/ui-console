@@ -163,6 +163,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     const base = get<BaseId>(r, 'base')
     return `${base ? labelBase(base) : 'that base'} isn't on the active planet (${pname(ctx, get<string>(r, 'activePlanet') ?? '?')})`
   },
+  AreaHeldByTeammate: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} belongs to your teammate`,
   AreaNotFriendly: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} isn't genuinely friendly (Liftoff destination)`,
 
   // Combat
@@ -353,6 +354,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   // The Special Order Pool, strategic areas and the Star order
   SpecialOrderPoolExhausted: (r) =>
     `your Special Order Pool is full (${get<number>(r, 'poolSize') ?? '?'}/${get<number>(r, 'poolCapacity') ?? '?'}) — take the event-card option instead`,
+  SpecialOrderTokenNotRemovable: () => `that order's token can't be given up`,
   NoStarOrderTokenGranted: () => `no Leadership card of yours grants the Star order`,
   StarOrderTypeChoiceRequired: () => `a Star order needs its effective type (BUILD/MOBILIZE/RESEARCH) chosen at execution`,
 

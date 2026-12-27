@@ -229,6 +229,10 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     if (!owner || !type) return `an order was revealed on ${pname(ctx, planet)}`
     return `${who(ctx, owner)} revealed ${special ? 'a special' : 'a'} ${type} order on ${pname(ctx, planet)}`
   },
+  SpecialOrderTokenRemoved: (ev, ctx) => {
+    const order = get<OrderId>(ev, 'order')
+    return `${possName(ctx, order?.owner ?? '?')} special ${order?.type ?? '?'} token leaves the game for good`
+  },
   // `RedactedEvent.OrderReturned` is deliberately `(owner, planet)` — the engine's own comment says
   // the type "was already made public by the preceding `OrderRevealed`, so this doesn't restate
   // it". So name the owner (now possible) and omit the type when the wire genuinely doesn't carry
@@ -394,11 +398,16 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     return `GAME OVER — ${labelVictory(resolution)}: ${winners.join(', ')}`
   },
   PlayerEliminated: (ev) => `${get<string>(ev, 'player') ?? '?'} has been eliminated`,
+  EliminatedPlayerPiecesRemoved: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} lost every piece left on the board`,
 
   // Setup & galaxy
   SetupStepAdvanced: (ev) => `setup step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   FirstPlayerDetermined: (ev) => `${get<string>(ev, 'player') ?? '?'} was randomly determined to go first`,
   FactionChosen: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} chose faction ${get<string>(ev, 'faction') ?? '?'}`,
+  FactionDealt: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} ${get<string>(ev, 'player') === ctx.viewer ? 'were' : 'was'} dealt faction ${get<string>(ev, 'faction') ?? '?'}`,
+  UnplacedPlanetsReturned: (ev, ctx) =>
+    `unplaced planets left the game: ${arr<string>(ev, 'planets').map((p) => pname(ctx, p)).join(', ') || 'none'}`,
+  EventDeckRebuilt: (ev) => `the event deck ran out; its Stage III cards were reshuffled (${get<number>(ev, 'eventDeckSize') ?? '?'} cards)`,
   EventDeckAssembled: (ev) => `event deck assembled (${get<number>(ev, 'deckSize') ?? '?'} cards)`,
   PlanetsDrawn: (ev, ctx) => {
     const hands = arr<{ key: string; value: string[] }>(ev, 'hands')
@@ -944,6 +953,10 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     `${whoIs(ctx, get<string>(ev, 'player') ?? '?')} now the first player`,
   ResourceTokensGranted: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} gained ${tokensText(arr(ev, 'tokens'))} in resource tokens`,
+  ResourceTokensOwed: (ev, ctx) =>
+    `areas pay ${who(ctx, get<string>(ev, 'player') ?? '?')} ${get<number>(ev, 'amount') ?? '?'} resource token(s)`,
+  OwedResourceTokensTaken: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} took ${tokensText(arr(ev, 'tokens'))} in resource tokens`,
   UndepleteChoiceOpened: (ev) =>
     `un-deplete choice opened for ${arr<string>(ev, 'pending').join(', ') || 'nobody'}`,
   ResourceCardsUndepletedByLeadershipCard: (ev, ctx) => {

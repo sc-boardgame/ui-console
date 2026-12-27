@@ -406,6 +406,8 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       const asType = cmd.starEffectiveType ? ` as a ${cmd.starTreatAsSpecial ? 'special ' : ''}${cmd.starEffectiveType} order` : ' as a special order'
       return `execute ${labelOrder(cmd.order)}${asType}`
     }
+    case 'ExecuteOrderRemovingToken':
+      return `execute ${labelOrder(cmd.order)} and lose its token for good`
     case 'TakeEventCardOption':
       return `take an event card instead of executing ${labelOrder(cmd.order)}`
     case 'PassBuildStep':
@@ -592,6 +594,7 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'UseMaelstromReaction':
       return `use Maelstrom (${labelCard(cmd.card, ctx.catalog)}) to block the revealed Mobilize order`
     case 'ChooseRegroupingResourceTokens':
+    case 'TakeOwedResourceTokens':
       return `take ${resourceTokensLabel(cmd.tokens)}`
     case 'UndepleteResourceCards':
       return cmd.cards.length === 0

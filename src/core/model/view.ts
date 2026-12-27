@@ -713,6 +713,14 @@ export function topFrame(view: PlayerView): Frame | undefined {
   return stack.length > 0 ? stack[0] : undefined
 }
 
+/** Team Play (`VAR-BG-050`): the player who wins with `player`. Seat `i` of `n` is in team `i % (n / 2)`. */
+export function teammateOf(view: PlayerView, player: PlayerId): PlayerId | undefined {
+  const seats = view.state.flow.turnOrder
+  const seat = seats.indexOf(player)
+  if (seat < 0 || !view.state.ruleset.variants.includes('TEAM_PLAY')) return undefined
+  return seats[(seat + seats.length / 2) % seats.length]
+}
+
 /**
  * Find a frame by kind, topmost (innermost / currently-resolving) first — i.e. scanning from
  * `stack[0]` onward, per the head-is-current ordering documented above `topFrame`. Only matters

@@ -255,7 +255,11 @@ async function oneShotBootstrap(args: ParsedArgs, client: ServerClient): Promise
       return 3
     }
     body.players = playersRaw.split(',').map((s) => s.trim()).filter(Boolean)
-    body.ruleset = { broodWar: args.flags['brood-war'] === true, variants: [] }
+    const variants = args.flags['variants']
+    body.ruleset = {
+      broodWar: args.flags['brood-war'] === true,
+      variants: typeof variants === 'string' ? variants.split(',').map((s) => s.trim()).filter(Boolean) : [],
+    }
     const seed = args.flags['seed']
     if (typeof seed === 'string' && !Number.isNaN(Number(seed))) body.seed = Number(seed)
     const journal = args.flags['journal']

@@ -258,6 +258,13 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     ],
     groupBy: ['order'],
   },
+  ExecuteOrderRemovingToken: {
+    type: 'ExecuteOrderRemovingToken',
+    phase: 'execution',
+    summary: 'execute a special order and lose its token for good',
+    fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
+    groupBy: ['order'],
+  },
   TakeEventCardOption: {
     type: 'TakeEventCardOption',
     phase: 'execution',
@@ -1008,6 +1015,21 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     type: 'ChooseRegroupingResourceTokens',
     phase: 'regrouping',
     summary: 'take resource tokens',
+    fields: [
+      field({
+        name: 'tokens',
+        kind: 'resourceTokenMap',
+        enumValues: RESOURCE_TYPES,
+        prompt: 'How many mineral / gas tokens?',
+        suggestFrom: 'view',
+      }),
+    ],
+    groupBy: [],
+  },
+  TakeOwedResourceTokens: {
+    type: 'TakeOwedResourceTokens',
+    phase: 'regrouping',
+    summary: 'take the resource tokens your areas pay',
     fields: [
       field({
         name: 'tokens',

@@ -8,7 +8,7 @@ import { findFrame } from '../model/view.js'
 import { planetName } from './board.js'
 import { indexView } from './viewIndex.js'
 
-/** All 10 SetupStep values, in ladder order (enums.ts). */
+/** The SetupStep values, in ladder order (enums.ts). */
 const SETUP_STEPS: SetupStep[] = [
   'DETERMINE_FIRST_PLAYER',
   'CHOOSE_FACTIONS',
@@ -16,6 +16,7 @@ const SETUP_STEPS: SetupStep[] = [
   'DRAW_PLANETS',
   'PLACE_PLANETS_ROUND_1',
   'PLACE_PLANETS_ROUND_2',
+  'PLACE_PLANETS_ROUND_3',
   'PLACE_Z_AXIS_ROUTES',
   'PLACE_STARTING_FORCES',
   'SPLIT_DECKS',
@@ -28,6 +29,7 @@ export function buildSetup(view: PlayerView, catalog?: CatalogIndex): string[] {
 
   const lines: string[] = ['setup progress:']
   for (const step of SETUP_STEPS) {
+    if (step === 'PLACE_PLANETS_ROUND_3' && !view.state.ruleset.variants.includes('LARGER_GALAXY')) continue
     lines.push(`  ${step === frame.step ? '▸' : ' '} ${step}`)
   }
 

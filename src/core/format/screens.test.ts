@@ -266,6 +266,14 @@ describe('buildPlayer (mid-game fixture)', () => {
     expect(lines).toContain('available 3 · unavailable 2')
   })
 
+  it('names the teammate only in Team Play', () => {
+    const view = sampleMidGameView()
+    expect(buildPlayer('raynor', view).join('\n')).not.toContain('team:')
+    view.state.ruleset = { broodWar: true, variants: ['TEAM_PLAY'] }
+    view.state.flow.turnOrder = ['raynor', 'kerrigan', 'mengsk', 'tassadar']
+    expect(buildPlayer('raynor', view).join('\n')).toContain('team: with mengsk')
+  })
+
   it('shows an ELIMINATED banner when set', () => {
     const view = sampleMidGameView()
     const player = view.state.players.find((e) => e.key === 'kerrigan')!

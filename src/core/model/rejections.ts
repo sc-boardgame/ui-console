@@ -85,6 +85,7 @@ export const REJECTION_KINDS = [
   'RaceLacksAbility',
   'BaseNotOnActivePlanet',
   'AreaNotFriendly',
+  'AreaHeldByTeammate',
   // Combat
   'NoBattleInProgress',
   'WrongBattleStep',
@@ -204,6 +205,7 @@ export const REJECTION_KINDS = [
   'UnitsNotInWarpGateArea',
   // Special Order Pool & the Star order (BW5).
   'SpecialOrderPoolExhausted',
+  'SpecialOrderTokenNotRemovable',
   'NoStarOrderTokenGranted',
   'StarOrderTypeChoiceRequired',
   // The Defend order & guard tokens (BW6).

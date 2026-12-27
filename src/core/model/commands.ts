@@ -1,4 +1,4 @@
-// The full inbound Command union — all 111 variants, field-for-field from
+// The full inbound Command union — all 114 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
 // payment maps as `{key, value}[]`, Optionals as value-or-null).
 
@@ -269,6 +269,10 @@ export interface ExecuteOrder extends Base<'ExecuteOrder'> {
    * never touches the Special Order Pool. `false` for every ordinary order.
    */
   starTreatAsSpecial: boolean
+}
+/** Disposable Special Orders (`VAR-BW-170`): execute it and lose its token for good, pool room or not. */
+export interface ExecuteOrderRemovingToken extends Base<'ExecuteOrderRemovingToken'> {
+  order: OrderId
 }
 export interface TakeEventCardOption extends Base<'TakeEventCardOption'> {
   order: OrderId
@@ -613,6 +617,10 @@ export interface UseMaelstromReaction extends Base<'UseMaelstromReaction'> {
 export interface ChooseRegroupingResourceTokens extends Base<'ChooseRegroupingResourceTokens'> {
   tokens: MapEntry<ResourceType, number>[]
 }
+/** Survival (`VAR-BW-200`): split the tokens your areas pay instead of conquest points. */
+export interface TakeOwedResourceTokens extends Base<'TakeOwedResourceTokens'> {
+  tokens: MapEntry<ResourceType, number>[]
+}
 /**
  * Riches Of Aiur (BW3.10): un-deplete up to the card's per-phase limit at the end of Regrouping.
  * Declining is the **empty set**, not a sibling command — the one place the Brood War arc kept the
@@ -855,6 +863,7 @@ export type Command =
   | PlaceOrder
   | RevealOrder
   | ExecuteOrder
+  | ExecuteOrderRemovingToken
   | TakeEventCardOption
   | PassBuildStep
   | BuildWorkers
@@ -920,6 +929,7 @@ export type Command =
   | DeclineOrderRevealReaction
   | UseMaelstromReaction
   | ChooseRegroupingResourceTokens
+  | TakeOwedResourceTokens
   | UndepleteResourceCards
   | PlaceInstallation
   | UseWarpGateRelocation

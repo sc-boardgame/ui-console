@@ -837,6 +837,18 @@ describe('Brood War events', () => {
     expect(formatEvent(ev, k)).toBe('you gained 2 mineral, 1 gas in resource tokens')
   })
 
+  it('the optional rules say what they did', () => {
+    const say = (ev: RedactedEvent) => formatEvent(ev, k)
+    expect(say({ '@kind': 'FactionDealt', player: 'kerrigan', faction: 'RAYNOR' })).toBe('you were dealt faction RAYNOR')
+    expect(say({ '@kind': 'ResourceTokensOwed', player: 'kerrigan', amount: 2 })).toBe('areas pay you 2 resource token(s)')
+    expect(say({ '@kind': 'OwedResourceTokensTaken', player: 'raynor', tokens: [{ key: 'GAS', value: 2 }] })).toBe(
+      'raynor took 2 gas in resource tokens',
+    )
+    expect(
+      say({ '@kind': 'SpecialOrderTokenRemoved', order: { owner: 'raynor', type: 'BUILD', special: true, index: 0 } }),
+    ).toBe("raynor's special BUILD token leaves the game for good")
+  })
+
   it('an empty undeplete list is a real outcome — the "may" declined — not a missing field', () => {
     const ev: RedactedEvent = { '@kind': 'ResourceCardsUndepletedByLeadershipCard', player: 'kerrigan', areas: [] }
     expect(formatEvent(ev, k)).toBe('you un-depleted nothing')
@@ -876,7 +888,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(205)
+    expect(EVENT_KINDS.length).toBe(212)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')

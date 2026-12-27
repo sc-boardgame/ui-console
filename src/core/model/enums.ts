@@ -104,6 +104,7 @@ export type SetupStep =
   | 'DRAW_PLANETS'
   | 'PLACE_PLANETS_ROUND_1'
   | 'PLACE_PLANETS_ROUND_2'
+  | 'PLACE_PLANETS_ROUND_3' // only in a Larger Galaxy
   | 'PLACE_Z_AXIS_ROUTES'
   | 'PLACE_STARTING_FORCES'
   | 'SPLIT_DECKS'
