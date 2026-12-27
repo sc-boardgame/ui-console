@@ -117,6 +117,7 @@ const ORDER_TYPES = ['BUILD', 'MOBILIZE', 'RESEARCH']
 const STAR_EFFECTIVE_TYPES = ['BUILD', 'MOBILIZE', 'RESEARCH']
 const RESOURCE_TYPES = ['MINERAL', 'GAS']
 const COLLATERAL_DAMAGE_CHOICES = ['DestroyBase', 'DestroyInstallation', 'DestroyAllWorkers']
+const SCENARIO_ITEMS = ['URAJ_CRYSTAL', 'KHALIS_CRYSTAL', 'PSI_EMITTER']
 const COMBAT_CARD_SLOTS = ['STANDARD', 'REINFORCEMENT']
 const SPECIAL_RESEARCH_CAPABILITIES = ['DRAW_EVENT_CARD', 'TECH_CARD_TO_HAND']
 
@@ -192,6 +193,13 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     ],
     editable: ['areaList'],
     groupBy: ['transportRoute'],
+  },
+  ChooseScenarioEventCards: {
+    type: 'ChooseScenarioEventCards',
+    phase: 'setup',
+    summary: 'choose your four Event cards',
+    fields: [field({ name: 'cards', kind: 'eventCardIdList', prompt: 'Which four Event cards?', suggestFrom: 'view' })],
+    groupBy: ['cards'],
   },
 
   // ── Planning ───────────────────────────────────────────────────────────────
@@ -372,6 +380,18 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' })],
     groupBy: [],
   },
+  RepairBunker: {
+    type: 'RepairBunker',
+    phase: 'research',
+    summary: 'pay 1 gas for a Bunker',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'card', kind: 'cardId', prompt: 'Which Bunker?', suggestFrom: 'view' }),
+      field({ name: 'payment', kind: 'payment', prompt: 'Payment (edit or accept suggested)?' }),
+    ],
+    editable: ['payment'],
+    groupBy: ['card'],
+  },
   PurchaseTechnology: {
     type: 'PurchaseTechnology',
     phase: 'research',
@@ -414,6 +434,17 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
   },
 
   // ── Mobilize ─────────────────────────────────────────────────────────────────
+  PickUpScenarioItem: {
+    type: 'PickUpScenarioItem',
+    phase: 'mobilize',
+    summary: 'pick up a scenario item',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'item', kind: 'enum', enumValues: SCENARIO_ITEMS, prompt: 'Which item?' }),
+      field({ name: 'unit', kind: 'unitId', prompt: 'Which unit takes it?', suggestFrom: 'view' }),
+    ],
+    groupBy: ['item', 'unit'],
+  },
   MoveUnit: {
     type: 'MoveUnit',
     phase: 'mobilize',

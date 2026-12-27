@@ -40,6 +40,7 @@ import {
   labelResourceCard,
   labelRoute,
   labelTransport,
+  labelScenarioItem,
   labelUnit,
 } from '../format/idLabels.js'
 
@@ -382,7 +383,15 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
     case 'PlaceZAxisRoute':
       return `place a z-axis route: major ${labelEndpoint(cmd.majorEnd, ctx.catalog)} ↔ minor ${labelEndpoint(cmd.minorEnd, ctx.catalog)}`
     case 'PlaceStartingForces':
-      return `place starting forces (transport via ${routeLabel(cmd.transportRoute, ctx)})`
+      return cmd.transportRoute === null
+        ? 'place starting forces'
+        : `place starting forces (transport via ${routeLabel(cmd.transportRoute, ctx)})`
+    case 'ChooseScenarioEventCards':
+      return `take ${cmd.cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')}`
+    case 'PickUpScenarioItem':
+      return `pick up the ${labelScenarioItem(cmd.item)} with ${unitLabel(cmd.unit, ctx)}`
+    case 'RepairBunker':
+      return `pay 1 gas for ${labelCard(cmd.card, ctx.catalog)}`
     case 'PlaceOrder': {
       // M10.4 (`SPO-BG-*`): the label must now show `special` — placing your OWN order is not a
       // reveal, so unlike `labelOrder`'s face-down redaction rule, showing it here leaks nothing.

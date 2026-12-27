@@ -219,6 +219,8 @@ export { alignColumns } from './format/table.js'
 // (functions/consts) are named explicitly.
 export { topFrame, findFrame, unitArea, VICTORY_RESOLUTION_KIND } from './model/view.js'
 export type * from './model/view.js'
+export { pieceSets, SCENARIOS, scenarioFactions, scenarioOf, scenarioSideOf, teammateOf } from './model/scenarios.js'
+export type * from './model/scenarios.js'
 // `workersOnly`/`NO_PAYMENT` build the Brood War `Payment` object (engine BW2) — the only
 // breaking inbound wire change, so every payment-composing call site goes through one of them.
 export { workersOnly, NO_PAYMENT } from './model/commands.js'

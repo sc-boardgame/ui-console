@@ -20,6 +20,7 @@ import type {
 import type { AreaResourceCardId, CardId, EventCardId, MapEntry, UnitId } from '../model/ids.js'
 import { idKey } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
+import { scenarioOf } from '../model/scenarios.js'
 import { findFrame, unitArea } from '../model/view.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import { labelCard } from '../format/idLabels.js'
@@ -186,6 +187,8 @@ export interface StartingForcesRow {
   unitDef: string
   label: string
   areaIndex: number
+  /** A scenario's hero, standing on his token. */
+  hero?: boolean
 }
 
 /**
@@ -211,6 +214,9 @@ export interface StartingForcesRow {
  * view it cannot read.
  */
 export function startingUnitRoster(view: PlayerView, catalog?: CatalogIndex): string[] {
+  // A scenario prints its forces and has no Leadership cards; they come one planet at a time.
+  const listed = scenarioOf(view) && findFrame(view, 'SetupFrame')?.pendingStartingForces?.[0]
+  if (listed) return listed.player === view.player ? listed.force.units : []
   const player = view.state.players.find((p) => p.key === view.player)?.value
   if (!player || !catalog) return []
   if (!view.state.ruleset.broodWar) return catalog.startingUnits(player.faction)
@@ -221,11 +227,18 @@ export function startingUnitRoster(view: PlayerView, catalog?: CatalogIndex): st
 /** One row per the viewer's starting roster ({@link startingUnitRoster} — the Faction Sheet's, or
  *  under Brood War his chosen Stage I Leadership card's), index-aligned to `cmd.unitAreaIndexes`. */
 export function startingForcesRows(cmd: PlaceStartingForces, view: PlayerView, catalog?: CatalogIndex): StartingForcesRow[] {
-  return startingUnitRoster(view, catalog).map((unitDef, index) => ({
-    unitDef,
-    label: catalog ? catalog.unitName(unitDef) : unitDef,
-    areaIndex: cmd.unitAreaIndexes[index] ?? 0,
-  }))
+  const force = scenarioOf(view) && findFrame(view, 'SetupFrame')?.pendingStartingForces?.[0]?.force
+  const roster = startingUnitRoster(view, catalog)
+  return roster.map((unitDef, index) => {
+    const hero = force?.hero && index === roster.length - 1 ? force.hero : undefined
+    const unit = catalog ? catalog.unitName(unitDef) : unitDef
+    return {
+      unitDef,
+      label: hero ? (catalog?.leadershipCard(hero)?.printedName ?? unit) : unit,
+      areaIndex: cmd.unitAreaIndexes[index] ?? 0,
+      ...(hero ? { hero: true } : {}),
+    }
+  })
 }
 
 /** Return a copy of `cmd` with `rowIndex`'s area reassigned. */

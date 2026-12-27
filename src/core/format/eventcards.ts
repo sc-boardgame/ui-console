@@ -46,6 +46,14 @@ export function buildEventCards(view: PlayerView, catalog?: CatalogIndex): strin
     for (const card of revealed) lines.push(`  ${cardLine(card, catalog)}`)
   }
 
+  const aside = (index.eventCardsByLocationKind.get('SetAside') ?? []).filter(
+    (c) => c.location['@kind'] === 'SetAside' && c.location.player === view.player,
+  )
+  if (aside.length > 0) {
+    lines.push('your cards for later rounds:')
+    for (const card of aside) lines.push(`  ${cardLine(card, catalog)}`)
+  }
+
   // `InPlayArea` is genuinely PUBLIC for every viewer (REGR-BG-150: a kept card sits face-up
   // on the table) — this is where a Strategy card in force, or a Saboteur/Informant target,
   // is meant to be visible to every opponent. Do not "fix" this into an owner-only render.

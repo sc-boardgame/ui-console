@@ -7,7 +7,7 @@ import { FACTION_RACE } from '../model/enums.js'
 import type { BuildingType } from '../model/enums.js'
 import { asMap, mapGet } from '../model/ids.js'
 import type { PlayerView } from '../model/view.js'
-import { teammateOf } from '../model/view.js'
+import { scenarioOf, teammateOf } from '../model/scenarios.js'
 import { labelCard, labelResourceCard } from './idLabels.js'
 
 /** All three building tracks, always shown so "one level at a time" is visible even before
@@ -25,7 +25,7 @@ export function buildPlayer(playerId: string, view: PlayerView, catalog?: Catalo
   lines.push(`${playerId} — ${player.faction} (${race})`)
   lines.push(`conquest points: ${player.conquestPoints}`)
   const teammate = teammateOf(view, playerId)
-  if (teammate) lines.push(`team: with ${teammate}, conquest points count together`)
+  if (teammate) lines.push(`team: with ${teammate}${scenarioOf(view) ? '' : ', conquest points count together'}`)
 
   const working = player.workerPool.working.map((e) => `${e.value} on ${labelResourceCard(e.key, catalog)}`)
   lines.push(

@@ -12,6 +12,7 @@ import { buildResearch } from './research.js'
 import { buildSetup } from './setup.js'
 import { formatStatusLine, subFrameLabel } from './status.js'
 import { indexView } from './viewIndex.js'
+import type { Faction } from '../model/enums.js'
 import { findFrame } from '../model/view.js'
 import type { PendingSkirmishResolution, PlayerView } from '../model/view.js'
 
@@ -272,6 +273,20 @@ describe('buildPlayer (mid-game fixture)', () => {
     view.state.ruleset = { broodWar: true, variants: ['TEAM_PLAY'] }
     view.state.flow.turnOrder = ['raynor', 'kerrigan', 'mengsk', 'tassadar']
     expect(buildPlayer('raynor', view).join('\n')).toContain('team: with mengsk')
+  })
+
+  it("names the teammate on the same side of a scenario, whatever the seats", () => {
+    const view = sampleMidGameView()
+    view.state.ruleset = { broodWar: true, variants: ['EYE_OF_THE_STORM'] }
+    const faction = (player: string, f: Faction) => {
+      const entry = view.state.players.find((e) => e.key === player)!
+      entry.value = { ...entry.value, faction: f }
+    }
+    faction('raynor', 'OVERMIND')
+    faction('kerrigan', 'KERRIGAN')
+    expect(buildPlayer('raynor', view)).toContain('team: with kerrigan')
+    faction('kerrigan', 'MENGSK')
+    expect(buildPlayer('raynor', view).join('\n')).not.toContain('team:')
   })
 
   it('shows an ELIMINATED banner when set', () => {

@@ -12,6 +12,10 @@ const EXPECTED_ROSTER = [
   'DeclineBasePlacement',
   'PlaceZAxisRoute',
   'PlaceStartingForces',
+  // BW14 — the scenarios
+  'ChooseScenarioEventCards',
+  'PickUpScenarioItem',
+  'RepairBunker',
   'PlaceOrder',
   'RevealOrder',
   'ExecuteOrder',
@@ -136,9 +140,9 @@ const EXPECTED_ROSTER = [
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 114-command roster', () => {
+  it('covers exactly the 117-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(114)
+    expect(EXPECTED_ROSTER).toHaveLength(117)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {

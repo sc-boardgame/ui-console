@@ -21,6 +21,7 @@ const SETUP_STEPS: SetupStep[] = [
   'PLACE_STARTING_FORCES',
   'SPLIT_DECKS',
   'DRAW_STARTING_HANDS',
+  'CHOOSE_SCENARIO_EVENT_CARDS',
 ]
 
 export function buildSetup(view: PlayerView, catalog?: CatalogIndex): string[] {
@@ -29,6 +30,7 @@ export function buildSetup(view: PlayerView, catalog?: CatalogIndex): string[] {
 
   const lines: string[] = ['setup progress:']
   for (const step of SETUP_STEPS) {
+    if (step === 'CHOOSE_SCENARIO_EVENT_CARDS' && !view.state.ruleset.variants.includes('DESPERATE_ALLIANCE')) continue
     if (step === 'PLACE_PLANETS_ROUND_3' && !view.state.ruleset.variants.includes('LARGER_GALAXY')) continue
     lines.push(`  ${step === frame.step ? '▸' : ' '} ${step}`)
   }

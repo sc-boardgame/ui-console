@@ -13,6 +13,7 @@ import type {
   TransportId,
   UnitId,
 } from '../model/ids.js'
+import type { ScenarioItem } from '../model/enums.js'
 import type { NavigationRoute } from '../model/view.js'
 import type { Cost } from '../model/catalog.js'
 import type { CatalogIndex } from '../catalogIndex.js'
@@ -146,4 +147,14 @@ export function describeBattleWideBonus(bonus: unknown): string {
   // interpolates into a line reading "gains undefined". A bonus of 0/0 is also a real (if inert)
   // shape the engine can send. Say "no bonus" for both rather than printing a hole.
   return bonus === undefined || bonus === null ? 'no bonus' : (JSON.stringify(bonus) ?? 'no bonus')
+}
+
+const SCENARIO_ITEM: Record<ScenarioItem, string> = {
+  URAJ_CRYSTAL: 'Uraj crystal',
+  KHALIS_CRYSTAL: 'Khalis crystal',
+  PSI_EMITTER: 'Psi Emitter',
+}
+
+export function labelScenarioItem(item: string | undefined): string {
+  return SCENARIO_ITEM[item as ScenarioItem] ?? item ?? '?'
 }

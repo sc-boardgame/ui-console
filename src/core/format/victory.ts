@@ -5,7 +5,17 @@
 
 import type { Tiebreak, VictoryResolution } from '../model/view.js'
 import { VICTORY_RESOLUTION_KIND } from '../model/view.js'
-import type { VictoryKind } from '../model/enums.js'
+import type { ScenarioGoal, VictoryKind } from '../model/enums.js'
+
+/** What the winners of a scenario did. */
+const SCENARIO_GOAL: Record<ScenarioGoal, string> = {
+  BOTH_CRYSTALS_HOME: 'both crystals are home',
+  BOTH_HEROES_DESTROYED: 'Kerrigan and Zeratul are destroyed',
+  CONQUEST_POINTS: 'enough conquest points',
+  OVERMIND_REACHED: 'the Overmind was reached',
+  RAYNOR_DEFEATED: 'the base on Dylar IV or Jim Raynor is destroyed',
+  ROUNDS_SURVIVED: 'held out to the last round',
+}
 
 /**
  * The `VictoryKind` a resolution corresponds to. Tolerant of an unknown `@kind` so an engine that
@@ -33,6 +43,7 @@ export function tiebreakSuffix(tiebreak: Tiebreak | null | undefined): string | 
  */
 export function victoryExplanation(resolution: VictoryResolution | undefined): string | undefined {
   if (!resolution) return undefined
+  if (resolution['@kind'] === 'Scenario') return SCENARIO_GOAL[resolution.goal] ?? resolution.goal
   const parts: string[] = []
   switch (resolution['@kind']) {
     case 'Normal':

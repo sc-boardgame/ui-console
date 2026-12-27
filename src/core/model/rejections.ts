@@ -259,6 +259,11 @@ export const REJECTION_KINDS = [
   'PsiDisruptorRetreatUnitsMismatch',
   'NoLeadershipCardResolutionPending',
   'NoBonusOrderPlacementPending',
+  'FactionNotInScenario',
+  'StartingTransportMismatch',
+  'ScenarioItemOutOfReach',
+  'BridgeClosed',
+  'BunkerNotRepairable',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

@@ -35,6 +35,8 @@ import type {
   RegroupingStep,
   ResearchStep,
   ResourceType,
+  ScenarioGoal,
+  ScenarioItem,
   SetupStep,
   Stage,
   Tiebreaker,
@@ -90,6 +92,28 @@ export interface PendingInstallationDecision {
   installation: InstallationDefId
 }
 
+/** Where a scenario item is (`engine.state.ScenarioItemPlace`): under a unit, or in an area. */
+export type ScenarioItemPlace =
+  | { '@kind': 'CarriedBy'; unit: UnitId }
+  | { '@kind': 'InArea'; planet: PlanetId; areaIndex: number }
+
+/** `engine.catalog.ScenarioForce`: what a scenario puts on one planet. `hero` is the last of `units`. */
+export interface ScenarioForce {
+  planet: PlanetId
+  base: boolean
+  units: string[]
+  hero: LeadershipCardId | null
+  transport: boolean
+  installation: string | null
+  item: ScenarioItem | null
+}
+
+export interface PendingStartingForce {
+  player: PlayerId
+  force: ScenarioForce
+  workers: number
+}
+
 export interface SetupFrame {
   '@kind': 'SetupFrame'
   step: SetupStep
@@ -99,6 +123,8 @@ export interface SetupFrame {
   pendingLeadershipChoice: PendingLeadershipChoice | null
   /** Brood War: an installation a just-resolved Leadership card owes the board. */
   pendingInstallationDecision: PendingInstallationDecision | null
+  /** Scenarios (BW14): the forces still to be placed, the first of them now. */
+  pendingStartingForces?: PendingStartingForce[]
 }
 
 export interface PlanningFrame {
@@ -170,6 +196,8 @@ export interface ResearchFrame {
   planet: PlanetId
   step: ResearchStep
   purchasedCombatDeckCards: CardId[]
+  /** Desperate Alliance: whether this order has brought back a Bunker already. */
+  bunkerRepaired?: boolean
 }
 
 /**
@@ -468,12 +496,14 @@ export type VictoryResolution =
       aldarisOverride: boolean
       tiebreak: Tiebreak | null
     }
+  | { '@kind': 'Scenario'; goal: ScenarioGoal }
 
 /** The `VictoryKind` a `VictoryResolution` corresponds to — the field `GameOverFrame.kind` used to carry. */
 export const VICTORY_RESOLUTION_KIND: Record<VictoryResolution['@kind'], VictoryKind> = {
   Normal: 'NORMAL',
   Special: 'SPECIAL',
   EndGame: 'END_GAME',
+  Scenario: 'SCENARIO',
 }
 
 export interface GameOverFrame {
@@ -637,6 +667,8 @@ export type EventCardLocation =
   | { '@kind': 'InPlayArea'; player: PlayerId }
   | { '@kind': 'InCommonPlayArea' }
   | { '@kind': 'Discarded' }
+  /** Desperate Alliance: chosen at setup and not played yet. Only its player sees which. */
+  | { '@kind': 'SetAside'; player: PlayerId }
 
 export interface EventCardState {
   id: EventCardId
@@ -667,6 +699,8 @@ export interface GameState {
   /** Brood War (BW11, Return To Aiur): players whose transports can't be destroyed except
    *  voluntarily, with the Regrouping phases the protection still lasts. */
   transportImmunity: MapEntry<PlayerId, number>[]
+  /** Scenarios (BW14): where each item token is. Absent before the engine had them. */
+  scenarioItems?: MapEntry<ScenarioItem, ScenarioItemPlace>[]
 }
 
 export interface RedactedOrder {
@@ -711,14 +745,6 @@ export interface PlayerView {
 export function topFrame(view: PlayerView): Frame | undefined {
   const stack = view.state.flow.stack
   return stack.length > 0 ? stack[0] : undefined
-}
-
-/** Team Play (`VAR-BG-050`): the player who wins with `player`. Seat `i` of `n` is in team `i % (n / 2)`. */
-export function teammateOf(view: PlayerView, player: PlayerId): PlayerId | undefined {
-  const seats = view.state.flow.turnOrder
-  const seat = seats.indexOf(player)
-  if (seat < 0 || !view.state.ruleset.variants.includes('TEAM_PLAY')) return undefined
-  return seats[(seat + seats.length / 2) % seats.length]
 }
 
 /**

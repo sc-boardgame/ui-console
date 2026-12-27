@@ -55,7 +55,18 @@ export type CandidateScope = 'BATTLE' | 'SKIRMISH'
 // `SPECIAL` (Special-Victory gap-fix, M10.x) is a real `VictoryKind` engine-side (api-reference.md
 // §8.5) even though it was missing here before iteration 5 — a `GameEnded(kind: 'SPECIAL')` would
 // have type-errored or rendered wrong.
-export type VictoryKind = 'NORMAL' | 'SPECIAL' | 'END_GAME' | 'ELIMINATION'
+export type VictoryKind = 'NORMAL' | 'SPECIAL' | 'END_GAME' | 'ELIMINATION' | 'SCENARIO'
+
+/** `engine.state.ScenarioGoal`: what the winners of a scenario did. */
+export type ScenarioGoal =
+  | 'BOTH_CRYSTALS_HOME'
+  | 'BOTH_HEROES_DESTROYED'
+  | 'CONQUEST_POINTS'
+  | 'OVERMIND_REACHED'
+  | 'RAYNOR_DEFEATED'
+  | 'ROUNDS_SURVIVED'
+
+export type ScenarioItem = 'URAJ_CRYSTAL' | 'KHALIS_CRYSTAL' | 'PSI_EMITTER'
 
 // `ResearchStep` (M10.2) / `SpecialResearchCapability` (M10.4) — `Command.PurchaseTechnology` §3.6.
 // The engine's own api-reference §8.5 lists only COMBAT_CARDS/TECHNOLOGY; the actual
@@ -109,6 +120,7 @@ export type SetupStep =
   | 'PLACE_STARTING_FORCES'
   | 'SPLIT_DECKS'
   | 'DRAW_STARTING_HANDS'
+  | 'CHOOSE_SCENARIO_EVENT_CARDS' // only in Desperate Alliance
 
 export type RegroupingStep =
   | 'DESTROY_BASES_AND_TRANSPORTS'

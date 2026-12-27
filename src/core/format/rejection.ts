@@ -5,7 +5,7 @@
 import { REJECTION_KINDS } from '../model/rejections.js'
 import type { Rejection } from '../model/rejections.js'
 import type { FmtCtx } from './event.js'
-import { labelBase, labelLeadershipCard, labelOrder, labelResourceCard, labelUnit } from './idLabels.js'
+import { labelBase, labelLeadershipCard, labelOrder, labelResourceCard, labelScenarioItem, labelUnit } from './idLabels.js'
 import type { BaseId, LeadershipCardId, OrderId, ResourceCardId, TransportId, UnitId } from '../model/ids.js'
 
 export type { FmtCtx }
@@ -164,6 +164,16 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     return `${base ? labelBase(base) : 'that base'} isn't on the active planet (${pname(ctx, get<string>(r, 'activePlanet') ?? '?')})`
   },
   AreaHeldByTeammate: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} belongs to your teammate`,
+  FactionNotInScenario: (r) => `${get<string>(r, 'faction') ?? '?'} is not in this scenario`,
+  StartingTransportMismatch: (r) =>
+    get<boolean>(r, 'expected') ? 'these forces come with a transport: choose its route' : 'these forces come without a transport',
+  ScenarioItemOutOfReach: (r, ctx) => {
+    const unit = get<UnitId>(r, 'unit')
+    return `${unit ? labelUnit(unit, ctx.catalog) : 'that unit'} can't pick up the ${labelScenarioItem(get<string>(r, 'item'))}: it has to stand with it in an area you control, and carry nothing yet`
+  },
+  BridgeClosed: (r, ctx) =>
+    `the bridge to ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} is closed: control the conquest point area first`,
+  BunkerNotRepairable: () => 'no Bunker to take now: only during a special Research order, once, from your deck or discard pile',
   AreaNotFriendly: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} isn't genuinely friendly (Liftoff destination)`,
 
   // Combat

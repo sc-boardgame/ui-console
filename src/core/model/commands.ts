@@ -1,4 +1,4 @@
-// The full inbound Command union — all 114 variants, field-for-field from
+// The full inbound Command union — all 117 variants, field-for-field from
 // rulesEngine/docs/api-reference.md §3, in wire form (`@type` discriminator, `player` first,
 // payment maps as `{key, value}[]`, Optionals as value-or-null).
 
@@ -24,6 +24,7 @@ import type {
   CombatCardSlot,
   Faction,
   ModuleType,
+  ScenarioItem,
   OrderType,
   Race,
   ResourceType,
@@ -232,7 +233,24 @@ export interface PlaceZAxisRoute extends Base<'PlaceZAxisRoute'> {
 }
 export interface PlaceStartingForces extends Base<'PlaceStartingForces'> {
   unitAreaIndexes: number[]
-  transportRoute: RouteId
+  /** `null` where a scenario gives no transport. */
+  transportRoute: RouteId | null
+}
+/** Desperate Alliance (`SCEN-BW-410`): the four Event cards you take of your six. */
+export interface ChooseScenarioEventCards extends Base<'ChooseScenarioEventCards'> {
+  cards: EventCardId[]
+}
+/** Scenarios (`SCEN-BW-080`): a unit takes the item lying in its area, during your Mobilize order. */
+export interface PickUpScenarioItem extends Base<'PickUpScenarioItem'> {
+  order: OrderId
+  item: ScenarioItem
+  unit: UnitId
+}
+/** Desperate Alliance (`SCEN-BW-440`): 1 gas during a special Research order for a Bunker. */
+export interface RepairBunker extends Base<'RepairBunker'> {
+  order: OrderId
+  card: CardId
+  payment: PaymentWire
 }
 
 // ── Planning ─────────────────────────────────────────────────────────────────
@@ -860,6 +878,9 @@ export type Command =
   | DeclineBasePlacement
   | PlaceZAxisRoute
   | PlaceStartingForces
+  | ChooseScenarioEventCards
+  | PickUpScenarioItem
+  | RepairBunker
   | PlaceOrder
   | RevealOrder
   | ExecuteOrder

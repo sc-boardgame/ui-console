@@ -249,6 +249,18 @@ describe('startingUnitRoster (GAL-BW-145)', () => {
     expect(startingUnitRoster(view, rosterCatalog())[3]).toBe('zerg_hydralisk')
   })
 
+  it('a scenario: the printed force to place now, and nothing while another player places his', () => {
+    const view = rosterView(true)
+    view.state.ruleset.variants = ['EYE_OF_THE_STORM']
+    const force = { planet: 'torus', units: ['zerg_hydralisk'] }
+    const placing = (player: string) => {
+      view.state.flow = { stack: [{ '@kind': 'SetupFrame', pendingStartingForces: [{ player, force, workers: 0 }] }] } as unknown as PlayerView['state']['flow']
+      return startingUnitRoster(view, rosterCatalog())
+    }
+    expect(placing('p1')).toEqual(['zerg_hydralisk'])
+    expect(placing('p2')).toEqual([])
+  })
+
   it('Brood War: a later-stage card is not a Stage I roster, and no card at all yields nothing', () => {
     const stageII = rosterView(true, [{ faction: 'OVERMIND', stage: 'II', index: 0 }])
     expect(startingUnitRoster(stageII, rosterCatalog())).toEqual([])
@@ -256,7 +268,7 @@ describe('startingUnitRoster (GAL-BW-145)', () => {
     // Never a guess: no catalog, or a seat missing from the view, is an empty listing.
     expect(startingUnitRoster(rosterView(false), undefined)).toEqual([])
     expect(
-      startingUnitRoster({ player: 'ghost', state: { ruleset: { broodWar: false }, players: [] } } as unknown as PlayerView, rosterCatalog()),
+      startingUnitRoster({ player: 'ghost', state: { ruleset: { broodWar: false, variants: [] }, players: [] } } as unknown as PlayerView, rosterCatalog()),
     ).toEqual([])
   })
 })

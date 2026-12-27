@@ -16,6 +16,7 @@ import {
   labelLeadershipCard,
   labelOrder,
   labelResourceCard,
+  labelScenarioItem,
   labelUnit,
 } from './idLabels.js'
 import type {
@@ -28,8 +29,9 @@ import type {
   TransportId,
   UnitId,
 } from '../model/ids.js'
-import type { AreaResourceCardId } from '../model/ids.js'
+import type { AreaResourceCardId, EventCardId } from '../model/ids.js'
 import type { LeadershipCardIdJson } from '../model/catalog.js'
+import type { ScenarioItemPlace } from '../model/view.js'
 import { labelVictory } from './victory.js'
 
 export interface FmtCtx {
@@ -202,7 +204,8 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const preemptive = arr<string>(ev, 'pendingPreemptiveActionChoices')
     const preemptiveTail =
       preemptive.length > 0 ? ` — ${preemptive.length} player(s) may play a Preemptive Action first` : ''
-    return `Planning phase began — ${first} goes first (${pending.length} order placement(s) scheduled)${preemptiveTail}`
+    const round = get<number>(ev, 'round')
+    return `Planning phase${round === undefined ? '' : ` of round ${round}`} began — ${first} goes first (${pending.length} order placement(s) scheduled)${preemptiveTail}`
   },
   RegroupingPhaseBegan: (ev) => {
     // M11.2: `pendingStrategyChoices` — players who owe a pre-Step-1 Industrial/Progressive/
@@ -957,6 +960,26 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     `areas pay ${who(ctx, get<string>(ev, 'player') ?? '?')} ${get<number>(ev, 'amount') ?? '?'} resource token(s)`,
   OwedResourceTokensTaken: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} took ${tokensText(arr(ev, 'tokens'))} in resource tokens`,
+  PlayersSeated: (ev) => `play order: ${arr<string>(ev, 'turnOrder').join(', ')}`,
+  StartingForcesListed: () => 'the scenario\'s starting forces are laid out',
+  StartingUpgradesGranted: (ev, ctx) => {
+    const buildings = arr<{ key: string; value: number }>(ev, 'buildingLevels').map((e) => `${e.key} building at level ${e.value}`)
+    const modules = arr<{ key: string; value: number }>(ev, 'moduleCounts').map((e) => `${e.value} × ${e.key} module`)
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} start${get<string>(ev, 'player') === ctx.viewer ? '' : 's'} with ${[...buildings, ...modules].join(', ')}`
+  },
+  ScenarioItemPlaced: (ev, ctx) => {
+    const item = labelScenarioItem(get<string>(ev, 'item'))
+    const place = get<ScenarioItemPlace>(ev, 'place')
+    return place?.['@kind'] === 'CarriedBy'
+      ? `${labelUnit(place.unit, ctx.catalog)} (${place.unit.owner}) carries the ${item}`
+      : `the ${item} lies on ${areaText(ctx, place?.planet, place?.areaIndex)}`
+  },
+  EventCardsSetAside: (ev, ctx) => {
+    const cards = arr<EventCardId>(ev, 'cards')
+    const names = cards.length > 0 ? `: ${cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')}` : ''
+    return `${who(ctx, get<string>(ev, 'player') ?? '?')} put Event cards aside for later rounds${names}`
+  },
+  BunkerRepaired: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} repaired a Bunker${paymentSuffix(ctx, ev)}`,
   UndepleteChoiceOpened: (ev) =>
     `un-deplete choice opened for ${arr<string>(ev, 'pending').join(', ') || 'nobody'}`,
   ResourceCardsUndepletedByLeadershipCard: (ev, ctx) => {
