@@ -358,4 +358,26 @@ describe('EventStream', () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(calls).toHaveLength(1)
   })
+
+  it('hands chat messages over without moving the resume point', async () => {
+    const message = { id: 1766866000000, from: 'player2', ai: true, at: '2026-12-27T20:00:00Z', text: 'gg' }
+    const chat = `event: chat\ndata: ${JSON.stringify({ apiVersion: 1, message })}\n\n`
+    const { client } = makeFakeClient(async (_lastEventId, callIndex) =>
+      callIndex === 0
+        ? { status: 200, body: textStream(eventFrame(5) + chat + 'event: chat\ndata: {\n\n' + eventFrame(6)), cancel: () => {} }
+        : { status: 200, body: neverEndingStream().stream, cancel: () => {} },
+    )
+    const seqs: number[] = []
+    const heard: unknown[] = []
+    const stream = new EventStream(client, {
+      onEvent: (seq) => seqs.push(seq),
+      onChat: (m) => heard.push(m),
+      sleep: immediateSleep,
+    })
+    stream.start()
+    await vi.waitFor(() => expect(seqs).toEqual([5, 6]))
+    expect(heard).toEqual([message])
+    expect(stream.lastSeq).toBe(6)
+    stream.stop()
+  })
 })

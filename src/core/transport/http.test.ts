@@ -155,6 +155,19 @@ describe('ServerClient — headers per endpoint', () => {
     expect(JSON.parse(calls[0]!.body ?? '')).toEqual(cmd)
   })
 
+  it('getChat asks for the messages after an id, postChat sends one', async () => {
+    const message = { id: 7, from: 'raynor', ai: false, at: '2026-12-27T20:00:00Z', text: 'hi' }
+    const { fetchImpl, calls } = makeFetch((call) =>
+      jsonResponse(200, call.method === 'POST' ? { apiVersion: 1, message } : { apiVersion: 1, messages: [message] }),
+    )
+    const client = new ServerClient({ baseUrl: BASE, seatToken: 'tok', fetchImpl })
+    expect(await client.getChat(6)).toEqual([message])
+    expect(calls[0]!.url).toBe(`${BASE}/api/chat?after=6`)
+    expect(await client.postChat('hi')).toEqual(message)
+    expect(JSON.parse(calls[1]!.body ?? '')).toEqual({ text: 'hi' })
+    expect(calls[1]!.headers.Authorization).toBe('Bearer tok')
+  })
+
   it('adminBootstrap sends X-Admin-Token and returns the parsed response', async () => {
     const resp = {
       apiVersion: 1,
