@@ -167,6 +167,8 @@ export const EVENT_KINDS = [
   'ScenarioItemPlaced',
   'EventCardsSetAside',
   'BunkerRepaired',
+  'OvermindOrdersPlaced',
+  'OvermindTurnEnded',
   'UndepleteChoiceOpened',
   'ResourceCardsUndepletedByLeadershipCard',
   'UnitBuiltOntoLeadershipCard',

@@ -15,6 +15,9 @@ const SCENARIO_GOAL: Record<ScenarioGoal, string> = {
   OVERMIND_REACHED: 'the Overmind was reached',
   RAYNOR_DEFEATED: 'the base on Dylar IV or Jim Raynor is destroyed',
   ROUNDS_SURVIVED: 'held out to the last round',
+  DYLAR_IV_FALLEN: 'Dylar IV fell to the Zerg, or its Terran base is destroyed',
+  ZERG_BASES_DESTROYED: 'every base of the Overmind is destroyed',
+  END_DRAWS_NEAR: 'two "The End Draws Near" were played',
 }
 
 /**

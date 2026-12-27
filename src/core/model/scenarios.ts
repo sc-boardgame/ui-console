@@ -70,7 +70,33 @@ export const SCENARIOS: Scenario[] = [
     ],
     rounds: 5,
   },
+  {
+    variant: 'TRUMP_CARD',
+    name: 'Trump Card',
+    minPlayers: 3,
+    maxPlayers: 3,
+    sides: [
+      {
+        factions: ['MENGSK'],
+        goal: 'Reach 12 conquest points, or have two "The End Draws Near" played. Keep your base on Dylar IV, and the Zerg away from it.',
+        conquestPoints: 12,
+      },
+      {
+        factions: ['RAYNOR'],
+        goal: 'Destroy the Terran base on Dylar IV, or bring Jim Raynor there: his Psi Emitter calls the Zerg, and you win when one arrives.',
+      },
+      { factions: ['ALDARIS'], goal: 'Destroy every base of the Overmind.' },
+    ],
+  },
 ]
+
+/** The Zerg of Trump Card: a player without a seat, whom Jim Raynor's player decides for (`SCEN-BW-550`). */
+export const UNPLAYED_OVERMIND: PlayerId = 'unplayed_overmind'
+
+/** Whether the server asks this seat for the Overmind's decisions: `view.player` is his while it does. */
+export function actsForOvermind(view: PlayerView): boolean {
+  return view.player === UNPLAYED_OVERMIND
+}
 
 export function scenarioOf(view: PlayerView): Scenario | undefined {
   return SCENARIOS.find((s) => view.state.ruleset.variants.includes(s.variant))

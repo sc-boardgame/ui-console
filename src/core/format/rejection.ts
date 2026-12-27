@@ -31,6 +31,15 @@ function labelUnitOr(r: Rejection, ctx: FmtCtx, key: string): string {
   return unit ? labelUnit(unit, ctx.catalog) : 'that unit'
 }
 
+/** What Trump Card forbids, by the rule that says so. */
+const TRUMP_CARD_RULES: Record<string, string> = {
+  SCEN_BW_530: 'Aldaris may not place orders on Dylar IV',
+  SCEN_BW_550: 'Jim Raynor may not enter an area with units or a base of the Overmind',
+  SCEN_BW_560: "the Overmind's transports can't be destroyed, and no more can be built",
+  SCEN_BW_570: 'the Overmind draws no Event cards',
+  SCEN_BW_580: "the Overmind doesn't destroy his own bases",
+}
+
 // ── one bespoke explanation per REJECTION_KINDS entry ────────────────────────
 
 export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => string> = {
@@ -174,6 +183,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   BridgeClosed: (r, ctx) =>
     `the bridge to ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} is closed: control the conquest point area first`,
   BunkerNotRepairable: () => 'no Bunker to take now: only during a special Research order, once, from your deck or discard pile',
+  ForbiddenInScenario: (r) => TRUMP_CARD_RULES[get<string>(r, 'rule') ?? ''] ?? 'the scenario does not allow this',
   AreaNotFriendly: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} isn't genuinely friendly (Liftoff destination)`,
 
   // Combat
