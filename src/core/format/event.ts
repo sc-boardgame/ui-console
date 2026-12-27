@@ -31,6 +31,7 @@ import type {
 } from '../model/ids.js'
 import type { AreaResourceCardId, EventCardId } from '../model/ids.js'
 import type { LeadershipCardIdJson } from '../model/catalog.js'
+import { UNPLAYED_OVERMIND } from '../model/scenarios.js'
 import type { ScenarioItemPlace } from '../model/view.js'
 import { labelVictory } from './victory.js'
 
@@ -43,6 +44,7 @@ export interface FmtCtx {
 
 /** 'you' when the viewer is the named player, else the raw player id. */
 function who(ctx: FmtCtx, player: string): string {
+  if (player === UNPLAYED_OVERMIND) return 'the Overmind'
   return ctx.viewer !== null && ctx.viewer === player ? 'you' : player
 }
 
@@ -980,6 +982,8 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     return `${who(ctx, get<string>(ev, 'player') ?? '?')} put Event cards aside for later rounds${names}`
   },
   BunkerRepaired: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} repaired a Bunker${paymentSuffix(ctx, ev)}`,
+  OvermindOrdersPlaced: () => `the Overmind's orders for the round are placed`,
+  OvermindTurnEnded: () => `the Overmind's turn is over`,
   UndepleteChoiceOpened: (ev) =>
     `un-deplete choice opened for ${arr<string>(ev, 'pending').join(', ') || 'nobody'}`,
   ResourceCardsUndepletedByLeadershipCard: (ev, ctx) => {

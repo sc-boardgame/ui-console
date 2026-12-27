@@ -65,6 +65,9 @@ export type ScenarioGoal =
   | 'OVERMIND_REACHED'
   | 'RAYNOR_DEFEATED'
   | 'ROUNDS_SURVIVED'
+  | 'DYLAR_IV_FALLEN'
+  | 'ZERG_BASES_DESTROYED'
+  | 'END_DRAWS_NEAR'
 
 export type ScenarioItem = 'URAJ_CRYSTAL' | 'KHALIS_CRYSTAL' | 'PSI_EMITTER'
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sampleMidGameView } from '../format/fixtures.js'
 import type { Faction } from './enums.js'
 import type { PlayerView } from './view.js'
-import { pieceSets, scenarioFactions, scenarioSideOf, teammateOf } from './scenarios.js'
+import { actsForOvermind, pieceSets, scenarioFactions, scenarioSideOf, teammateOf, UNPLAYED_OVERMIND } from './scenarios.js'
 
 function view(variant: string, factions: Faction[]): PlayerView {
   const wire = sampleMidGameView()
@@ -35,6 +35,18 @@ describe('scenarios', () => {
     const wire = view('DESPERATE_ALLIANCE', ['RAYNOR', 'OVERMIND'])
     expect(pieceSets(wire, 'raynor')).toEqual({ figures: 2, others: 1 })
     expect(scenarioSideOf(wire, 'overmind')?.goal).toContain('Dylar IV')
+  })
+
+  it('Trump Card: three sides, and the Overmind belongs to none of them', () => {
+    const wire = view('TRUMP_CARD', ['MENGSK', 'RAYNOR', 'ALDARIS'])
+    wire.state.players.push({ key: UNPLAYED_OVERMIND, value: { ...wire.state.players[0]!.value, id: UNPLAYED_OVERMIND, faction: 'OVERMIND' } })
+    expect(scenarioFactions(wire)).toEqual(['MENGSK', 'RAYNOR', 'ALDARIS'])
+    expect(scenarioSideOf(wire, 'mengsk')?.conquestPoints).toBe(12)
+    expect(scenarioSideOf(wire, UNPLAYED_OVERMIND)).toBeUndefined()
+    expect(teammateOf(wire, 'raynor')).toBeUndefined()
+    expect(pieceSets(wire, UNPLAYED_OVERMIND)).toEqual({ figures: 1, others: 1 })
+    expect(actsForOvermind(wire)).toBe(false)
+    expect(actsForOvermind({ ...wire, player: UNPLAYED_OVERMIND })).toBe(true)
   })
 
   it('an ordinary game has no scenario', () => {

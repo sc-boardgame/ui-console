@@ -264,6 +264,7 @@ export const REJECTION_KINDS = [
   'ScenarioItemOutOfReach',
   'BridgeClosed',
   'BunkerNotRepairable',
+  'ForbiddenInScenario',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]
