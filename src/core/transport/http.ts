@@ -9,6 +9,9 @@ import type { Rejection } from '../model/rejections.js'
 import type {
   BootstrapRequest,
   BootstrapResponse,
+  ChatMessage,
+  ChatMessageResponse,
+  ChatResponse,
   CommandOkResponse,
   LegalCommandsResponse,
   MetaResponse,
@@ -182,6 +185,25 @@ export class ServerClient {
     const body = (await res.json()) as CommandOkResponse
     this.checkApiVersion(body)
     return body.events
+  }
+
+  /** The chat messages newer than `after`, oldest first. A server without a chat answers `404`. */
+  async getChat(after = 0): Promise<ChatMessage[]> {
+    const body = await this.getJson<ChatResponse>(`/api/chat?after=${after}`, this.seatHeaders())
+    return body.messages
+  }
+
+  /** `400` → the text is empty or too long; `429` → this seat is writing too fast. */
+  async postChat(text: string): Promise<ChatMessage> {
+    const res = await this.doFetch('/api/chat', {
+      method: 'POST',
+      headers: { ...this.seatHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    if (res.status !== 200) await this.throwForStatus(res)
+    const body = (await res.json()) as ChatMessageResponse
+    this.checkApiVersion(body)
+    return body.message
   }
 
   async adminBootstrap(body: BootstrapRequest): Promise<BootstrapResponse> {
