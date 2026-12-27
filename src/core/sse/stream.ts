@@ -35,7 +35,12 @@ import type { ServerClient } from '../transport/http.js'
 import { AuthError, ForbiddenError } from '../transport/errors.js'
 import { SseParser } from './parser.js'
 import type { RedactedEvent } from '../model/events.js'
-import type { BootstrapRequiredPayload, SseEnvelope } from '../model/wire.js'
+import type {
+  BootstrapRequiredPayload,
+  ChatMessage,
+  ChatMessageResponse,
+  SseEnvelope,
+} from '../model/wire.js'
 
 export type StreamState =
   | 'idle'
@@ -48,6 +53,8 @@ export type StreamState =
 export interface EventStreamOptions {
   fromSeq?: number
   onEvent: (seq: number, event: RedactedEvent) => void
+  /** A chat message. It has no `seq` and is not replayed after a reconnect: read `/api/chat`. */
+  onChat?: (message: ChatMessage) => void
   onBootstrapRequired?: (watermark: number) => void
   onStateChange?: (state: StreamState) => void
   /** Reconnect delays in ms, index capped at the last entry. Default: 0.5s..15s. */
@@ -214,6 +221,12 @@ export class EventStream {
             this.setState('bootstrapRequired')
             if (payload) this.opts.onBootstrapRequired?.(payload.watermark)
             return true
+          }
+
+          if (frame.event === 'chat') {
+            const chat = safeParseJson<ChatMessageResponse>(frame.data)
+            if (chat?.message) this.opts.onChat?.(chat.message)
+            continue
           }
 
           const envelope = safeParseJson<SseEnvelope>(frame.data)

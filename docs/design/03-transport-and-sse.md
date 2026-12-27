@@ -15,6 +15,7 @@ maintains one client per seat).
 | `getLegalCommands()` | `GET /api/legal-commands` | ready-to-POST `Command[]` |
 | `postCommand(cmd)` | `POST /api/commands` | `200` → `SeqEvent[]`; `422` → throws `RejectionError` |
 | `adminBootstrap(body)` / `adminSnapshot(file)` | `POST /admin/*` | `X-Admin-Token` header |
+| `getChat(after?)` / `postChat(text)` | `GET` / `POST /api/chat` | in-game chat; `404` on a server without it |
 | `openEventStream(lastEventId?)` | `GET /api/events` | returns `{status, body, cancel}`; sets `Last-Event-ID` request header |
 
 Every JSON response is checked for `apiVersion === 1` (mismatch → `ApiVersionError`, treated

@@ -12,7 +12,7 @@ import { CatalogIndex } from '../catalogIndex.js'
 import type { Command } from '../model/commands.js'
 import type { RedactedEvent } from '../model/events.js'
 import type { Rejection } from '../model/rejections.js'
-import type { SeqEvent } from '../model/wire.js'
+import type { ChatMessage, SeqEvent } from '../model/wire.js'
 import type { CatalogJson } from '../model/catalog.js'
 import type { GameStatus, Meta, PlayerView } from '../model/view.js'
 
@@ -28,6 +28,8 @@ export interface ServerClientLike {
   getView(): Promise<{ seq: number; view: PlayerView }>
   getLegalCommands(): Promise<Command[]>
   postCommand(cmd: unknown): Promise<SeqEvent[]>
+  getChat(after?: number): Promise<ChatMessage[]>
+  postChat(text: string): Promise<ChatMessage>
   withSeatToken(token: string): ServerClientLike
 }
 
@@ -42,6 +44,7 @@ export interface EventStreamLike {
 export interface StreamFactoryOptions {
   fromSeq?: number
   onEvent: (seq: number, event: RedactedEvent) => void
+  onChat?: (message: ChatMessage) => void
   onBootstrapRequired?: (watermark: number) => void
   onStateChange?: (state: StreamState) => void
 }
@@ -60,6 +63,8 @@ export interface GameSessionOptions {
 export interface SessionCallbacks {
   /** Fires once per newly-inserted event on the active seat's log. */
   onEvent?: (seq: number, event: RedactedEvent, seat: string) => void
+  /** The whole chat, oldest first, each time it grows and once when it is first read. */
+  onChat?: (messages: readonly ChatMessage[]) => void
   onConnectionState?: (state: StreamState) => void
   /** Fires when the server-side current player changes (after any hotseat switch). */
   onTurnChange?: (currentPlayer: string | null) => void
@@ -105,6 +110,12 @@ export class GameSession {
   /** Number of the newest bootstrap that has put its stream up. */
   private bootstrapApplied = 0
   private callbacks: SessionCallbacks = {}
+  /** One chat for all held seats. `undefined` until the server has shown that it has a chat. */
+  private chatLog: readonly ChatMessage[] | undefined
+  /** Everything up to this id is in `chatLog`; the next reconnect asks for what came after. */
+  private chatReadTo = 0
+  /** False from a (re)connect until the messages missed before it have been read. */
+  private chatComplete = false
   private lastKnownTurn: string | null | undefined
   private turnCheckQueued = false
   private closed = false
@@ -292,8 +303,16 @@ export class GameSession {
       onBootstrapRequired: () => {
         if (this.stream === stream) this.handleBootstrapRequired(seat, seq)
       },
+      onChat: (message) => {
+        if (this.stream !== stream) return
+        this.addChat([message])
+        if (this.chatComplete) this.chatReadTo = message.id
+      },
       onStateChange: (state) => {
-        if (this.stream === stream) this.callbacks.onConnectionState?.(state)
+        if (this.stream !== stream) return
+        this.chatComplete = false
+        if (state === 'live') void this.catchUpOnChat(seat, stream)
+        this.callbacks.onConnectionState?.(state)
       },
     })
     this.stream = stream
@@ -388,6 +407,18 @@ export class GameSession {
     }
   }
 
+  /** The chat so far, oldest first; `undefined` while no chat is known to exist on this server. */
+  get chat(): readonly ChatMessage[] | undefined {
+    return this.chatLog
+  }
+
+  /** Write to the chat as the active seat. */
+  async say(text: string): Promise<ChatMessage> {
+    const message = await this.requireActiveSeat().client.postChat(text)
+    this.addChat([message])
+    return message
+  }
+
   eventLog(player?: string): readonly LoggedEvent[] {
     const name = player ?? this.activeSeatName
     if (!name) return []
@@ -412,6 +443,28 @@ export class GameSession {
   private handleIncomingEvent(seat: Seat, seq: number, event: RedactedEvent): void {
     this.insertEvent(seat, seq, event)
     this.scheduleTurnCheck()
+  }
+
+  /** The stream carries new messages only, so what was said before it opened is read here. */
+  private async catchUpOnChat(seat: Seat, stream: EventStreamLike): Promise<void> {
+    try {
+      const missed = await seat.client.getChat(this.chatReadTo)
+      if (this.closed) return
+      this.addChat(missed)
+      if (this.stream !== stream || stream.state !== 'live') return
+      this.chatComplete = true
+      this.chatReadTo = this.chatLog?.at(-1)?.id ?? 0
+    } catch {
+      // An older server has no chat, and a lost connection is tried again when it is back.
+    }
+  }
+
+  private addChat(messages: readonly ChatMessage[]): void {
+    const known = new Set(this.chatLog?.map((m) => m.id))
+    const added = messages.filter((m) => !known.has(m.id))
+    if (this.chatLog && added.length === 0) return
+    this.chatLog = [...(this.chatLog ?? []), ...added].sort((a, b) => a.id - b.id)
+    this.callbacks.onChat?.(this.chatLog)
   }
 
   private insertEvent(seat: Seat, seq: number, event: RedactedEvent): void {

@@ -3,7 +3,7 @@ import { GameSession, type ServerClientLike, type StreamFactoryOptions } from '.
 import { RejectionError } from '../transport/errors.js'
 import type { PlayerView } from '../model/view.js'
 import type { RedactedEvent } from '../model/events.js'
-import type { SeqEvent } from '../model/wire.js'
+import type { ChatMessage, SeqEvent } from '../model/wire.js'
 import type { GameStatus } from '../model/view.js'
 import type { Command } from '../model/commands.js'
 
@@ -41,12 +41,17 @@ function makeView(player: string): PlayerView {
   }
 }
 
+function chatMessage(id: number, text = `message ${id}`): ChatMessage {
+  return { id, from: 'player2', ai: false, at: '2026-12-27T20:00:00Z', text }
+}
+
 interface FakeSetup {
   session: GameSession
   streams: { opts: StreamFactoryOptions; stopped: boolean }[]
   viewFetches: string[]
   status: GameStatus
   postResult: () => Promise<SeqEvent[]>
+  readChat: (after: number) => Promise<ChatMessage[]>
   emit: (seq: number, event: RedactedEvent) => void
   /** Per-player legal-commands override; absent players default to []. */
   legalCommandsByPlayer: Record<string, () => Promise<unknown[]>>
@@ -59,6 +64,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     viewFetches: [],
     status: { round: 1, phase: 'SETUP', currentPlayer: null },
     postResult: () => Promise.resolve([]),
+    readChat: () => Promise.reject(new Error('no chat here')),
     emit: () => {},
     legalCommandsByPlayer: {},
   }
@@ -82,6 +88,8 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
         ? (state.legalCommandsByPlayer[player]() as Promise<Command[]>)
         : Promise.resolve([]),
     postCommand: () => state.postResult(),
+    getChat: (after = 0) => state.readChat(after),
+    postChat: (text) => Promise.resolve(chatMessage(900, text)),
     withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
   })
   state.session = new GameSession({
@@ -480,6 +488,8 @@ function catalogClient(opts: {
     },
     getLegalCommands: () => Promise.resolve([]),
     postCommand: () => Promise.resolve([]),
+    getChat: () => Promise.resolve([]),
+    postChat: () => Promise.reject(new Error('not needed')),
     withSeatToken: () => client,
   }
   return { client, catalogFetches: rec.catalogFetches }
@@ -554,6 +564,8 @@ describe('GameSession — overlapping requests', () => {
         }),
       getLegalCommands: () => Promise.resolve([]),
       postCommand: () => Promise.resolve([]),
+      getChat: () => Promise.resolve([]),
+      postChat: () => Promise.reject(new Error('not needed')),
       withSeatToken: (token) => client(token),
     })
     const session = new GameSession({
@@ -693,5 +705,55 @@ describe('GameSession — overlapping requests', () => {
     expect(f.running()).toHaveLength(0)
     f.streams.at(-1)!.opts.onEvent(9, { '@kind': 'OrderPlaced' })
     expect(events).toEqual([])
+  })
+})
+
+describe('GameSession: the chat', () => {
+  const live = async (f: FakeSetup) => {
+    f.streams.at(-1)!.opts.onStateChange!('live')
+    await sleep(0)
+  }
+  const ids = (f: FakeSetup) => f.session.chat?.map((m) => m.id)
+
+  it('reads what was said before, then follows the stream and hears nothing twice', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    const heard: number[] = []
+    f.session.on({ onChat: (messages) => heard.push(messages.length) })
+    f.readChat = () => Promise.resolve([chatMessage(1), chatMessage(2)])
+    await f.session.addSeat('t1')
+    expect(f.session.chat).toBeUndefined()
+    await live(f)
+    f.streams[0]!.opts.onChat!(chatMessage(2))
+    f.streams[0]!.opts.onChat!(chatMessage(3))
+    expect(ids(f)).toEqual([1, 2, 3])
+    expect(heard).toEqual([2, 3])
+  })
+
+  it('an empty chat is known to exist, a server without one is not', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    await f.session.addSeat('t1')
+    await live(f)
+    expect(f.session.chat).toBeUndefined()
+    f.readChat = () => Promise.resolve([])
+    await live(f)
+    expect(f.session.chat).toEqual([])
+  })
+
+  it('asks after a reconnect for everything since the last message it can be sure of', async () => {
+    const f = makeFakes({ t1: 'player1' })
+    const asked: number[] = []
+    let answer: ChatMessage[] = [chatMessage(1)]
+    f.readChat = (after) => {
+      asked.push(after)
+      return Promise.resolve(answer)
+    }
+    await f.session.addSeat('t1')
+    await live(f)
+    f.streams[0]!.opts.onStateChange!('reconnecting')
+    await f.session.say('is anyone there?')
+    answer = [chatMessage(2), chatMessage(900)]
+    await live(f)
+    expect(asked).toEqual([0, 1])
+    expect(ids(f)).toEqual([1, 2, 900])
   })
 })

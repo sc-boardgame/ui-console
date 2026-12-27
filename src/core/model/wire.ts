@@ -48,6 +48,29 @@ export interface SseEnvelope {
   event: RedactedEvent
 }
 
+/** One message of the in-game chat. Its text is a player's own words, not game data. */
+export interface ChatMessage {
+  /** Grows with every message, also across a server restart. */
+  id: number
+  from: string
+  /** Written by an AI player. */
+  ai: boolean
+  /** ISO timestamp. */
+  at: string
+  text: string
+}
+
+/** The answer to `POST /api/chat`, and the `data:` payload of an `event: chat` frame. */
+export interface ChatMessageResponse {
+  apiVersion: number
+  message: ChatMessage
+}
+
+export interface ChatResponse {
+  apiVersion: number
+  messages: ChatMessage[]
+}
+
 /** The `data:` payload of the `event: bootstrap-required` control frame. */
 export interface BootstrapRequiredPayload {
   apiVersion: number
