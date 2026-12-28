@@ -847,7 +847,7 @@ describe('Brood War events', () => {
     ).toBe('the Khalis crystal lies on torus area 1')
     expect(say({ '@kind': 'OvermindTurnEnded', overmind: 'unplayed_overmind' })).toBe("the Overmind's turn is over")
     expect(say({ '@kind': 'GameEnded', winners: ['kerrigan'], resolution: { '@kind': 'Elimination', survivor: 'kerrigan' } })).toBe(
-      'GAME OVER — ELIMINATION victory (everybody else is out of the game): kerrigan',
+      'GAME OVER — ELIMINATION victory: kerrigan',
     )
     expect(say({ '@kind': 'PlayerForfeited', player: 'raynor' })).toBe('raynor forfeited the game')
     expect(say({ '@kind': 'PlayerForfeited', player: 'kerrigan' })).toBe('you forfeited the game')

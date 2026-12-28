@@ -41,8 +41,7 @@ export function tiebreakSuffix(tiebreak: Tiebreak | null | undefined): string | 
  * parenthetical.
  */
 export function victoryExplanation(resolution: VictoryResolution | undefined): string | undefined {
-  if (!resolution) return undefined
-  if (resolution['@kind'] === 'Elimination') return 'everybody else is out of the game'
+  if (!resolution || resolution['@kind'] === 'Elimination') return undefined
   if (resolution['@kind'] === 'Scenario') return SCENARIO_GOAL[resolution.goal] ?? resolution.goal
   const parts: string[] = []
   switch (resolution['@kind']) {
