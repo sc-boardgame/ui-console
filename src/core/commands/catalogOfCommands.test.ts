@@ -92,6 +92,7 @@ const EXPECTED_ROSTER = [
   'ChooseRegroupingResourceTokens',
   'TakeOwedResourceTokens',
   'Forfeit',
+  'Undo',
   'UndepleteResourceCards',
   // BW4 — board installations
   'PlaceInstallation',
@@ -141,9 +142,9 @@ const EXPECTED_ROSTER = [
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 118-command roster', () => {
+  it('covers exactly the 119-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(118)
+    expect(EXPECTED_ROSTER).toHaveLength(119)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {

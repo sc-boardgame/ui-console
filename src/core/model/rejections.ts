@@ -266,6 +266,7 @@ export const REJECTION_KINDS = [
   'BunkerNotRepairable',
   'ForbiddenInScenario',
   'NotInTheGame',
+  'NothingToUndo',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

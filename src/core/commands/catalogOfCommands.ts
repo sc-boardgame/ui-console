@@ -1079,6 +1079,13 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [],
     groupBy: [],
   },
+  Undo: {
+    type: 'Undo',
+    phase: 'destroy',
+    summary: 'take back your last move',
+    fields: [],
+    groupBy: [],
+  },
   UndepleteResourceCards: {
     type: 'UndepleteResourceCards',
     phase: 'regrouping',

@@ -408,6 +408,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   PlanningTurnsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will place no more orders`,
   RegroupingDecisionsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will decide nothing more in this Regrouping Phase`,
 
+  // The option UNDO
+  UndoPointSet: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} can undo this move`,
+  UndoPointsCleared: () => 'the moves so far can no longer be undone',
+  MoveUndone: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} undid the last move`,
+
   // Setup & galaxy
   SetupStepAdvanced: (ev) => `setup step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   FirstPlayerDetermined: (ev) => `${get<string>(ev, 'player') ?? '?'} was randomly determined to go first`,
@@ -543,6 +548,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const card = get<number>(ev, 'card')
     if (card != null) return `${who(ctx, player)} pulled back ${labelCard(card, ctx.catalog)} (${slot}) from skirmish ${skirmishIndex}`
     return `${player} pulled back a face-down ${slot} card from skirmish ${skirmishIndex}`
+  },
+  CombatCardReturnedToDeck: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    return `the unseen card on skirmish ${skirmishIndex} went back on top of ${possName(ctx, player)} deck`
   },
   CombatCardPlacedFromDeck: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'

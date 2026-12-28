@@ -752,6 +752,8 @@ export interface PlayerView {
   unusedOrders?: MapEntry<OrderType, number>[]
   /** The same for the viewer's own special (gold) tokens. */
   unusedSpecialOrders?: MapEntry<OrderType, number>[]
+  /** How many of their last moves the viewer may take back. Absent from an engine older than `Undo`. */
+  undoableMoves?: number
 }
 
 // `Flow.stack`'s ordering convention (rulesEngine/docs/api-reference.md §8.2, the `Flow` record):

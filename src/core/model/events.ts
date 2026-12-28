@@ -63,6 +63,10 @@ export const EVENT_KINDS = [
   'PlayerForfeited',
   'PlanningTurnsDropped',
   'RegroupingDecisionsDropped',
+  // The option UNDO
+  'UndoPointSet',
+  'UndoPointsCleared',
+  'MoveUndone',
   // Setup & galaxy
   'SetupStepAdvanced',
   'FirstPlayerDetermined',
@@ -96,6 +100,7 @@ export const EVENT_KINDS = [
   'ReinforcementCardPlaced',
   'CombatCardUnplaced',
   'CombatCardPlacedFromDeck',
+  'CombatCardReturnedToDeck',
   'SkirmishCardsRevealed',
   'SkirmishTargetChoiceAwaited',
   'SkirmishResolved',
