@@ -200,6 +200,17 @@ describe('redaction-aware branches', () => {
     })
   })
 
+  it('CombatCardReturnedToDeck', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'CombatCardReturnedToDeck',
+      player: 'raynor',
+      side: 'ATTACKER',
+      skirmishIndex: 1,
+    }
+    expect(formatEvent(ev, ctx('raynor'))).toBe('the unseen card on skirmish 1 went back on top of your deck')
+    expect(formatEvent(ev, ctx('kerrigan'))).toBe("the unseen card on skirmish 1 went back on top of raynor's deck")
+  })
+
   describe('CombatCardPlacedFromDeck', () => {
     it('own viewer sees the card', () => {
       const ev: RedactedEvent = {
@@ -909,7 +920,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(227)
+    expect(EVENT_KINDS.length).toBe(228)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')

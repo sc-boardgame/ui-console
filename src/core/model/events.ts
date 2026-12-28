@@ -100,6 +100,7 @@ export const EVENT_KINDS = [
   'ReinforcementCardPlaced',
   'CombatCardUnplaced',
   'CombatCardPlacedFromDeck',
+  'CombatCardReturnedToDeck',
   'SkirmishCardsRevealed',
   'SkirmishTargetChoiceAwaited',
   'SkirmishResolved',
