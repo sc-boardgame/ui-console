@@ -3,7 +3,7 @@ import { GameSession, type ServerClientLike, type StreamFactoryOptions } from '.
 import { RejectionError } from '../transport/errors.js'
 import type { PlayerView } from '../model/view.js'
 import type { RedactedEvent } from '../model/events.js'
-import type { ChatMessage, SeqEvent } from '../model/wire.js'
+import type { ChatMessage, Clocks, SeqEvent } from '../model/wire.js'
 import type { GameStatus } from '../model/view.js'
 import type { Command } from '../model/commands.js'
 
@@ -52,6 +52,8 @@ interface FakeSetup {
   status: GameStatus
   postResult: () => Promise<SeqEvent[]>
   readChat: (after: number) => Promise<ChatMessage[]>
+  /** What the seats told the server about the clocks. */
+  told: string[]
   emit: (seq: number, event: RedactedEvent) => void
   /** Per-player legal-commands override; absent players default to []. */
   legalCommandsByPlayer: Record<string, () => Promise<unknown[]>>
@@ -65,6 +67,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     status: { round: 1, phase: 'SETUP', currentPlayer: null },
     postResult: () => Promise.resolve([]),
     readChat: () => Promise.reject(new Error('no chat here')),
+    told: [],
     emit: () => {},
     legalCommandsByPlayer: {},
   }
@@ -90,6 +93,14 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     postCommand: () => state.postResult(),
     getChat: (after = 0) => state.readChat(after),
     postChat: (text) => Promise.resolve(chatMessage(900, text)),
+    voteOnSeat: (choice, provider) => {
+      state.told.push(`${player} votes ${choice} ${provider}`)
+      return Promise.resolve()
+    },
+    imBack: () => {
+      state.told.push(`${player} is back`)
+      return Promise.resolve()
+    },
     withSeatToken: (token: string) => makeClient(tokenToPlayer[token] ?? null),
   })
   state.session = new GameSession({
@@ -490,6 +501,8 @@ function catalogClient(opts: {
     postCommand: () => Promise.resolve([]),
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
+    voteOnSeat: () => Promise.resolve(),
+    imBack: () => Promise.resolve(),
     withSeatToken: () => client,
   }
   return { client, catalogFetches: rec.catalogFetches }
@@ -566,6 +579,8 @@ describe('GameSession — overlapping requests', () => {
       postCommand: () => Promise.resolve([]),
       getChat: () => Promise.resolve([]),
       postChat: () => Promise.reject(new Error('not needed')),
+      voteOnSeat: () => Promise.resolve(),
+      imBack: () => Promise.resolve(),
       withSeatToken: (token) => client(token),
     })
     const session = new GameSession({
@@ -755,5 +770,32 @@ describe('GameSession: the chat', () => {
     await live(f)
     expect(asked).toEqual([0, 1])
     expect(ids(f)).toEqual([1, 2, 900])
+  })
+})
+
+describe('GameSession: the clocks', () => {
+  const clocks = (voters: string[]): Clocks => ({
+    gameLeftMs: null,
+    timeUp: false,
+    turn: { seconds: 60, maxExtensions: 5, everyTurns: 3, started: true },
+    seats: [],
+    vote: { player: 'player3', leftMs: 1000, voters, voted: [] },
+  })
+
+  it('hands them on and votes for every held seat that may', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    const heard: Clocks[] = []
+    f.session.on({ onClocks: (c) => heard.push(c) })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    expect(f.session.clocks).toBeUndefined()
+    await f.session.voteOnSeat('REMOVE')
+    expect(f.told).toEqual([])
+
+    f.streams.at(-1)!.opts.onClocks!(clocks(['player2']))
+    expect(heard).toEqual([f.session.clocks])
+    await f.session.voteOnSeat('AI', 'anthropic')
+    await f.session.imBack()
+    expect(f.told).toEqual(['player2 votes AI anthropic', 'player1 is back', 'player2 is back'])
   })
 })

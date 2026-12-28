@@ -168,6 +168,17 @@ describe('ServerClient — headers per endpoint', () => {
     expect(calls[1]!.headers.Authorization).toBe('Bearer tok')
   })
 
+  it('voteOnSeat and imBack speak for the seat', async () => {
+    const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, { apiVersion: 1, clocks: {} }))
+    const client = new ServerClient({ baseUrl: BASE, seatToken: 'tok', fetchImpl })
+    await client.voteOnSeat('AI', 'openai')
+    await client.voteOnSeat('REMOVE')
+    await client.imBack()
+    expect(calls.map((c) => c.url)).toEqual([`${BASE}/api/clocks/vote`, `${BASE}/api/clocks/vote`, `${BASE}/api/clocks/back`])
+    expect(calls.map((c) => JSON.parse(c.body ?? ''))).toEqual([{ choice: 'AI', key: 'openai' }, { choice: 'REMOVE', key: null }, {}])
+    expect(calls.every((c) => c.headers.Authorization === 'Bearer tok')).toBe(true)
+  })
+
   it('adminBootstrap sends X-Admin-Token and returns the parsed response', async () => {
     const resp = {
       apiVersion: 1,

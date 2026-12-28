@@ -15,6 +15,7 @@ import type {
   CommandOkResponse,
   LegalCommandsResponse,
   MetaResponse,
+  SeatVote,
   SeqEvent,
   SnapshotResponse,
   StatusResponse,
@@ -204,6 +205,25 @@ export class ServerClient {
     const body = (await res.json()) as ChatMessageResponse
     this.checkApiVersion(body)
     return body.message
+  }
+
+  /** Vote on a seat whose player is gone. `provider` offers this player's saved API key for the AI. */
+  async voteOnSeat(choice: SeatVote, provider: string | null = null): Promise<void> {
+    await this.postClocks('/vote', { choice, key: provider })
+  }
+
+  /** Tell the server that this seat's player is there. */
+  async imBack(): Promise<void> {
+    await this.postClocks('/back', {})
+  }
+
+  private async postClocks(path: string, body: unknown): Promise<void> {
+    const res = await this.doFetch(`/api/clocks${path}`, {
+      method: 'POST',
+      headers: { ...this.seatHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (res.status !== 200) await this.throwForStatus(res)
   }
 
   async adminBootstrap(body: BootstrapRequest): Promise<BootstrapResponse> {

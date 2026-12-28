@@ -12,7 +12,7 @@ import { CatalogIndex } from '../catalogIndex.js'
 import type { Command } from '../model/commands.js'
 import type { RedactedEvent } from '../model/events.js'
 import type { Rejection } from '../model/rejections.js'
-import type { ChatMessage, SeqEvent } from '../model/wire.js'
+import type { ChatMessage, Clocks, SeatVote, SeqEvent } from '../model/wire.js'
 import type { CatalogJson } from '../model/catalog.js'
 import type { GameStatus, Meta, PlayerView } from '../model/view.js'
 
@@ -30,6 +30,8 @@ export interface ServerClientLike {
   postCommand(cmd: unknown): Promise<SeqEvent[]>
   getChat(after?: number): Promise<ChatMessage[]>
   postChat(text: string): Promise<ChatMessage>
+  voteOnSeat(choice: SeatVote, provider?: string | null): Promise<void>
+  imBack(): Promise<void>
   withSeatToken(token: string): ServerClientLike
 }
 
@@ -45,6 +47,7 @@ export interface StreamFactoryOptions {
   fromSeq?: number
   onEvent: (seq: number, event: RedactedEvent) => void
   onChat?: (message: ChatMessage) => void
+  onClocks?: (clocks: Clocks) => void
   onBootstrapRequired?: (watermark: number) => void
   onStateChange?: (state: StreamState) => void
 }
@@ -65,6 +68,8 @@ export interface SessionCallbacks {
   onEvent?: (seq: number, event: RedactedEvent, seat: string) => void
   /** The whole chat, oldest first, each time it grows and once when it is first read. */
   onChat?: (messages: readonly ChatMessage[]) => void
+  /** The game's time limits, after every change. Never in a game without them. */
+  onClocks?: (clocks: Clocks) => void
   onConnectionState?: (state: StreamState) => void
   /** Fires when the server-side current player changes (after any hotseat switch). */
   onTurnChange?: (currentPlayer: string | null) => void
@@ -116,6 +121,7 @@ export class GameSession {
   private chatReadTo = 0
   /** False from a (re)connect until the messages missed before it have been read. */
   private chatComplete = false
+  private latestClocks: Clocks | undefined
   private lastKnownTurn: string | null | undefined
   private turnCheckQueued = false
   private closed = false
@@ -308,6 +314,11 @@ export class GameSession {
         this.addChat([message])
         if (this.chatComplete) this.chatReadTo = message.id
       },
+      onClocks: (clocks) => {
+        if (this.stream !== stream) return
+        this.latestClocks = clocks
+        this.callbacks.onClocks?.(clocks)
+      },
       onStateChange: (state) => {
         if (this.stream !== stream) return
         this.chatComplete = false
@@ -417,6 +428,23 @@ export class GameSession {
     const message = await this.requireActiveSeat().client.postChat(text)
     this.addChat([message])
     return message
+  }
+
+  /** The time limits as last heard; `undefined` in a game without them. */
+  get clocks(): Clocks | undefined {
+    return this.latestClocks
+  }
+
+  /** Vote on a seat whose player is gone, for every held seat that has a vote. */
+  async voteOnSeat(choice: SeatVote, provider: string | null = null): Promise<void> {
+    const voters = this.latestClocks?.vote?.voters ?? []
+    const held = [...this.seats.values()].filter((seat) => voters.includes(seat.player))
+    await Promise.all(held.map((seat) => seat.client.voteOnSeat(choice, provider)))
+  }
+
+  /** Tell the server that the players of all held seats are there. */
+  async imBack(): Promise<void> {
+    await Promise.all([...this.seats.values()].map((seat) => seat.client.imBack()))
   }
 
   eventLog(player?: string): readonly LoggedEvent[] {

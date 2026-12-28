@@ -39,6 +39,8 @@ import type {
   BootstrapRequiredPayload,
   ChatMessage,
   ChatMessageResponse,
+  Clocks,
+  ClocksPayload,
   SseEnvelope,
 } from '../model/wire.js'
 
@@ -55,6 +57,8 @@ export interface EventStreamOptions {
   onEvent: (seq: number, event: RedactedEvent) => void
   /** A chat message. It has no `seq` and is not replayed after a reconnect: read `/api/chat`. */
   onChat?: (message: ChatMessage) => void
+  /** The game's clocks, on connecting and after every change. Only in a game with time limits. */
+  onClocks?: (clocks: Clocks) => void
   onBootstrapRequired?: (watermark: number) => void
   onStateChange?: (state: StreamState) => void
   /** Reconnect delays in ms, index capped at the last entry. Default: 0.5s..15s. */
@@ -226,6 +230,12 @@ export class EventStream {
           if (frame.event === 'chat') {
             const chat = safeParseJson<ChatMessageResponse>(frame.data)
             if (chat?.message) this.opts.onChat?.(chat.message)
+            continue
+          }
+
+          if (frame.event === 'clocks') {
+            const payload = safeParseJson<ClocksPayload>(frame.data)
+            if (payload?.clocks) this.opts.onClocks?.(payload.clocks)
             continue
           }
 

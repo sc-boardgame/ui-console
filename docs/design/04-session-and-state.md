@@ -25,6 +25,9 @@ The one stateful orchestrator; everything the frontend does goes through it. It 
 - **The chat** — one log for all held seats, `undefined` until the server has answered
   `GET /api/chat`. Read on every (re)connect, then extended by the stream's `event: chat` frames;
   `say(text)` writes as the active seat. The terminal client doesn't show it.
+- **The clocks** — `clocks` and `onClocks` carry the game's time limits as the stream's `event: clocks`
+  frames bring them, `undefined` in a game without any. `voteOnSeat()` and `imBack()` speak for all held
+  seats. The terminal client doesn't show them.
 - **Hotseat** — after each event burst (25 ms debounce), fetch `GET /api/status`; if
   `currentPlayer` names a held seat that isn't active, switch to it (with an `onNotice`) and
   emit `onTurnChange`. Turn-change detection also drives the `play` loop's wake-ups. Status
