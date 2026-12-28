@@ -635,6 +635,8 @@ export interface UseMaelstromReaction extends Base<'UseMaelstromReaction'> {
 export interface ChooseRegroupingResourceTokens extends Base<'ChooseRegroupingResourceTokens'> {
   tokens: MapEntry<ResourceType, number>[]
 }
+/** Giving up for good, at any time. Never among `legal-commands`. */
+export type Forfeit = Base<'Forfeit'>
 /** Survival (`VAR-BW-200`): split the tokens your areas pay instead of conquest points. */
 export interface TakeOwedResourceTokens extends Base<'TakeOwedResourceTokens'> {
   tokens: MapEntry<ResourceType, number>[]
@@ -951,6 +953,7 @@ export type Command =
   | UseMaelstromReaction
   | ChooseRegroupingResourceTokens
   | TakeOwedResourceTokens
+  | Forfeit
   | UndepleteResourceCards
   | PlaceInstallation
   | UseWarpGateRelocation

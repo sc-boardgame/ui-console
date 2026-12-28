@@ -1072,6 +1072,13 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     ],
     groupBy: [],
   },
+  Forfeit: {
+    type: 'Forfeit',
+    phase: 'destroy',
+    summary: 'forfeit the game',
+    fields: [],
+    groupBy: [],
+  },
   UndepleteResourceCards: {
     type: 'UndepleteResourceCards',
     phase: 'regrouping',

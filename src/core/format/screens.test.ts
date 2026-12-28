@@ -295,6 +295,8 @@ describe('buildPlayer (mid-game fixture)', () => {
     player.value = { ...player.value, eliminated: true }
     const lines = buildPlayer('kerrigan', view)
     expect(lines).toContain('ELIMINATED')
+    view.state.forfeited = ['kerrigan']
+    expect(buildPlayer('kerrigan', view)).toContain('FORFEITED')
   })
 })
 
