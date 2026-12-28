@@ -84,6 +84,12 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       if (frame.pending['@kind'] === 'Retreat') {
         return `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
       }
+      if (frame.pending['@kind'] === 'StartOfBattleForcedDestroy') {
+        return `${base} — ${frame.pending.abilityOwner}'s opponent must choose a unit to destroy`
+      }
+      if (frame.pending['@kind'] === 'InstallationSwapOffer') {
+        return `${base} — Infest Command Center decision from ${frame.pending.holder}`
+      }
       const p = frame.pending
       const facets: string[] = []
       if (p.awaitingTargetChoice.length > 0) facets.push(`target choice from ${p.awaitingTargetChoice.join(', ')}`)
