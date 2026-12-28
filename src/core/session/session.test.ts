@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameSession, type ServerClientLike, type StreamFactoryOptions } from './session.js'
 import { RejectionError } from '../transport/errors.js'
 import type { PlayerView } from '../model/view.js'
@@ -54,6 +54,7 @@ interface FakeSetup {
   readChat: (after: number) => Promise<ChatMessage[]>
   /** What the seats told the server about the clocks. */
   told: string[]
+  readClocks: () => Promise<Clocks | null>
   emit: (seq: number, event: RedactedEvent) => void
   /** Per-player legal-commands override; absent players default to []. */
   legalCommandsByPlayer: Record<string, () => Promise<unknown[]>>
@@ -68,6 +69,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     postResult: () => Promise.resolve([]),
     readChat: () => Promise.reject(new Error('no chat here')),
     told: [],
+    readClocks: () => Promise.reject(new Error('no clocks here')),
     emit: () => {},
     legalCommandsByPlayer: {},
   }
@@ -93,6 +95,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     postCommand: () => state.postResult(),
     getChat: (after = 0) => state.readChat(after),
     postChat: (text) => Promise.resolve(chatMessage(900, text)),
+    getClocks: () => state.readClocks(),
     voteOnSeat: (choice, provider) => {
       state.told.push(`${player} votes ${choice} ${provider}`)
       return Promise.resolve()
@@ -797,5 +800,71 @@ describe('GameSession: the clocks', () => {
     await f.session.voteOnSeat('AI', 'anthropic')
     await f.session.imBack()
     expect(f.told).toEqual(['player2 votes AI anthropic', 'player1 is back', 'player2 is back'])
+  })
+
+  describe('after a turn change', () => {
+    const running = (player: string): Clocks => ({
+      ...clocks([]),
+      vote: null,
+      seats: ['player1', 'player2'].map((p) => ({
+        player: p,
+        by: 'HUMAN',
+        leftMs: p === player ? 60_000 : null,
+        limitMs: 60_000,
+        extensions: 0,
+        random: false,
+        strikes: 0,
+      })),
+    })
+
+    /** player1 watches player2's clock run, then the turn comes to player1. */
+    async function turnComes(first: Clocks = running('player2')) {
+      const f = makeFakes({ t1: 'player1' })
+      const heard: Clocks[] = []
+      const read = vi.fn(() => Promise.resolve<Clocks | null>(running('player1')))
+      f.readClocks = read
+      f.session.on({ onClocks: (c) => heard.push(c) })
+      await f.session.addSeat('t1')
+      f.streams.at(-1)!.opts.onClocks!(first)
+      f.status = { round: 1, phase: 'EXECUTION', currentPlayer: 'player1' }
+      f.emit(100, { '@kind': 'ExecutionTurnAdvanced' })
+      return { f, heard, read }
+    }
+
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
+
+    it('asks for the clocks when none came (bug-reports#2)', async () => {
+      const { heard } = await turnComes()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(heard).toEqual([running('player2'), running('player1')])
+    })
+
+    it('does not ask when they came', async () => {
+      const { f, heard, read } = await turnComes()
+      await vi.advanceTimersByTimeAsync(200)
+      f.streams.at(-1)!.opts.onClocks!(running('player1'))
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(read).not.toHaveBeenCalled()
+      expect(heard).toHaveLength(2)
+    })
+
+    it('drops an answer that newer clocks overtook', async () => {
+      const { f, heard, read } = await turnComes()
+      let answer: (c: Clocks | null) => void = () => {}
+      read.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(read).toHaveBeenCalledOnce()
+      f.streams.at(-1)!.opts.onClocks!(running('player1'))
+      answer(running('player2'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(heard.at(-1)).toEqual(running('player1'))
+    })
+
+    it('does not ask in a game without a turn timer', async () => {
+      const { read } = await turnComes({ ...running('player2'), turn: null })
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(read).not.toHaveBeenCalled()
+    })
   })
 })

@@ -12,6 +12,8 @@ import type {
   ChatMessage,
   ChatMessageResponse,
   ChatResponse,
+  Clocks,
+  ClocksPayload,
   CommandOkResponse,
   LegalCommandsResponse,
   MetaResponse,
@@ -215,6 +217,16 @@ export class ServerClient {
   /** Tell the server that this seat's player is there. */
   async imBack(): Promise<void> {
     await this.postClocks('/back', {})
+  }
+
+  /** `null` from a server that knows no clocks. */
+  async getClocks(): Promise<Clocks | null> {
+    const res = await this.doFetch('/api/clocks', { headers: this.seatHeaders() })
+    if (res.status === 404) return null
+    if (res.status !== 200) await this.throwForStatus(res)
+    const body = (await res.json()) as ClocksPayload
+    this.checkApiVersion(body)
+    return body.clocks
   }
 
   private async postClocks(path: string, body: unknown): Promise<void> {
