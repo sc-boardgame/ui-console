@@ -16,6 +16,7 @@ maintains one client per seat).
 | `postCommand(cmd)` | `POST /api/commands` | `200` → `SeqEvent[]`; `422` → throws `RejectionError` |
 | `adminBootstrap(body)` / `adminSnapshot(file)` | `POST /admin/*` | `X-Admin-Token` header |
 | `getChat(after?)` / `postChat(text)` | `GET` / `POST /api/chat` | in-game chat; `404` on a server without it |
+| `voteOnSeat(choice, provider?)` / `imBack()` | `POST /api/clocks/vote`, `/back` | turn timer: vote on a seat whose player is gone, or say that you are there |
 | `openEventStream(lastEventId?)` | `GET /api/events` | returns `{status, body, cancel}`; sets `Last-Event-ID` request header |
 
 Every JSON response is checked for `apiVersion === 1` (mismatch → `ApiVersionError`, treated
