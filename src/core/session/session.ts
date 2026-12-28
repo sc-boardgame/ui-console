@@ -30,6 +30,7 @@ export interface ServerClientLike {
   postCommand(cmd: unknown): Promise<SeqEvent[]>
   getChat(after?: number): Promise<ChatMessage[]>
   postChat(text: string): Promise<ChatMessage>
+  getClocks?(): Promise<Clocks | null>
   voteOnSeat(choice: SeatVote, provider?: string | null): Promise<void>
   imBack(): Promise<void>
   withSeatToken(token: string): ServerClientLike
@@ -77,6 +78,9 @@ export interface SessionCallbacks {
   onNotice?: (line: string) => void
 }
 
+/** The server sends the clocks within a fraction of a second of a turn change. */
+const CLOCKS_OVERDUE_MS = 1000
+
 interface Seat {
   player: string
   token: string
@@ -122,6 +126,7 @@ export class GameSession {
   /** False from a (re)connect until the messages missed before it have been read. */
   private chatComplete = false
   private latestClocks: Clocks | undefined
+  private clocksHeard = 0
   private lastKnownTurn: string | null | undefined
   private turnCheckQueued = false
   private closed = false
@@ -315,9 +320,7 @@ export class GameSession {
         if (this.chatComplete) this.chatReadTo = message.id
       },
       onClocks: (clocks) => {
-        if (this.stream !== stream) return
-        this.latestClocks = clocks
-        this.callbacks.onClocks?.(clocks)
+        if (this.stream === stream) this.hearClocks(clocks)
       },
       onStateChange: (state) => {
         if (this.stream !== stream) return
@@ -495,6 +498,29 @@ export class GameSession {
     this.callbacks.onChat?.(this.chatLog)
   }
 
+  private hearClocks(clocks: Clocks): void {
+    this.latestClocks = clocks
+    this.clocksHeard++
+    this.callbacks.onClocks?.(clocks)
+  }
+
+  /**
+   * The clocks follow a turn change as a message of their own, the last one until somebody moves.
+   * Safari on iPhones can hold the last message of a stream back until more data comes, and the old
+   * player's clock would go on running. So they are asked for if none came since the change.
+   */
+  private async catchUpOnClocks(heardBefore: number): Promise<void> {
+    if (!this.latestClocks?.turn) return
+    await new Promise((r) => setTimeout(r, CLOCKS_OVERDUE_MS))
+    if (this.closed || this.clocksHeard !== heardBefore) return
+    try {
+      const clocks = await this.requireActiveSeat().client.getClocks?.()
+      if (clocks && !this.closed && this.clocksHeard === heardBefore) this.hearClocks(clocks)
+    } catch {
+      // The stream still brings them.
+    }
+  }
+
   private insertEvent(seat: Seat, seq: number, event: RedactedEvent): void {
     if (!seat.log.add(seq, event)) return
     this.viewStale = true
@@ -538,6 +564,7 @@ export class GameSession {
   private scheduleTurnCheck(): void {
     if (this.turnCheckQueued || this.closed) return
     this.turnCheckQueued = true
+    const clocksHeard = this.clocksHeard
     void Promise.resolve().then(async () => {
       await new Promise((r) => setTimeout(r, 25))
       this.turnCheckQueued = false
@@ -547,6 +574,7 @@ export class GameSession {
         const current = status.currentPlayer
         const changed = current !== this.lastKnownTurn
         this.lastKnownTurn = current
+        if (changed) void this.catchUpOnClocks(clocksHeard)
         let switched = false
         if (this.hotseatEnabled) {
           const target = await this.resolveHotseatTarget(current)

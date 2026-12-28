@@ -179,6 +179,17 @@ describe('ServerClient — headers per endpoint', () => {
     expect(calls.every((c) => c.headers.Authorization === 'Bearer tok')).toBe(true)
   })
 
+  it('getClocks reads the clocks, and none from a server without them', async () => {
+    const clocks = { gameLeftMs: 5, timeUp: false, turn: null, seats: [], vote: null }
+    const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, { apiVersion: 1, clocks }))
+    const client = new ServerClient({ baseUrl: BASE, seatToken: 'tok', fetchImpl })
+    expect(await client.getClocks()).toEqual(clocks)
+    expect(calls[0]!.url).toBe(`${BASE}/api/clocks`)
+    expect(calls[0]!.headers.Authorization).toBe('Bearer tok')
+    const older = makeFetch(() => jsonResponse(404, {}))
+    expect(await new ServerClient({ baseUrl: BASE, seatToken: 'tok', fetchImpl: older.fetchImpl }).getClocks()).toBeNull()
+  })
+
   it('adminBootstrap sends X-Admin-Token and returns the parsed response', async () => {
     const resp = {
       apiVersion: 1,
