@@ -408,6 +408,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   PlanningTurnsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will place no more orders`,
   RegroupingDecisionsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will decide nothing more in this Regrouping Phase`,
 
+  // The option UNDO
+  UndoPointSet: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} can undo this move`,
+  UndoPointsCleared: () => 'the moves so far can no longer be undone',
+  MoveUndone: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} undid the last move`,
+
   // Setup & galaxy
   SetupStepAdvanced: (ev) => `setup step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   FirstPlayerDetermined: (ev) => `${get<string>(ev, 'player') ?? '?'} was randomly determined to go first`,
