@@ -406,6 +406,7 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   EliminatedPlayerPiecesRemoved: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} lost every piece left on the board`,
   PlayerForfeited: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} forfeited the game`,
   PlanningTurnsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will place no more orders`,
+  RegroupingDecisionsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will decide nothing more in this Regrouping Phase`,
 
   // Setup & galaxy
   SetupStepAdvanced: (ev) => `setup step advanced to ${get<string>(ev, 'step') ?? '?'}`,
@@ -1256,6 +1257,8 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   PsiDisruptorResolved: () => 'the Psi-Disruptor is fully resolved',
   LeadershipCardResolutionPending: (ev, ctx) =>
     `${who(ctx, get<string>(ev, 'player') ?? '?')} must resolve ${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)}`,
+  LeadershipCardDecisionLapsed: (ev, ctx) =>
+    `${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)} has no effect: ${who(ctx, get<string>(ev, 'player') ?? '?')} had no legal choice left`,
   TransportImmunityGranted: (ev, ctx) =>
     `${possName(ctx, get<string>(ev, 'player') ?? '?')} transports can't be destroyed for ${get<number>(ev, 'regroupingPhasesLeft') ?? '?'} Regrouping phase(s) (${labelLeadershipCard(get<LeadershipCardIdJson>(ev, 'card'), ctx.catalog)})`,
   TransportImmunityCountedDown: (ev, ctx) => {

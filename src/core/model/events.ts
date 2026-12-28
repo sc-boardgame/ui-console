@@ -62,6 +62,7 @@ export const EVENT_KINDS = [
   'EliminatedPlayerPiecesRemoved',
   'PlayerForfeited',
   'PlanningTurnsDropped',
+  'RegroupingDecisionsDropped',
   // Setup & galaxy
   'SetupStepAdvanced',
   'FirstPlayerDetermined',
@@ -256,6 +257,7 @@ export const EVENT_KINDS = [
   'PsiDisruptorResolved',
   // Stage III Leadership cards (BW11) — Protoss.
   'LeadershipCardResolutionPending',
+  'LeadershipCardDecisionLapsed',
   'TransportImmunityGranted',
   'TransportImmunityCountedDown',
   'TransportsPlacedByLeadershipCard',
