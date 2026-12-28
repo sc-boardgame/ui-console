@@ -63,6 +63,10 @@ export const EVENT_KINDS = [
   'PlayerForfeited',
   'PlanningTurnsDropped',
   'RegroupingDecisionsDropped',
+  // The option UNDO
+  'UndoPointSet',
+  'UndoPointsCleared',
+  'MoveUndone',
   // Setup & galaxy
   'SetupStepAdvanced',
   'FirstPlayerDetermined',

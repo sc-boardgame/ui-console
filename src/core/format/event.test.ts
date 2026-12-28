@@ -851,6 +851,9 @@ describe('Brood War events', () => {
     )
     expect(say({ '@kind': 'PlayerForfeited', player: 'raynor' })).toBe('raynor forfeited the game')
     expect(say({ '@kind': 'PlayerForfeited', player: 'kerrigan' })).toBe('you forfeited the game')
+    expect(say({ '@kind': 'MoveUndone', player: 'raynor' })).toBe('raynor undid the last move')
+    expect(say({ '@kind': 'UndoPointSet', player: 'kerrigan' })).toBe('you can undo this move')
+    expect(say({ '@kind': 'UndoPointsCleared' })).toBe('the moves so far can no longer be undone')
     expect(say({ '@kind': 'RegroupingDecisionsDropped', player: 'raynor' })).toBe(
       'raynor will decide nothing more in this Regrouping Phase',
     )
@@ -906,7 +909,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(224)
+    expect(EVENT_KINDS.length).toBe(227)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')
