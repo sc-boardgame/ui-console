@@ -119,6 +119,7 @@ export const EVENT_KINDS = [
   'EndOfDestroyUnitsCasualtyAwaited',
   'CloakWithdrawalAwaited',
   'CloakWithdrawalResolved',
+  'CloakWithdrawalImpossible',
   'SplashTriggerCredited',
   'ExtraCasualtiesScheduled',
   'SplashCasualtyResolved',
