@@ -32,6 +32,7 @@ export interface ServerClientLike {
   postChat(text: string): Promise<ChatMessage>
   getClocks?(): Promise<Clocks | null>
   voteOnSeat(choice: SeatVote, provider?: string | null): Promise<void>
+  answerForfeit(player: string, accept: boolean): Promise<void>
   imBack(): Promise<void>
   withSeatToken(token: string): ServerClientLike
 }
@@ -443,6 +444,13 @@ export class GameSession {
     const voters = this.latestClocks?.vote?.voters ?? []
     const held = [...this.seats.values()].filter((seat) => voters.includes(seat.player))
     await Promise.all(held.map((seat) => seat.client.voteOnSeat(choice, provider)))
+  }
+
+  /** Say whether the AI `player` may give up, for every held seat it asks. */
+  async answerForfeit(player: string, accept: boolean): Promise<void> {
+    const voters = this.latestClocks?.forfeitOffers?.find((offer) => offer.player === player)?.voters ?? []
+    const held = [...this.seats.values()].filter((seat) => voters.includes(seat.player))
+    await Promise.all(held.map((seat) => seat.client.answerForfeit(player, accept)))
   }
 
   /** Tell the server that the players of all held seats are there. */

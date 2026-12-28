@@ -17,6 +17,7 @@ maintains one client per seat).
 | `adminBootstrap(body)` / `adminSnapshot(file)` | `POST /admin/*` | `X-Admin-Token` header |
 | `getChat(after?)` / `postChat(text)` | `GET` / `POST /api/chat` | in-game chat; `404` on a server without it |
 | `voteOnSeat(choice, provider?)` / `imBack()` | `POST /api/clocks/vote`, `/back` | turn timer: vote on a seat whose player is gone, or say that you are there |
+| `answerForfeit(player, accept)` | `POST /api/clocks/forfeit/vote` | say whether an AI that asks for it may give up |
 | `openEventStream(lastEventId?)` | `GET /api/events` | returns `{status, body, cancel}`; sets `Last-Event-ID` request header |
 
 Every JSON response is checked for `apiVersion === 1` (mismatch → `ApiVersionError`, treated
