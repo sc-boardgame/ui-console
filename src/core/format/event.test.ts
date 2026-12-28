@@ -304,6 +304,18 @@ describe('M9 combat-abilities event formatters — spot checks', () => {
     expect(formatEvent(ev, ctx(null))).toBe('skirmish 0: ATTACKER must decide whether to withdraw terran_ghost #1')
   })
 
+  it('CloakWithdrawalImpossible', () => {
+    const ev: RedactedEvent = {
+      '@kind': 'CloakWithdrawalImpossible',
+      skirmishIndex: 1,
+      side: 'DEFENDER',
+      unit: { type: 'terran_wraith', index: 2 },
+    }
+    expect(formatEvent(ev, ctx(null))).toBe(
+      'skirmish 1: terran_wraith #2 could not withdraw, no area has room for it',
+    )
+  })
+
   it('SplashCasualtyResolved (CardTriggered, returned to technology deck)', () => {
     const ev: RedactedEvent = {
       '@kind': 'SplashCasualtyResolved',
@@ -906,7 +918,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(224)
+    expect(EVENT_KINDS.length).toBe(225)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')

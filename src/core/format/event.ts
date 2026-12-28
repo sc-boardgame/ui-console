@@ -646,6 +646,12 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const side = get<string>(ev, 'side') ?? '?'
     return `skirmish ${skirmishIndex}'s cloak withdrawal decision resolved (${side})`
   },
+  CloakWithdrawalImpossible: (ev, ctx) => {
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    const unit = get<UnitId>(ev, 'unit')
+    const unitLabel = unit ? labelUnit(unit, ctx.catalog) : 'the cloaked unit'
+    return `skirmish ${skirmishIndex}: ${unitLabel} could not withdraw, no area has room for it`
+  },
   SplashTriggerCredited: (ev) => {
     const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
     const side = get<string>(ev, 'side') ?? '?'
