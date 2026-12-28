@@ -80,6 +80,8 @@ export interface Clocks {
   seats: SeatClock[]
   /** The vote about a seat whose player is gone. */
   vote: { player: string; leftMs: number; voters: string[]; voted: string[] } | null
+  /** AIs that want to give up and need the consent of more than half of `voters`. Absent on older servers. */
+  forfeitOffers?: { player: string; voters: string[]; voted: string[] }[]
 }
 
 export interface SeatClock {

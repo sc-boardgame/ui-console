@@ -179,6 +179,13 @@ describe('ServerClient — headers per endpoint', () => {
     expect(calls.every((c) => c.headers.Authorization === 'Bearer tok')).toBe(true)
   })
 
+  it('answerForfeit names the AI', async () => {
+    const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, { apiVersion: 1, clocks: {} }))
+    await new ServerClient({ baseUrl: BASE, seatToken: 'tok', fetchImpl }).answerForfeit('player2', true)
+    expect(calls[0]!.url).toBe(`${BASE}/api/clocks/forfeit/vote`)
+    expect(JSON.parse(calls[0]!.body ?? '')).toEqual({ player: 'player2', accept: true })
+  })
+
   it('getClocks reads the clocks, and none from a server without them', async () => {
     const clocks = { gameLeftMs: 5, timeUp: false, turn: null, seats: [], vote: null }
     const { fetchImpl, calls } = makeFetch(() => jsonResponse(200, { apiVersion: 1, clocks }))

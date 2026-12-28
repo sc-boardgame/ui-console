@@ -100,6 +100,10 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
       state.told.push(`${player} votes ${choice} ${provider}`)
       return Promise.resolve()
     },
+    answerForfeit: (ai, accept) => {
+      state.told.push(`${player} lets ${ai} go: ${accept}`)
+      return Promise.resolve()
+    },
     imBack: () => {
       state.told.push(`${player} is back`)
       return Promise.resolve()
@@ -505,6 +509,7 @@ function catalogClient(opts: {
     getChat: () => Promise.resolve([]),
     postChat: () => Promise.reject(new Error('not needed')),
     voteOnSeat: () => Promise.resolve(),
+    answerForfeit: () => Promise.resolve(),
     imBack: () => Promise.resolve(),
     withSeatToken: () => client,
   }
@@ -583,6 +588,7 @@ describe('GameSession — overlapping requests', () => {
       getChat: () => Promise.resolve([]),
       postChat: () => Promise.reject(new Error('not needed')),
       voteOnSeat: () => Promise.resolve(),
+      answerForfeit: () => Promise.resolve(),
       imBack: () => Promise.resolve(),
       withSeatToken: (token) => client(token),
     })
@@ -800,6 +806,19 @@ describe('GameSession: the clocks', () => {
     await f.session.voteOnSeat('AI', 'anthropic')
     await f.session.imBack()
     expect(f.told).toEqual(['player2 votes AI anthropic', 'player1 is back', 'player2 is back'])
+  })
+
+  it('answers an AI that wants to give up for every held seat it asks', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.streams.at(-1)!.opts.onClocks!({
+      ...clocks([]),
+      forfeitOffers: [{ player: 'player3', voters: ['player2'], voted: [] }],
+    })
+    await f.session.answerForfeit('player3', false)
+    await f.session.answerForfeit('player4', true)
+    expect(f.told).toEqual(['player2 lets player3 go: false'])
   })
 
   describe('after a turn change', () => {

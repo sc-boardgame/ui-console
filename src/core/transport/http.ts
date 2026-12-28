@@ -214,6 +214,11 @@ export class ServerClient {
     await this.postClocks('/vote', { choice, key: provider })
   }
 
+  /** Say whether the AI `player`, which asks for it, may give up. */
+  async answerForfeit(player: string, accept: boolean): Promise<void> {
+    await this.postClocks('/forfeit/vote', { player, accept })
+  }
+
   /** Tell the server that this seat's player is there. */
   async imBack(): Promise<void> {
     await this.postClocks('/back', {})
