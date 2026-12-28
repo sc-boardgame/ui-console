@@ -88,7 +88,8 @@ export function buildPlayer(playerId: string, view: PlayerView, catalog?: Catalo
   const drawnCount = mapGet(view.drawnEventCardCounts, playerId)
   if (drawnCount !== undefined) lines.push(`drawn event cards: ${drawnCount}`)
 
-  if (player.eliminated) lines.push('ELIMINATED')
+  if (view.state.forfeited?.includes(playerId)) lines.push('FORFEITED')
+  else if (player.eliminated) lines.push('ELIMINATED')
 
   return lines
 }

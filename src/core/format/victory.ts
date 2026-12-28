@@ -22,11 +22,7 @@ const SCENARIO_GOAL: Record<ScenarioGoal, string> = {
 
 /**
  * The `VictoryKind` a resolution corresponds to. Tolerant of an unknown `@kind` so an engine that
- * adds a fourth branch degrades to the raw tag rather than throwing inside a status line.
- *
- * `ELIMINATION` is deliberately unreachable here: it is a `VictoryKind` with no `VictoryResolution`
- * branch of its own, because a game that ends by elimination ends without any threshold or tiebreak
- * to explain — the engine reports it through `PlayerEliminated` plus an empty field, never here.
+ * adds another branch degrades to the raw tag rather than throwing inside a status line.
  */
 export function victoryKindOf(resolution: VictoryResolution | undefined): VictoryKind | string {
   if (!resolution) return '?'
@@ -46,6 +42,7 @@ export function tiebreakSuffix(tiebreak: Tiebreak | null | undefined): string | 
  */
 export function victoryExplanation(resolution: VictoryResolution | undefined): string | undefined {
   if (!resolution) return undefined
+  if (resolution['@kind'] === 'Elimination') return 'everybody else is out of the game'
   if (resolution['@kind'] === 'Scenario') return SCENARIO_GOAL[resolution.goal] ?? resolution.goal
   const parts: string[] = []
   switch (resolution['@kind']) {

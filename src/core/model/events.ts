@@ -60,6 +60,8 @@ export const EVENT_KINDS = [
   'GameEnded',
   'PlayerEliminated',
   'EliminatedPlayerPiecesRemoved',
+  'PlayerForfeited',
+  'PlanningTurnsDropped',
   // Setup & galaxy
   'SetupStepAdvanced',
   'FirstPlayerDetermined',

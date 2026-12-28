@@ -498,6 +498,7 @@ export type VictoryResolution =
       aldarisOverride: boolean
       tiebreak: Tiebreak | null
     }
+  | { '@kind': 'Elimination'; survivor: PlayerId }
   | { '@kind': 'Scenario'; goal: ScenarioGoal }
 
 /** The `VictoryKind` a `VictoryResolution` corresponds to — the field `GameOverFrame.kind` used to carry. */
@@ -505,6 +506,7 @@ export const VICTORY_RESOLUTION_KIND: Record<VictoryResolution['@kind'], Victory
   Normal: 'NORMAL',
   Special: 'SPECIAL',
   EndGame: 'END_GAME',
+  Elimination: 'ELIMINATION',
   Scenario: 'SCENARIO',
 }
 
@@ -703,6 +705,8 @@ export interface GameState {
   transportImmunity: MapEntry<PlayerId, number>[]
   /** Scenarios (BW14): where each item token is. Absent before the engine had them. */
   scenarioItems?: MapEntry<ScenarioItem, ScenarioItemPlace>[]
+  /** Who gave up. Their pieces may stay on the board until the current turn is over. */
+  forfeited?: PlayerId[]
 }
 
 export interface RedactedOrder {

@@ -404,6 +404,8 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   },
   PlayerEliminated: (ev) => `${get<string>(ev, 'player') ?? '?'} has been eliminated`,
   EliminatedPlayerPiecesRemoved: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} lost every piece left on the board`,
+  PlayerForfeited: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} forfeited the game`,
+  PlanningTurnsDropped: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} will place no more orders`,
 
   // Setup & galaxy
   SetupStepAdvanced: (ev) => `setup step advanced to ${get<string>(ev, 'step') ?? '?'}`,

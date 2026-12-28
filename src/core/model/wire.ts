@@ -84,8 +84,9 @@ export interface Clocks {
 
 export interface SeatClock {
   player: string
-  /** `AI_COMING`: voted to an AI that hasn't taken over yet. `REMOVED`: voted out of the game. */
-  by: 'HUMAN' | 'AI' | 'AI_COMING' | 'REMOVED'
+  /** `AI_COMING`: voted to an AI that hasn't taken over yet. `REMOVED`: voted out of the
+   *  game. `FORFEITED`: gave up. */
+  by: 'HUMAN' | 'AI' | 'AI_COMING' | 'REMOVED' | 'FORFEITED'
   /** `null` while the game doesn't wait for this seat. */
   leftMs: number | null
   limitMs: number

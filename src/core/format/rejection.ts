@@ -184,6 +184,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     `the bridge to ${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} is closed: control the conquest point area first`,
   BunkerNotRepairable: () => 'no Bunker to take now: only during a special Research order, once, from your deck or discard pile',
   ForbiddenInScenario: (r) => TRUMP_CARD_RULES[get<string>(r, 'rule') ?? ''] ?? 'the scenario does not allow this',
+  NotInTheGame: () => 'this seat is no longer in the game',
   AreaNotFriendly: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} isn't genuinely friendly (Liftoff destination)`,
 
   // Combat

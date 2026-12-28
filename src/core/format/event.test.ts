@@ -846,6 +846,11 @@ describe('Brood War events', () => {
       say({ '@kind': 'ScenarioItemPlaced', item: 'KHALIS_CRYSTAL', place: { '@kind': 'InArea', planet: 'torus', areaIndex: 1 } }),
     ).toBe('the Khalis crystal lies on torus area 1')
     expect(say({ '@kind': 'OvermindTurnEnded', overmind: 'unplayed_overmind' })).toBe("the Overmind's turn is over")
+    expect(say({ '@kind': 'GameEnded', winners: ['kerrigan'], resolution: { '@kind': 'Elimination', survivor: 'kerrigan' } })).toBe(
+      'GAME OVER — ELIMINATION victory (everybody else is out of the game): kerrigan',
+    )
+    expect(say({ '@kind': 'PlayerForfeited', player: 'raynor' })).toBe('raynor forfeited the game')
+    expect(say({ '@kind': 'PlayerForfeited', player: 'kerrigan' })).toBe('you forfeited the game')
     expect(say({ '@kind': 'EventCardsSetAside', player: 'raynor', cards: [] })).toBe('raynor put Event cards aside for later rounds')
     expect(say({ '@kind': 'ResourceTokensOwed', player: 'kerrigan', amount: 2 })).toBe('areas pay you 2 resource token(s)')
     expect(say({ '@kind': 'OwedResourceTokensTaken', player: 'raynor', tokens: [{ key: 'GAS', value: 2 }] })).toBe(
@@ -895,7 +900,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(220)
+    expect(EVENT_KINDS.length).toBe(222)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')

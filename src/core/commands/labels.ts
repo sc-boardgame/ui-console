@@ -602,6 +602,8 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return 'decline your reaction to the revealed order'
     case 'UseMaelstromReaction':
       return `use Maelstrom (${labelCard(cmd.card, ctx.catalog)}) to block the revealed Mobilize order`
+    case 'Forfeit':
+      return 'forfeit the game'
     case 'ChooseRegroupingResourceTokens':
     case 'TakeOwedResourceTokens':
       return `take ${resourceTokensLabel(cmd.tokens)}`
