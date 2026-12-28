@@ -14,7 +14,7 @@ import { formatStatusLine, subFrameLabel } from './status.js'
 import { indexView } from './viewIndex.js'
 import type { Faction } from '../model/enums.js'
 import { findFrame } from '../model/view.js'
-import type { PendingSkirmishResolution, PlayerView } from '../model/view.js'
+import type { PendingBattleDecision, PendingSkirmishResolution, PlayerView } from '../model/view.js'
 
 /** A small catalog covering exactly what this stream's new screen tests read: a tech-required
  *  unit unlock (hand.ts), a Strategy event card with a typed effect (eventcards.ts), a plain
@@ -368,6 +368,20 @@ describe('buildBattle', () => {
     const text = buildBattle(withPending).join('\n')
     expect(text).toContain('skirmish 0 awaits a target choice from ATTACKER')
     expect(text).toContain('skirmish 0 awaits a cloak withdrawal decision from DEFENDER')
+  })
+
+  it.each<[PendingBattleDecision, string]>([
+    [
+      { '@kind': 'StartOfBattleForcedDestroy', abilityOwner: 'ATTACKER', heroSource: null },
+      "pending forced destroy: ATTACKER's opponent chooses which of their units is destroyed",
+    ],
+    [{ '@kind': 'InstallationSwapOffer', holder: 'DEFENDER' }, 'pending Infest Command Center decision from DEFENDER'],
+  ])('renders the decisions that belong to no skirmish: %o', (pending, line) => {
+    const base = sampleBattleView()
+    const [frame, ...rest] = base.state.flow.stack
+    const stack = [{ ...frame, pending } as typeof frame, ...rest]
+    const view: PlayerView = { ...base, state: { ...base.state, flow: { ...base.state.flow, stack } } }
+    expect(buildBattle(view)).toContain(line)
   })
 
   it('renders a whole-battle bonus (M11.1, Flawless Defense/Attack Plan)', () => {

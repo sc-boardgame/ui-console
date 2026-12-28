@@ -323,7 +323,7 @@ export interface Skirmish {
 }
 
 /**
- * `engine.state.PendingBattleDecision`'s two wire variants (`@kind`-tagged), consolidating what
+ * `engine.state.PendingBattleDecision`'s four wire variants (`@kind`-tagged), consolidating what
  * M8.5 through M9.4 shipped as five separate `Frame.BattleFrame` fields into one
  * `Optional<PendingBattleDecision>` (see the engine's own M9 "Standalone fixes" for the
  * consolidation's history). Only one is ever open at a time.
@@ -363,7 +363,25 @@ export interface PendingRetreat {
   requiredCount: number
 }
 
-export type PendingBattleDecision = PendingSkirmishResolution | PendingRetreat
+/** Step 2 (`BTL-BG-030`, Leg Enhancements and others): the opponent of `abilityOwner` still has to
+ *  pick which of their units is destroyed. `heroSource` is set when a hero's ability asks for it. */
+export interface PendingStartOfBattleForcedDestroy {
+  '@kind': 'StartOfBattleForcedDestroy'
+  abilityOwner: BattleSide
+  heroSource: UnitId | null
+}
+
+/** Step 9 (`INST-BW-050`, Infest Command Center): `holder` may still swap in their installation. */
+export interface PendingInstallationSwapOffer {
+  '@kind': 'InstallationSwapOffer'
+  holder: BattleSide
+}
+
+export type PendingBattleDecision =
+  | PendingSkirmishResolution
+  | PendingRetreat
+  | PendingStartOfBattleForcedDestroy
+  | PendingInstallationSwapOffer
 
 /**
  * `engine.state.TriggeredSplash`'s two wire variants (`@kind`-tagged): a triggered `Ability.

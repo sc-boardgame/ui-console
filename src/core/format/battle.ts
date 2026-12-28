@@ -150,6 +150,12 @@ function pendingLines(pending: PendingBattleDecision, catalog?: CatalogIndex): s
   if (pending['@kind'] === 'Retreat') {
     return [`pending retreat: ${pending.side} owes a retreat of ${pending.requiredCount} unit(s)`]
   }
+  if (pending['@kind'] === 'StartOfBattleForcedDestroy') {
+    return [`pending forced destroy: ${pending.abilityOwner}'s opponent chooses which of their units is destroyed`]
+  }
+  if (pending['@kind'] === 'InstallationSwapOffer') {
+    return [`pending Infest Command Center decision from ${pending.holder}`]
+  }
   const lines: string[] = []
   const { skirmishIndex } = pending
   if (pending.awaitingTargetChoice.length > 0) {
