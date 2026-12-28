@@ -359,6 +359,27 @@ describe('EventStream', () => {
     expect(calls).toHaveLength(1)
   })
 
+  it('hands the clocks over, and skips a broken frame', async () => {
+    const clocks = { gameLeftMs: 5, timeUp: false, turn: null, seats: [], vote: null }
+    const frame = `event: clocks\ndata: ${JSON.stringify({ apiVersion: 1, clocks })}\n\n`
+    const { client } = makeFakeClient(async () => ({
+      status: 200,
+      body: textStream(frame + 'event: clocks\ndata: {\n\n' + eventFrame(6)),
+      cancel: () => {},
+    }))
+    const seqs: number[] = []
+    const heard: unknown[] = []
+    const stream = new EventStream(client, {
+      onEvent: (seq) => seqs.push(seq),
+      onClocks: (c) => heard.push(c),
+      sleep: () => new Promise(() => {}),
+    })
+    stream.start()
+    await vi.waitFor(() => expect(seqs).toEqual([6]))
+    expect(heard).toEqual([clocks])
+    stream.stop()
+  })
+
   it('hands chat messages over without moving the resume point', async () => {
     const message = { id: 1766866000000, from: 'player2', ai: true, at: '2026-12-27T20:00:00Z', text: 'gg' }
     const chat = `event: chat\ndata: ${JSON.stringify({ apiVersion: 1, message })}\n\n`

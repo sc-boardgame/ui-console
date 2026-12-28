@@ -52,6 +52,8 @@ export interface GameStatus {
   round: number
   phase: Phase
   currentPlayer: PlayerId | null
+  /** The game's time limit ended it. */
+  timeUp?: boolean
 }
 
 export interface Meta {

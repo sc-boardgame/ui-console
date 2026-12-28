@@ -71,6 +71,39 @@ export interface ChatResponse {
   messages: ChatMessage[]
 }
 
+/** The time limits of a game, whole, as they were when the server sent them. Times count down from there. */
+export interface Clocks {
+  gameLeftMs: number | null
+  timeUp: boolean
+  /** `null` in a game without a turn timer. */
+  turn: { seconds: number; maxExtensions: number; everyTurns: number; started: boolean } | null
+  seats: SeatClock[]
+  /** The vote about a seat whose player is gone. */
+  vote: { player: string; leftMs: number; voters: string[]; voted: string[] } | null
+}
+
+export interface SeatClock {
+  player: string
+  /** `AI_COMING`: voted to an AI that hasn't taken over yet. `REMOVED`: voted out of the game. */
+  by: 'HUMAN' | 'AI' | 'AI_COMING' | 'REMOVED'
+  /** `null` while the game doesn't wait for this seat. */
+  leftMs: number | null
+  limitMs: number
+  extensions: number
+  /** The server is making random moves for this seat. */
+  random: boolean
+  /** Turns in a row that ended that way, without a sign of the player. */
+  strikes: number
+}
+
+/** The `data:` payload of an `event: clocks` frame. */
+export interface ClocksPayload {
+  apiVersion: number
+  clocks: Clocks
+}
+
+export type SeatVote = 'AI' | 'REMOVE'
+
 /** The `data:` payload of the `event: bootstrap-required` control frame. */
 export interface BootstrapRequiredPayload {
   apiVersion: number
