@@ -549,6 +549,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     if (card != null) return `${who(ctx, player)} pulled back ${labelCard(card, ctx.catalog)} (${slot}) from skirmish ${skirmishIndex}`
     return `${player} pulled back a face-down ${slot} card from skirmish ${skirmishIndex}`
   },
+  CombatCardReturnedToDeck: (ev, ctx) => {
+    const player = get<string>(ev, 'player') ?? '?'
+    const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
+    return `the unseen card on skirmish ${skirmishIndex} went back on top of ${possName(ctx, player)} deck`
+  },
   CombatCardPlacedFromDeck: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
     const skirmishIndex = get<number>(ev, 'skirmishIndex') ?? '?'
