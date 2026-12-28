@@ -729,6 +729,11 @@ export interface PlayerView {
    *  an empty deck (mirrors engine `PlayerView.eventDeckTopStage`). Optional only so a view from an
    *  engine older than that field still parses; ui-browser#139. */
   eventDeckTopStage?: Stage | null
+  /** The viewer's own unused order tokens per type, `0` for a used-up type (mirrors engine
+   *  `PlayerView.unusedOrders`). Absent from an engine older than the field. */
+  unusedOrders?: MapEntry<OrderType, number>[]
+  /** The same for the viewer's own special (gold) tokens. */
+  unusedSpecialOrders?: MapEntry<OrderType, number>[]
 }
 
 // `Flow.stack`'s ordering convention (rulesEngine/docs/api-reference.md §8.2, the `Flow` record):
