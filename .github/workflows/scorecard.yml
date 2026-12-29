@@ -13,7 +13,7 @@ permissions:
 jobs:
   analysis:
     runs-on: ubuntu-latest
-    if: ${{ github.server_url == 'https://github.com' && !github.event.repository.private }}
+    if: ${{ !github.event.repository.private }}
     permissions:
       security-events: write
       id-token: write
