@@ -2,4 +2,4 @@
 # client against; see .github/workflows/ci.yml. Keep it at the engine the server runs
 # (server/.engine-ref). One non-comment line: a full SHA on rulesEngine's `main`. Renovate
 # (renovate.json) opens a PR to move it whenever `main` moves.
-169066795cfb95bc705a0daaaf08670ae983101a
+71520c6f6a018f6f357bd8346b3ee4b7eaa2a389

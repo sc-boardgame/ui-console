@@ -375,6 +375,10 @@ describe('buildBattle', () => {
       { '@kind': 'StartOfBattleForcedDestroy', abilityOwner: 'ATTACKER', heroSource: null },
       "pending forced destroy: ATTACKER's opponent chooses which of their units is destroyed",
     ],
+    [
+      { '@kind': 'ExcessUnitLoss', side: 'ATTACKER', requiredCount: 1 },
+      'pending excess units: ATTACKER chooses 1 of their unit(s) to lose',
+    ],
     [{ '@kind': 'InstallationSwapOffer', holder: 'DEFENDER' }, 'pending Infest Command Center decision from DEFENDER'],
   ])('renders the decisions that belong to no skirmish: %o', (pending, line) => {
     const base = sampleBattleView()

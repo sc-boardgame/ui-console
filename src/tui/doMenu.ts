@@ -84,6 +84,9 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       if (frame.pending['@kind'] === 'Retreat') {
         return `${base} — ${frame.pending.side} owes a retreat of ${frame.pending.requiredCount} unit(s)`
       }
+      if (frame.pending['@kind'] === 'ExcessUnitLoss') {
+        return `${base} — ${frame.pending.side} must choose ${frame.pending.requiredCount} unit(s) to lose`
+      }
       if (frame.pending['@kind'] === 'StartOfBattleForcedDestroy') {
         return `${base} — ${frame.pending.abilityOwner}'s opponent must choose a unit to destroy`
       }

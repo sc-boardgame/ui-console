@@ -720,6 +720,16 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     editable: ['unitList'],
     groupBy: ['route', 'destAreaIndex'],
   },
+  DestroyExcessUnits: {
+    type: 'DestroyExcessUnits',
+    phase: 'combat',
+    summary: 'choose which excess units are lost',
+    fields: [
+      field({ name: 'order', kind: 'orderId', prompt: 'Which order?', suggestFrom: 'view' }),
+      field({ name: 'units', kind: 'unitIdList', prompt: 'Which units are lost?', suggestFrom: 'view' }),
+    ],
+    groupBy: [],
+  },
 
   // ── Combat — Step 2 start-of-battle abilities, Step 7 pending decisions, Step 8 splash (M9) ──
   PassStartOfBattleAbilities: {

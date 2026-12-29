@@ -106,6 +106,7 @@ export const EVENT_KINDS = [
   'SkirmishResolved',
   'BattleOutcomeDetermined',
   'RetreatPending',
+  'ExcessUnitLossPending',
   'BattleConcluded',
   // Combat abilities & keywords (M9)
   'BattleWideDetectorGranted',

@@ -512,6 +512,8 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       const dest = retreatDestinationName(cmd.route, ctx)
       return `retreat ${cmd.units.length} unit(s) to ${dest} area ${cmd.destAreaIndex}`
     }
+    case 'DestroyExcessUnits':
+      return `lose ${unitListLabel(cmd.units, ctx)}`
     case 'PassStartOfBattleAbilities':
       return 'pass on start-of-battle abilities'
     case 'UseStartOfBattleAbility':

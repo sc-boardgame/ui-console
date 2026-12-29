@@ -150,6 +150,9 @@ function pendingLines(pending: PendingBattleDecision, catalog?: CatalogIndex): s
   if (pending['@kind'] === 'Retreat') {
     return [`pending retreat: ${pending.side} owes a retreat of ${pending.requiredCount} unit(s)`]
   }
+  if (pending['@kind'] === 'ExcessUnitLoss') {
+    return [`pending excess units: ${pending.side} chooses ${pending.requiredCount} of their unit(s) to lose`]
+  }
   if (pending['@kind'] === 'StartOfBattleForcedDestroy') {
     return [`pending forced destroy: ${pending.abilityOwner}'s opponent chooses which of their units is destroyed`]
   }

@@ -52,6 +52,7 @@ const EXPECTED_ROSTER = [
   'ResolveSkirmish',
   'ChooseSkirmishTarget',
   'Retreat',
+  'DestroyExcessUnits',
   'PassStartOfBattleAbilities',
   'UseStartOfBattleAbility',
   'UseConsume',
@@ -142,9 +143,9 @@ const EXPECTED_ROSTER = [
 ].sort()
 
 describe('COMMAND_SPECS', () => {
-  it('covers exactly the 119-command roster', () => {
+  it('covers exactly the 120-command roster', () => {
     expect(Object.keys(COMMAND_SPECS).sort()).toEqual(EXPECTED_ROSTER)
-    expect(EXPECTED_ROSTER).toHaveLength(119)
+    expect(EXPECTED_ROSTER).toHaveLength(120)
   })
 
   it('ALL_COMMAND_TYPES matches the same roster', () => {
