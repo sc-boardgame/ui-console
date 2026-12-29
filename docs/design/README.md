@@ -7,8 +7,8 @@ What the shipped console actually is, decomposed by concern. Complements:
   the code win — deviations are called out per chapter).
 - [`../quickstart.md`](../quickstart.md) — how to run and play.
 - The wire contract this app consumes:
-  [`server/docs/api-reference.md`](../../../server/docs/api-reference.md) (transport) and
-  [`rulesEngine/docs/api-reference.md`](../../../rulesEngine/docs/api-reference.md) (data).
+  [`server/docs/api-reference.md`](https://github.com/sc-boardgame/server/blob/HEAD/docs/api-reference.md) (transport) and
+  [`rulesEngine/docs/api-reference.md`](https://github.com/sc-boardgame/rulesEngine/blob/HEAD/docs/api-reference.md) (data).
 
 ## Chapters
 
