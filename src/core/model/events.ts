@@ -67,6 +67,8 @@ export const EVENT_KINDS = [
   'UndoPointSet',
   'UndoPointsCleared',
   'MoveUndone',
+  // The option AI_FACTIONS_LAST
+  'FactionChoiceMoved',
   // Setup & galaxy
   'SetupStepAdvanced',
   'FirstPlayerDetermined',

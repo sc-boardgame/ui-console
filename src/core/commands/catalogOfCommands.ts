@@ -1096,6 +1096,13 @@ export const COMMAND_SPECS: Record<CommandType, CommandSpec> = {
     fields: [],
     groupBy: [],
   },
+  MoveFactionChoice: {
+    type: 'MoveFactionChoice',
+    phase: 'setup',
+    summary: 'choose your faction after the others, or in your normal turn',
+    fields: [field({ name: 'last', kind: 'bool', prompt: 'Choose after the others?' })],
+    groupBy: [],
+  },
   UndepleteResourceCards: {
     type: 'UndepleteResourceCards',
     phase: 'regrouping',

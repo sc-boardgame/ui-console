@@ -186,6 +186,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   ForbiddenInScenario: (r) => TRUMP_CARD_RULES[get<string>(r, 'rule') ?? ''] ?? 'the scenario does not allow this',
   NotInTheGame: () => 'this seat is no longer in the game',
   NothingToUndo: () => 'you have no move to undo',
+  FactionChoiceNotMovable: () => 'the order of choosing factions can no longer change',
   AreaNotFriendly: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} isn't genuinely friendly (Liftoff destination)`,
 
   // Combat

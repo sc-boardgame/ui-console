@@ -268,6 +268,7 @@ export const REJECTION_KINDS = [
   'ForbiddenInScenario',
   'NotInTheGame',
   'NothingToUndo',
+  'FactionChoiceNotMovable',
 ] as const
 
 export type RejectionKind = (typeof REJECTION_KINDS)[number]

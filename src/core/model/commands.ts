@@ -645,6 +645,11 @@ export type Forfeit = Base<'Forfeit'>
 /** Takes back the player's last move, in a game with the `UNDO` option. Never among `legal-commands`;
  *  `PlayerView.undoableMoves` says whether there is one. */
 export type Undo = Base<'Undo'>
+/** Puts a seat at the end of the faction choice, or back, in a game with the `AI_FACTIONS_LAST` option.
+ *  The server sends it for AI seats. Never among `legal-commands`. */
+export interface MoveFactionChoice extends Base<'MoveFactionChoice'> {
+  last: boolean
+}
 /** Survival (`VAR-BW-200`): split the tokens your areas pay instead of conquest points. */
 export interface TakeOwedResourceTokens extends Base<'TakeOwedResourceTokens'> {
   tokens: MapEntry<ResourceType, number>[]
@@ -964,6 +969,7 @@ export type Command =
   | TakeOwedResourceTokens
   | Forfeit
   | Undo
+  | MoveFactionChoice
   | UndepleteResourceCards
   | PlaceInstallation
   | UseWarpGateRelocation

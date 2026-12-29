@@ -614,6 +614,8 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return 'forfeit the game'
     case 'Undo':
       return 'take back your last move'
+    case 'MoveFactionChoice':
+      return cmd.last ? 'choose your faction after the others' : 'choose your faction in your normal turn'
     case 'ChooseRegroupingResourceTokens':
     case 'TakeOwedResourceTokens':
       return `take ${resourceTokensLabel(cmd.tokens)}`

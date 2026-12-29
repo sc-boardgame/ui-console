@@ -127,6 +127,8 @@ export interface SetupFrame {
   pendingInstallationDecision: PendingInstallationDecision | null
   /** Scenarios (BW14): the forces still to be placed, the first of them now. */
   pendingStartingForces?: PendingStartingForce[]
+  /** Option `AI_FACTIONS_LAST`: who chooses a faction after everybody else. */
+  choosingFactionLast?: PlayerId[]
 }
 
 export interface PlanningFrame {
