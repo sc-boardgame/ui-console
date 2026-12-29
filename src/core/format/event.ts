@@ -593,6 +593,8 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const requiredCount = get<number>(ev, 'requiredCount') ?? '?'
     return `${side} owes a retreat of ${requiredCount} unit(s)`
   },
+  ExcessUnitLossPending: (ev) =>
+    `${get<string>(ev, 'side') ?? '?'} must choose ${get<number>(ev, 'requiredCount') ?? '?'} unit(s) to lose — over the area's limit`,
   BattleConcluded: (ev, ctx) => {
     const planet = get<string>(ev, 'planet') ?? '?'
     const areaIndex = get<number>(ev, 'areaIndex') ?? '?'

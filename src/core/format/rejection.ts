@@ -231,6 +231,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     return `${target ? labelUnit(target, ctx.catalog) : 'that unit'} is outside the valid target set`
   },
   NoRetreatPending: () => `nobody owes a retreat`,
+  NoExcessUnitLossPending: () => `nobody has excess units to give up`,
   RetreatUnitCountMismatch: (r) => `expected ${get<number>(r, 'expected') ?? '?'} retreating units, got ${get<number>(r, 'actual') ?? '?'}`,
   RetreatDestinationSameArea: () => `the retreat destination is the units' current area`,
 

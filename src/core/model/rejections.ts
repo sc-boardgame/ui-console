@@ -116,6 +116,7 @@ export const REJECTION_KINDS = [
   'NotAwaitingTargetChoice',
   'UnitNotAValidTarget',
   'NoRetreatPending',
+  'NoExcessUnitLossPending',
   'RetreatUnitCountMismatch',
   'RetreatDestinationSameArea',
   // Combat abilities & keywords (M9)

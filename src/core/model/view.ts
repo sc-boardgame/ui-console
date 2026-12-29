@@ -363,6 +363,13 @@ export interface PendingRetreat {
   requiredCount: number
 }
 
+/** Step 9 (`BTL-BG-260`): `side` picks which of their units over the area's limit are destroyed. */
+export interface PendingExcessUnitLoss {
+  '@kind': 'ExcessUnitLoss'
+  side: BattleSide
+  requiredCount: number
+}
+
 /** Step 2 (`BTL-BG-030`, Leg Enhancements and others): the opponent of `abilityOwner` still has to
  *  pick which of their units is destroyed. `heroSource` is set when a hero's ability asks for it. */
 export interface PendingStartOfBattleForcedDestroy {
@@ -380,6 +387,7 @@ export interface PendingInstallationSwapOffer {
 export type PendingBattleDecision =
   | PendingSkirmishResolution
   | PendingRetreat
+  | PendingExcessUnitLoss
   | PendingStartOfBattleForcedDestroy
   | PendingInstallationSwapOffer
 

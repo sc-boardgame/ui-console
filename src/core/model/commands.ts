@@ -488,6 +488,11 @@ export interface Retreat extends Base<'Retreat'> {
   route: RouteId | null
   destAreaIndex: number
 }
+/** Step 9: which of your units over the area's limit are lost, when they cannot retreat. */
+export interface DestroyExcessUnits extends Base<'DestroyExcessUnits'> {
+  order: OrderId
+  units: UnitId[]
+}
 
 // ── Combat — Step 2 start-of-battle abilities, Step 7 pending decisions, Step 8 splash (M9) ──
 export interface PassStartOfBattleAbilities extends Base<'PassStartOfBattleAbilities'> {
@@ -926,6 +931,7 @@ export type Command =
   | ResolveSkirmish
   | ChooseSkirmishTarget
   | Retreat
+  | DestroyExcessUnits
   | PassStartOfBattleAbilities
   | UseStartOfBattleAbility
   | UseConsume

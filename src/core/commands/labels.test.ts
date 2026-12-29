@@ -765,3 +765,26 @@ describe('build labels name a token payment', () => {
     expect(byToken).toBe('build terran_marine in area 0 (paying with 1 mineral token)')
   })
 })
+
+describe('labelCommand DestroyExcessUnits', () => {
+  it('names the unit and tells a hero apart from the others of its type', () => {
+    const id = (index: number) => ({ owner: 'mengsk', type: 'terran_battlecruiser', index })
+    const units = [0, 1].map((index) => ({
+      key: id(index),
+      value: { id: id(index), heroFrom: index === 0 ? { faction: 'MENGSK', stage: 'II', index: 0 } : null },
+    }))
+    const ctx: LabelCtx = { view: { state: { units } } as unknown as PlayerView }
+    const lose = (index: number) =>
+      labelCommand(
+        {
+          '@type': 'DestroyExcessUnits',
+          player: 'mengsk',
+          order: { owner: 'mengsk', type: 'MOBILIZE', special: false, index: 0 },
+          units: [id(index)],
+        },
+        ctx,
+      )
+    expect(lose(0)).toBe('lose terran_battlecruiser #0 (hero)')
+    expect(lose(1)).toBe('lose terran_battlecruiser #1')
+  })
+})
