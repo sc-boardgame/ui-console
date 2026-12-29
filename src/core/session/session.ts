@@ -82,6 +82,11 @@ export interface SessionCallbacks {
 /** The server sends the clocks within a fraction of a second of a turn change. */
 const CLOCKS_OVERDUE_MS = 1000
 
+const HOTSEAT_RETRY_MS = 2000
+
+/** Destroying one's own pieces is offered at almost any time, so it is no sign of a turn. */
+const ALWAYS_LEGAL: ReadonlySet<string> = new Set(['DestroyUnit', 'DestroyBase', 'DestroyTransport'])
+
 interface Seat {
   player: string
   token: string
@@ -99,8 +104,16 @@ interface Seat {
 export class GameSession {
   readonly client: ServerClientLike
   catalog: CatalogIndex | undefined
-  hotseatEnabled = false
 
+  private hotseat = false
+  /** Something happened since hotseat last looked for the seat that has to move. */
+  private hotseatDue = false
+  /** Number of the newest search for that seat; an older one's answer no longer counts. */
+  private hotseatSearch = 0
+  /** The newest event known on any seat. A seat's history, replayed when it is opened, is no news. */
+  private newestSeq = 0
+  /** The active seat was chosen by hand and is not shown yet. */
+  private seatPicked = false
   private readonly seats = new Map<string, Seat>()
   private activeSeatName: string | null = null
   private stream: EventStreamLike | undefined
@@ -150,6 +163,17 @@ export class GameSession {
 
   on(callbacks: SessionCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks }
+  }
+
+  /** Whether the active seat follows the turn among the held seats. */
+  get hotseatEnabled(): boolean {
+    return this.hotseat
+  }
+
+  /** Turning it on goes to the seat that has to move right away. */
+  set hotseatEnabled(on: boolean) {
+    this.hotseat = on
+    if (on && this.activeSeatName !== null) this.lookForMover()
   }
 
   get activeSeat(): string | null {
@@ -249,12 +273,23 @@ export class GameSession {
         throw err
       }
     }
+    if (this.hotseat) this.lookForMover()
     return player
   }
 
-  /** Switch the active seat: full re-bootstrap under the new token (per-seat redaction). */
+  /**
+   * Switch the active seat: full re-bootstrap under the new token (per-seat redaction). Hotseat
+   * leaves the chosen seat alone until something happens in the game.
+   */
   async setActiveSeat(player: string): Promise<void> {
     if (!this.seats.has(player)) throw new Error(`no seat token registered for "${player}"`)
+    this.hotseatDue = false
+    this.hotseatSearch++
+    this.seatPicked = this.activeSeatName !== player
+    await this.activate(player)
+  }
+
+  private async activate(player: string): Promise<void> {
     if (this.activeSeatName === player) return
     this.activeSeatName = player
     this.viewCache = undefined
@@ -304,6 +339,10 @@ export class GameSession {
     const { seq } = await this.fetchView(seat)
     if (this.closed || seat.player !== this.activeSeatName || attempt < this.bootstrapApplied) return
     this.bootstrapApplied = attempt
+    if (this.seatPicked) {
+      this.seatPicked = false
+      this.newestSeq = Math.max(this.newestSeq, seq)
+    }
     this.stream?.stop()
     // `?? 0`, never `?? seq`: a seat with no log of its own wants the history, not "from now".
     const resumeFrom = seat.retainedFromSeq ?? seat.log.lastSeq ?? 0
@@ -414,7 +453,7 @@ export class GameSession {
     try {
       const events = await seat.client.postCommand(cmd)
       for (const { seq, event } of events) this.insertEvent(seat, seq, event)
-      this.scheduleTurnCheck()
+      this.lookForMover()
       return { ok: true, events }
     } catch (err) {
       if (err instanceof RejectionError) return { ok: false, rejection: err.rejection }
@@ -530,6 +569,10 @@ export class GameSession {
   }
 
   private insertEvent(seat: Seat, seq: number, event: RedactedEvent): void {
+    if (seq > this.newestSeq) {
+      this.newestSeq = seq
+      this.hotseatDue = true
+    }
     if (!seat.log.add(seq, event)) return
     this.viewStale = true
     this.eventEpoch++
@@ -537,35 +580,54 @@ export class GameSession {
   }
 
   /**
-   * Resolve which held seat hotseat should be on, given the server's `currentPlayer`.
-   *
-   * - Named `current` (ordinary turn-based phase): trust the server directly — the
-   *   target is that player if we hold their seat, else no target.
-   * - `current === null` (SETUP and other simultaneous-action phases have no single
-   *   current player): keep the active seat if it can still act (never switch away
-   *   from a seat that has something to do), otherwise probe the other held seats
-   *   in registration order and return the first one with legal commands.
+   * The held seat that has to move; if none has, the named player's if it is held, or null. Asks
+   * the seats' legal commands, because the server's `currentPlayer` names nobody in simultaneous
+   * steps and the wrong player while somebody reacts to that player's move. Of several, the named
+   * player comes first, then the active seat, so that nobody is taken away from their own decision.
    */
   private async resolveHotseatTarget(current: string | null): Promise<string | null> {
-    if (current !== null) return this.seats.has(current) ? current : null
+    const candidates = new Set([current, this.activeSeatName, ...this.seats.keys()])
+    for (const player of candidates) {
+      if (player === null || !this.seats.has(player)) continue
+      if ((await this.legalCommandsFor(player)).some((cmd) => !ALWAYS_LEGAL.has(cmd['@type']))) return player
+    }
+    return current !== null && this.seats.has(current) ? current : null
+  }
 
-    const active = this.activeSeatName
-    if (active !== null) {
-      const activeLegal = await this.legalCommandsFor(active).catch(() => [])
-      if (activeLegal.length > 0) return active
+  /** Switches to the seat that has to move. Says whether that was another one. */
+  private async goToMover(current: string | null): Promise<boolean> {
+    const search = ++this.hotseatSearch
+    const before = this.activeSeatName
+    let target: string | null = null
+    this.hotseatDue = false
+    try {
+      target = await this.resolveHotseatTarget(current)
+      if (target === null || target === this.activeSeatName) return false
+      if (search !== this.hotseatSearch || !this.hotseat || this.closed) return false
+      this.callbacks.onNotice?.(
+        `⇄ hotseat: switching to ${target} (${target === current ? 'their turn' : 'they can act'})`,
+      )
+      await this.activate(target)
+      return true
+    } catch (err) {
+      // Unless something newer is under way, back to where it started, to try the same again.
+      if (search === this.hotseatSearch) {
+        this.hotseatDue = true
+        this.activeSeatName = before
+      }
+      throw err
     }
-    for (const player of this.seats.keys()) {
-      if (player === active) continue
-      const legal = await this.legalCommandsFor(player).catch(() => [])
-      if (legal.length > 0) return player
-    }
-    return null
+  }
+
+  private lookForMover(): void {
+    this.hotseatDue = true
+    this.scheduleTurnCheck()
   }
 
   /**
    * Debounced: after a burst of events, check whose turn it is; hotseat-switch to whoever
-   * (among held seats) can act — including during SETUP, where the server's `currentPlayer`
-   * is null; emit onTurnChange when the current player changed OR a hotseat switch happened
+   * (among held seats) has to move; emit onTurnChange when the current player changed OR a hotseat
+   * switch happened
    * (a setup switch leaves `current` at null, but the browser still needs to know the active
    * seat moved so it can reset/repopulate its view).
    */
@@ -584,18 +646,17 @@ export class GameSession {
         this.lastKnownTurn = current
         if (changed) void this.catchUpOnClocks(clocksHeard)
         let switched = false
-        if (this.hotseatEnabled) {
-          const target = await this.resolveHotseatTarget(current)
-          if (target !== null && target !== this.activeSeatName) {
-            const reason = current !== null ? 'their turn' : 'they can act'
-            this.callbacks.onNotice?.(`⇄ hotseat: switching to ${target} (${reason})`)
-            await this.setActiveSeat(target)
-            switched = true
-          }
+        try {
+          if (this.hotseat && this.hotseatDue) switched = await this.goToMover(current)
+        } finally {
+          if (changed || switched) this.callbacks.onTurnChange?.(current)
         }
-        if (changed || switched) this.callbacks.onTurnChange?.(current)
       } catch {
-        // status polling is best-effort; connection issues surface via the stream state
+        // status polling is best-effort; connection issues surface via the stream state. But the
+        // game may wait for a held seat now, and then nothing happens until hotseat finds it.
+        if (this.hotseat && this.hotseatDue && !this.closed) {
+          setTimeout(() => this.scheduleTurnCheck(), HOTSEAT_RETRY_MS)
+        }
       }
     })
   }
