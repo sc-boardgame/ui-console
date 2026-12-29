@@ -26,7 +26,7 @@ import type {
   TransportId,
   UnitId,
 } from '../model/ids.js'
-import { mapGet } from '../model/ids.js'
+import { idKey, mapGet } from '../model/ids.js'
 import type { CatalogIndex } from '../catalogIndex.js'
 import type { FieldSpec } from './catalogOfCommands.js'
 import { resourceTokensOf } from './payment.js'
@@ -229,6 +229,12 @@ function leadershipCardName(id: LeadershipCardId, ctx: LabelCtx): string {
 /** A comma-joined list of unit labels — the shape every Brood War unit-set command needs. */
 function unitListLabel(units: readonly UnitId[], ctx: LabelCtx): string {
   return units.length === 0 ? 'no units' : units.map((u) => unitLabel(u, ctx)).join(', ')
+}
+
+/** A unit up for `DestroyExcessUnits`. They all stand in one area, but a hero must be recognisable. */
+function excessUnitLabel(id: UnitId, ctx: LabelCtx): string {
+  const hero = ctx.view?.state.units.some((e) => idKey(e.key) === idKey(id) && e.value.heroFrom != null)
+  return `${labelUnit(id, ctx.catalog)}${hero ? ' (hero)' : ''}`
 }
 
 /** `"2 mineral, 1 gas"` from a resource-token map; `"no tokens"` when it is empty or all zero. */
@@ -513,7 +519,7 @@ export function labelCommand(cmd: Command, ctx: LabelCtx): string {
       return `retreat ${cmd.units.length} unit(s) to ${dest} area ${cmd.destAreaIndex}`
     }
     case 'DestroyExcessUnits':
-      return `lose ${unitListLabel(cmd.units, ctx)}`
+      return `lose ${cmd.units.map((u) => excessUnitLabel(u, ctx)).join(', ')}`
     case 'PassStartOfBattleAbilities':
       return 'pass on start-of-battle abilities'
     case 'UseStartOfBattleAbility':
