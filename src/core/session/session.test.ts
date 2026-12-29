@@ -49,6 +49,8 @@ interface FakeSetup {
   session: GameSession
   streams: { opts: StreamFactoryOptions; stopped: boolean }[]
   viewFetches: string[]
+  /** How many of the next view requests fail. */
+  failViews: number
   status: GameStatus
   postResult: () => Promise<SeqEvent[]>
   readChat: (after: number) => Promise<ChatMessage[]>
@@ -65,6 +67,7 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     session: undefined as unknown as GameSession,
     streams: [],
     viewFetches: [],
+    failViews: 0,
     status: { round: 1, phase: 'SETUP', currentPlayer: null },
     postResult: () => Promise.resolve([]),
     readChat: () => Promise.reject(new Error('no chat here')),
@@ -86,6 +89,10 @@ function makeFakes(tokenToPlayer: Record<string, string>): FakeSetup {
     getView: () => {
       if (!player) return Promise.reject(new Error('no seat'))
       state.viewFetches.push(player)
+      if (state.failViews > 0) {
+        state.failViews--
+        return Promise.reject(new Error('gone'))
+      }
       return Promise.resolve({ seq: ++seq, view: makeView(player) })
     },
     getLegalCommands: () =>
@@ -305,6 +312,136 @@ describe('GameSession', () => {
     // rather than bouncing back to (or past) player1.
     f.emit(6, { '@kind': 'SetupStepAdvanced' })
     await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+})
+
+describe('GameSession — whom hotseat goes to', () => {
+  const MOVE = () => Promise.resolve([{ '@type': 'PlaceOrder' }])
+  const NOTHING = () => Promise.resolve([])
+  const ev: RedactedEvent = { '@kind': 'OrderPlaced' } as RedactedEvent
+
+  async function twoSeats(currentPlayer: string | null): Promise<FakeSetup> {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    await f.session.addSeat('t1')
+    await f.session.addSeat('t2')
+    f.status = { round: 2, phase: 'EXECUTION', currentPlayer }
+    return f
+  }
+
+  it('goes to the mover as soon as it is turned on, without waiting for an event', async () => {
+    const f = await twoSeats('player2')
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('goes to a seat added later if that one has to move', async () => {
+    const f = makeFakes({ t1: 'player1', t2: 'player2' })
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.session.hotseatEnabled = true
+    await f.session.addSeat('t1')
+    await sleep(80)
+    await f.session.addSeat('t2')
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('goes to a held seat that reacts while the server names the other one', async () => {
+    const f = await twoSeats('player1')
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('goes to a held seat that answers a player who sits elsewhere', async () => {
+    const f = await twoSeats('someoneElse')
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('does not take a seat for the mover because it could destroy its own pieces', async () => {
+    const f = await twoSeats(null)
+    f.legalCommandsByPlayer.player1 = () => Promise.resolve([{ '@type': 'DestroyUnit' }])
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('leaves a seat picked by hand alone until something happens', async () => {
+    const f = await twoSeats('player1')
+    f.legalCommandsByPlayer.player1 = MOVE
+    f.session.hotseatEnabled = true
+    f.emit(10, ev)
+    await sleep(80)
+
+    await f.session.setActiveSeat('player2')
+    f.emit(1, ev) // the history of player2, replayed
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+
+    f.emit(11, ev)
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player1')
+  })
+
+  it('catches up with what happened while the connection was gone', async () => {
+    const f = await twoSeats('player1')
+    f.legalCommandsByPlayer.player1 = MOVE
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    f.legalCommandsByPlayer.player1 = NOTHING
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.status = { round: 2, phase: 'EXECUTION', currentPlayer: 'player2' }
+    await f.session.resync()
+    f.emit(20, ev)
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('looks again when something happens while it is still looking', async () => {
+    const f = await twoSeats('player1')
+    let answer: (commands: unknown[]) => void = () => {}
+    f.legalCommandsByPlayer.player1 = () => new Promise((resolve) => (answer = resolve))
+    f.session.hotseatEnabled = true
+    await sleep(60) // player1 is asked, and moves before the answer is there
+    const late = answer
+    f.legalCommandsByPlayer.player1 = NOTHING
+    f.legalCommandsByPlayer.player2 = MOVE
+    f.status = { round: 2, phase: 'EXECUTION', currentPlayer: 'player2' }
+    f.emit(10, ev)
+    late([{ '@type': 'PlaceOrder' }])
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player2')
+  })
+
+  it('tries the switch again when the new seat cannot be shown', async () => {
+    const f = await twoSeats('player2')
+    f.legalCommandsByPlayer.player2 = MOVE
+    const turns: string[] = []
+    f.session.on({ onTurnChange: () => turns.push(f.session.activeSeat!) })
+    f.failViews = 1
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    expect(turns).toEqual(['player1'])
+    await sleep(2100)
+    expect(turns).toEqual(['player1', 'player2'])
+    expect(f.streams.at(-1)!.stopped).toBe(false)
+  })
+
+  it('tries again when the server does not answer', async () => {
+    const f = await twoSeats(null)
+    let asked = 0
+    f.legalCommandsByPlayer.player2 = () => (asked++ === 0 ? Promise.reject(new Error('gone')) : MOVE())
+    f.session.hotseatEnabled = true
+    await sleep(80)
+    expect(f.session.activeSeat).toBe('player1')
+    await sleep(2100)
     expect(f.session.activeSeat).toBe('player2')
   })
 })
