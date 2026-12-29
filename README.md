@@ -1,4 +1,4 @@
-# sc-console
+# StarCraft: The Board Game terminal client
 
 [![CI](https://github.com/sc-boardgame/ui-console/actions/workflows/ci.yml/badge.svg)](https://github.com/sc-boardgame/ui-console/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/sc-boardgame/ui-console/actions/workflows/codeql.yml/badge.svg)](https://github.com/sc-boardgame/ui-console/security/code-scanning)
@@ -6,80 +6,80 @@
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=sc-boardgame_ui-console&metric=security_rating)](https://sonarcloud.io/summary/overall?id=sc-boardgame_ui-console)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-An interactive terminal client for the [StarCraft board-game server](https://github.com/sc-boardgame/server) — a friendly
-`curl` wrapper you can play a whole game with.
+Play a digital version of *StarCraft: The Board Game* and its *Brood War* expansion in your
+terminal. `sc-console` connects to a [`server`](https://github.com/sc-boardgame/server), shows the
+game as text and offers your legal moves as menus.
 
-## What it solves
+- See the board, players, your hand and battles, and follow events live.
+- Pick moves from menus. You never write JSON by hand.
+- Hold several seats at once and switch between them, so one person can play a whole game.
+- Use single commands with JSON output in scripts.
 
-The server speaks JSON over HTTP and SSE. That's fine for a program and miserable for a human:
-you'd have to know the shape of every command, hand-build its JSON, and read raw event frames to
-follow the game. `sc-console` closes that gap:
+The code in `src/core/` runs in Node.js and in browsers, and
+[`ui-browser`](https://github.com/sc-boardgame/ui-browser) uses it too. The terminal part is in
+`src/tui/`.
 
-- Fetches the server's **legal commands** and turns them into drill-down menus — you pick, it
-  builds the JSON. Editors open automatically for the parts the server leaves open (payments,
-  card sets, unit lists, area assignment).
-- Renders game state as readable text: board, planets, players, hand, battle, Setup progress.
-- Narrates events live over SSE, with reconnect/resume.
-- Holds several seats at once and **hotseats** between them, so one person can drive a whole game.
-- Has a non-interactive one-shot mode for scripting and CI.
+The project is split into [`rulesEngine`](https://github.com/sc-boardgame/rulesEngine) (the
+rules), [`server`](https://github.com/sc-boardgame/server) (runs one game),
+[`ui-browser`](https://github.com/sc-boardgame/ui-browser) and
+[`ui-console`](https://github.com/sc-boardgame/ui-console) (the clients) and
+[`ai`](https://github.com/sc-boardgame/ai) (computer players).
 
-The code splits into an **isomorphic core** (`src/core/` — transport, session, formatting, command
-logic, no Node-only APIs) and a **terminal frontend** (`src/tui/`). That split is why
-[`ui-browser`](https://github.com/sc-boardgame/ui-browser) can consume the same core in the browser.
+## Getting started
 
-## Quickstart
-
-Requires **Node ≥ 22** (native `fetch` + WebStreams).
+You need Node.js 22 or newer and a running [`server`](https://github.com/sc-boardgame/server), which
+prints a token for each player when it starts.
 
 ```sh
+git clone https://github.com/sc-boardgame/ui-console
+cd ui-console
 npm install
-npm run build      # tsc → dist/ (bin: sc-console → dist/main.js)
-npm test           # vitest
-npm run dev        # tsx src/main.ts — no build step
+npm run build
+node dist/main.js --base http://localhost:7070 --token <token1> --token <token2>
 ```
 
-Start a server (`cd ../server && ./gradlew run`); it prints a **seat token** per player and an
-**admin token**. Hand them to the console:
+Press Enter on an empty line to make a move when it's your turn. `board` shows the map, `play` guides
+you through the game, and `help` lists all commands.
+
+`connect save` stores the connection for next time. You can also set `SC_BASE` and `SC_SEAT_TOKENS`.
+Tokens give access to a seat, so keep them secret.
+
+### Scripting
+
+Any command after the options runs once and exits:
 
 ```sh
-node dist/main.js --base http://localhost:7070 --token <seatToken1> --token <seatToken2>
+export SC_BASE=http://localhost:7070 SC_SEAT_TOKENS=<token1>
+node dist/main.js legal --json | jq '.[0]' | node dist/main.js send -
 ```
 
-It checks health, prints a banner, resolves each token to its seat, and — holding two seats on a
-TTY — turns on hotseat. Then: press **Enter** on an empty line to act when it's your turn, `board`
-to see the map, `play` for guided mode, `help` for everything else.
-
-Connection settings also come from env vars (`SC_BASE`, `SC_SEAT_TOKENS`, `SC_ADMIN_TOKEN`) or a
-config file (`./sc-console.json` or `~/.config/sc-console/config.json`); flags win over env, env
-wins over the file. Run `connect save` in the REPL to write the current connection out. Tokens are
-secrets — the file is written `0600`. With zero tokens the console still starts in read-only mode.
-
-Any subcommand skips the REPL entirely:
+## Development
 
 ```sh
-sc-console legal --json --seat player1 | jq '.[0]' | sc-console send - --seat player1
+npm run dev             # run from source, without a build
+npm run lint
+npm test
 ```
 
-## Docs
+Some tests compare this client with the rules engine and need a checkout of
+[`rulesEngine`](https://github.com/sc-boardgame/rulesEngine) next to this one, at the version in
+[`.engine-ref`](.engine-ref).
 
-- [`docs/quickstart.md`](docs/quickstart.md) — checkout to playing a game, with real outputs:
-  the REPL, hotseat, the full command table, one-shot scripting, and admin flows.
-- [`docs/design/`](docs/design/README.md) — the as-built design reference, one chapter per
-  concern (architecture, transport/SSE, session & state, commands, formatting, TUI, drift alarm,
-  tests).
-- The wire contract this app consumes:
-  [`server/docs/api-reference.md`](https://github.com/sc-boardgame/server/blob/HEAD/docs/api-reference.md) and
-  [`rulesEngine/docs/api-reference.md`](https://github.com/sc-boardgame/rulesEngine/blob/HEAD/docs/api-reference.md).
+## Documentation
 
-## Releasing
+- [`docs/quickstart.md`](docs/quickstart.md): from checkout to playing, with all commands.
+- [`docs/design/`](docs/design/README.md): how the client works, chapter by chapter.
+- The [server API](https://github.com/sc-boardgame/server/blob/HEAD/docs/api-reference.md) and the
+  [engine's data](https://github.com/sc-boardgame/rulesEngine/blob/HEAD/docs/api-reference.md) this
+  client uses.
 
-This repo is never released on its own; it ships inside `ui-browser`, which pins it through
-`.console-ref`. Renovate keeps `.engine-ref` current through `fix(deps)` PRs. If that PR is red,
-the engine's wire contract changed, and this repo needs a fix before `ui-browser` can take it. See
-[the cross-repo release
-guide](https://github.com/sc-boardgame/manager/blob/master/docs/releasing.md).
+## Contributing
+
+Bug reports and pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). Report
+security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[AGPL-3.0-or-later](LICENSE). Unofficial fan project, not affiliated with Blizzard
-Entertainment or Fantasy Flight Games; see [NOTICE](NOTICE).
+[AGPL-3.0-or-later](LICENSE). This is an unofficial fan project, not affiliated with Blizzard
+Entertainment or Fantasy Flight Games. Game artwork, card text and rules belong to their owners
+and are not covered by the license; see [NOTICE](NOTICE).
