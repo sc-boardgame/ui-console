@@ -413,6 +413,10 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   UndoPointsCleared: () => 'the moves so far can no longer be undone',
   MoveUndone: (ev, ctx) => `${who(ctx, get<string>(ev, 'player') ?? '?')} undid the last move`,
 
+  // The option AI_FACTIONS_LAST
+  FactionChoiceMoved: (ev, ctx) =>
+    `${who(ctx, get<string>(ev, 'player') ?? '?')} ${get<boolean>(ev, 'last') ? 'will choose a faction after the others' : 'will choose a faction in the normal turn'}`,
+
   // Setup & galaxy
   SetupStepAdvanced: (ev) => `setup step advanced to ${get<string>(ev, 'step') ?? '?'}`,
   FirstPlayerDetermined: (ev) => `${get<string>(ev, 'player') ?? '?'} was randomly determined to go first`,
