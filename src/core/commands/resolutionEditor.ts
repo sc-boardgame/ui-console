@@ -44,7 +44,7 @@ import type { CatalogIndex } from '../catalogIndex.js'
 import type { Cost, EventCardDefJson, EventCardEffectJson, EventCardEffectKind } from '../model/catalog.js'
 import { labelCost, labelLeadershipCard, labelRoute, labelUnit } from '../format/idLabels.js'
 import { groupThousands } from '../format/numbers.js'
-import { labelEventCardForViewer } from './labels.js'
+import { destroyedLabel, labelEventCardForViewer } from './labels.js'
 import {
   costHintLine,
   discountPayment,
@@ -91,6 +91,8 @@ export function capNoticeLine(list: OptionList<unknown>): string | undefined {
 export interface AreaChoice {
   planet: PlanetId
   areaIndex: number
+  /** Only for a unit gift: your own units it takes the place of there. */
+  destroyed?: UnitId[]
   label: string
 }
 
@@ -259,7 +261,7 @@ export interface TokensAndTechnologyChoice {
 // ── selections (what the frontend collects) ──────────────────────────────────
 
 export type ResolutionSelection =
-  | { kind: 'gainUnits'; optionIndex: number; planet: PlanetId; areaIndex: number }
+  | { kind: 'gainUnits'; optionIndex: number; planet: PlanetId; areaIndex: number; destroyed?: UnitId[] }
   | { kind: 'gainTransports'; routes: RouteId[] }
   | { kind: 'depleteAreas'; areas: AreaResourceCardId[] }
   | { kind: 'undepleteArea'; area: AreaResourceCardId | null }
@@ -298,6 +300,7 @@ export function toResolution(model: ResolutionModel, selection: ResolutionSelect
         optionIndex: selection.optionIndex,
         planet: selection.planet,
         areaIndex: selection.areaIndex,
+        ...(selection.destroyed?.length ? { destroyed: selection.destroyed } : {}),
       }
     case 'gainTransports':
       return { '@kind': 'GainTransportsChoice', routes: selection.routes }
@@ -379,6 +382,7 @@ export function selectionFrom(candidate: EventCardResolution): ResolutionSelecti
         optionIndex: candidate.optionIndex,
         planet: candidate.planet,
         areaIndex: candidate.areaIndex,
+        ...(candidate.destroyed?.length ? { destroyed: candidate.destroyed } : {}),
       }
     case 'GainTransportsChoice':
       return { kind: 'gainTransports', routes: [...candidate.routes] }
@@ -883,9 +887,18 @@ function giftDestinations(candidates: readonly EventCardResolution[], ctx: Resol
   const rows: AreaChoice[] = []
   for (const c of candidates) {
     if (c['@kind'] !== 'GainUnitsChoice') continue
-    rows.push({ planet: c.planet, areaIndex: c.areaIndex, label: areaLabel(c.planet, c.areaIndex, ctx) })
+    const area = { planet: c.planet, areaIndex: c.areaIndex, label: areaLabel(c.planet, c.areaIndex, ctx) }
+    const destroyed = c.destroyed ?? []
+    rows.push(
+      destroyed.length === 0
+        ? area
+        : { ...area, destroyed, label: `${area.label}, destroying ${destroyedLabel(destroyed, ctx)}` },
+    )
   }
-  return cappedList(distinctBy(rows, (r) => `${r.planet}|${r.areaIndex}`), 'placements')
+  return cappedList(
+    distinctBy(rows, (r) => [r.planet, r.areaIndex, ...(r.destroyed ?? []).map(idKey)].join('|')),
+    'placements',
+  )
 }
 
 function transportRoutes(candidates: readonly EventCardResolution[], ctx: ResolutionCtx): OptionList<RouteChoice> {

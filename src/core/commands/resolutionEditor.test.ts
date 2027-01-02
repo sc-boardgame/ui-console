@@ -82,6 +82,11 @@ describe('toResolution / selectionFrom', () => {
       model: 'gainUnits',
       wire: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 },
     },
+    {
+      name: 'GainUnitsChoice (in the place of a unit)',
+      model: 'gainUnits',
+      wire: { '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2, destroyed: [unit] },
+    },
     { name: 'GainTransportsChoice', model: 'gainTransports', wire: { '@kind': 'GainTransportsChoice', routes: [1, 4] } },
     { name: 'DepleteAreasChoice', model: 'depleteAreas', wire: { '@kind': 'DepleteAreasChoice', areas: [area] } },
     { name: 'UndepleteAreaChoice (chosen)', model: 'undepleteArea', wire: { '@kind': 'UndepleteAreaChoice', area } },
@@ -236,6 +241,30 @@ describe('resolutionModelsFor', () => {
     // Duplicate (planet, area) pairs collapse — the cross product's optionIndex axis is separate.
     expect(model.destinations.total).toBe(2)
     expect(model.destinations.items.map((d2) => d2.label)).toEqual(['Char area 0', 'Char area 1'])
+  })
+
+  it('GainUnits: an area is offered once for each unit the gift can take the place of', () => {
+    const d = def([{ kind: 'GainUnits', options: [{ units: [{ unit: 'terran_marine', count: 2 }] }] }])
+    const marine = (index: number) => ({ owner: 'player1', type: 'terran_marine', index })
+    const gift = { '@kind': 'GainUnitsChoice' as const, optionIndex: 0, planet: 'char', areaIndex: 0 }
+    const candidates: EventCardResolution[] = [
+      { ...gift, destroyed: [marine(3)] },
+      { ...gift, destroyed: [marine(7)] },
+      { ...gift, areaIndex: 1, destroyed: [] },
+    ]
+    const [model] = resolutionModelsFor(20, d, candidates, { catalog: catalogOf([d]) })
+    if (model?.kind !== 'gainUnits') throw new Error('expected gainUnits')
+    expect(model.destinations.items.map((d2) => d2.label)).toEqual([
+      'Char area 0, destroying Marine #3',
+      'Char area 0, destroying Marine #7',
+      'Char area 1',
+    ])
+    expect(model.destinations.items.map((d2) => d2.destroyed)).toEqual([[marine(3)], [marine(7)], undefined])
+  })
+
+  it('leaves `destroyed` out where nothing is destroyed: an older server refuses the field', () => {
+    const offered: EventCardResolution = { '@kind': 'GainUnitsChoice', optionIndex: 0, planet: 'char', areaIndex: 1, destroyed: [] }
+    expect(toResolution({ kind: 'gainUnits' } as ResolutionModel, selectionFrom(offered))).not.toHaveProperty('destroyed')
   })
 
   it('GainUnitsOrTransports yields TWO branch models — one per printed OR-branch', () => {

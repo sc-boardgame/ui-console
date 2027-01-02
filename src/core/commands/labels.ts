@@ -231,6 +231,17 @@ function unitListLabel(units: readonly UnitId[], ctx: LabelCtx): string {
   return units.length === 0 ? 'no units' : units.map((u) => unitLabel(u, ctx)).join(', ')
 }
 
+/** Units destroyed for others of their type: where each stands is what tells them apart. */
+export function destroyedLabel(units: readonly UnitId[], ctx: LabelCtx): string {
+  return units
+    .map((id) => {
+      const unit = mapGet(ctx.view?.state.units, id)
+      const at = unit ? unitArea(unit) : undefined
+      return at ? `${labelUnit(id, ctx.catalog)} on ${areaName(at.planet, at.areaIndex, ctx)}` : labelUnit(id, ctx.catalog)
+    })
+    .join(', ')
+}
+
 /** A unit up for `DestroyExcessUnits`. They all stand in one area, but a hero must be recognisable. */
 function excessUnitLabel(id: UnitId, ctx: LabelCtx): string {
   const hero = ctx.view?.state.units.some((e) => idKey(e.key) === idKey(id) && e.value.heroFrom != null)
@@ -310,7 +321,10 @@ function routeListLabel(routes: readonly RouteId[], ctx: LabelCtx): string {
 export function describeResolution(res: EventCardResolution, ctx: LabelCtx): string {
   switch (res['@kind']) {
     case 'GainUnitsChoice':
-      return `gain option ${res.optionIndex + 1} in ${areaName(res.planet, res.areaIndex, ctx)}`
+      return (
+        `gain option ${res.optionIndex + 1} in ${areaName(res.planet, res.areaIndex, ctx)}` +
+        (res.destroyed?.length ? `, destroying ${destroyedLabel(res.destroyed, ctx)}` : '')
+      )
     case 'GainTransportsChoice':
       return `gain transports on ${res.routes.map((r) => routeLabel(r, ctx)).join(', ') || 'no route'}`
     case 'DepleteAreasChoice':

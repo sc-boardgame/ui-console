@@ -41,7 +41,7 @@ import {
   toResolution,
 } from '../core/commands/resolutionEditor.js'
 import { labelEventCardForViewer } from '../core/commands/labels.js'
-import type { OptionList, ResolutionModel, ResolutionSelection } from '../core/commands/resolutionEditor.js'
+import type { AreaChoice, OptionList, ResolutionModel, ResolutionSelection } from '../core/commands/resolutionEditor.js'
 import {
   cardSetChoices,
   recoverableCardChoices,
@@ -352,14 +352,14 @@ async function askInt(message: string, fallback: number): Promise<Cancelable<num
 async function askArea(
   ctx: ReplContext,
   message: string,
-  list: OptionList<{ planet: PlanetId; areaIndex: number; label: string }>,
+  list: OptionList<AreaChoice>,
   seed: { planet: PlanetId; areaIndex: number } | undefined,
-): Promise<Cancelable<{ planet: PlanetId; areaIndex: number }>> {
+): Promise<Cancelable<Omit<AreaChoice, 'label'>>> {
   const sel = await pickFrom(
     ctx,
     message,
     list,
-    list.items.map((d) => ({ name: d.label, value: { planet: d.planet, areaIndex: d.areaIndex } })),
+    list.items.map((d) => ({ name: d.label, value: { planet: d.planet, areaIndex: d.areaIndex, destroyed: d.destroyed } })),
   )
   if (sel === CANCEL) return CANCEL
   if ('pick' in sel) return sel.pick
