@@ -295,6 +295,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     `that card choice doesn't fit: name one of this order's purchased tech cards for "take to hand", or none at all for "draw an event card"`,
   NotASpecialOrder: () => `the one-resource discount is only available on a special (gold) order`,
   SpecialDiscountAlreadyUsed: () => `this special order has already claimed its one-resource discount`,
+  SpecialDiscountNotForWorkers: () => `a special order's discount doesn't cover workers`,
   InsufficientResearchModules: (r) =>
     `you have ${get<number>(r, 'owned') ?? '?'} R&D module(s) — you may have at most that many special orders placed this round`,
   ModuleSpaceExhausted: (r) => `your faction sheet has ${get<number>(r, 'limit') ?? '?'} module spaces and they're all full`,
