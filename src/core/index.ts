@@ -178,6 +178,7 @@ export { buildLegalCommands } from './format/legalcmd.js'
 // -- Formatters (status line, events, rejections) ---------------------------------------------
 export { formatStatusLine, subFrameLabel } from './format/status.js'
 export type { StatusExtra } from './format/status.js'
+export { lossReason } from './format/lossReason.js'
 export { EVENT_FORMATTERS, missingEventFormatters, formatEvent } from './format/event.js'
 // FmtCtx is DECLARED in format/event.ts (rejection.ts only re-exports it) — export it from the
 // one declaring module to avoid a duplicate-symbol conflict.

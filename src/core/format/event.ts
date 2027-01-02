@@ -32,7 +32,8 @@ import type {
 import type { AreaResourceCardId, EventCardId } from '../model/ids.js'
 import type { LeadershipCardIdJson } from '../model/catalog.js'
 import { UNPLAYED_OVERMIND } from '../model/scenarios.js'
-import type { ScenarioItemPlace } from '../model/view.js'
+import type { ScenarioItemPlace, UnitLossCause } from '../model/view.js'
+import { lossReason } from './lossReason.js'
 import { labelVictory } from './victory.js'
 
 export interface FmtCtx {
@@ -322,7 +323,12 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   UnitDestroyed: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
     const unit = get<UnitId>(ev, 'unit')
-    return `${unit ? labelUnit(unit, ctx.catalog) : 'a unit'} (${who(ctx, player)}) was destroyed`
+    const reason = lossReason(get<UnitLossCause>(ev, 'cause'), {
+      catalog: ctx.catalog,
+      unit,
+      whose: (id) => possName(ctx, id),
+    })
+    return `${unit ? labelUnit(unit, ctx.catalog) : 'a unit'} (${who(ctx, player)}) was destroyed${reason ? ` ${reason}` : ''}`
   },
   BaseDestroyed: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
@@ -685,11 +691,11 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
   SplashCasualtyResolved: (ev, ctx) => {
     const resolved = get<{ '@kind': string; side?: string; card?: number }>(ev, 'resolved')
     const returned = get<boolean>(ev, 'returnedToTechnologyDeck') ?? false
-    if (!resolved) return 'a splash casualty resolved'
+    if (!resolved) return 'splash damage is settled'
     const side = resolved.side ?? '?'
-    const detail = resolved['@kind'] === 'CardTriggered' && resolved.card != null ? ` (${labelCard(resolved.card, ctx.catalog)})` : ''
+    const source = resolved['@kind'] === 'CardTriggered' && resolved.card != null ? labelCard(resolved.card, ctx.catalog) : 'Nuke'
     const deckNote = returned ? ' — returned to technology deck' : ''
-    return `a splash casualty triggered by ${side}${detail} resolved${deckNote}`
+    return `the splash damage from ${source} (${side}) is settled${deckNote}`
   },
 
   // Research & technology (M10.2/M10.4)
