@@ -322,6 +322,8 @@ export interface Skirmish {
    * from `SkirmishCardsRevealed`; empty before the reveal. Public once cards are revealed.
    */
   revealedFinalHealth: MapEntry<BattleSide, number>[]
+  /** Its counterpart, each side's final attack. Absent from a server on an older engine. */
+  revealedFinalAttack?: MapEntry<BattleSide, number>[]
 }
 
 /**
@@ -454,7 +456,26 @@ export interface BattleFrame {
    * resolve; settled (attacker's first) once every skirmish has resolved, before Step 8 opens.
    */
   triggeredCollateralDamage: TriggeredCollateralDamage[]
+  /** Every unit destroyed so far this battle, and why. Absent from a server on an older engine. */
+  losses?: MapEntry<UnitId, UnitLossCause>[]
 }
+
+/** `engine.state.UnitLossCause`: why a unit was destroyed. {@link lossReason} puts it into words. */
+export type UnitLossCause =
+  | {
+      '@kind': 'SkirmishHit'
+      skirmishIndex: number
+      by: UnitId
+      attack: number
+      health: number
+      /** The front-line unit `by` couldn't attack, when a supporting unit died in its place. */
+      insteadOf: UnitId | null
+    }
+  | { '@kind': 'SplashDamage'; by: PlayerId; card: CardId | null }
+  | { '@kind': 'CardEffect'; by: PlayerId; card: CardId | null; unit: UnitId | null }
+  | { '@kind': 'CouldNotLeave'; obstacle: 'NO_AREA' | 'AREA_FULL' | 'AREA_RESTRICTED' }
+  | { '@kind': 'OverUnitLimit' }
+  | { '@kind': 'GivenUp'; forNewUnits: boolean }
 
 /** `engine.state.TriggeredCollateralDamage`: one triggered grant; `side`'s controller chooses. */
 export interface TriggeredCollateralDamage {

@@ -338,7 +338,7 @@ describe('M9 combat-abilities event formatters — spot checks', () => {
       resolved: { '@kind': 'CardTriggered', side: 'ATTACKER', card: 9 },
       returnedToTechnologyDeck: true,
     }
-    expect(formatEvent(ev, ctx(null))).toBe('a splash casualty triggered by ATTACKER (#9) resolved — returned to technology deck')
+    expect(formatEvent(ev, ctx(null))).toBe('the splash damage from #9 (ATTACKER) is settled — returned to technology deck')
   })
 
   it('PlayAreaTechnologyReturnedToDeck — own viewer', () => {
