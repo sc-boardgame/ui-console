@@ -172,6 +172,7 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
     const base = get<BaseId>(r, 'base')
     return `${base ? labelBase(base) : 'that base'} isn't on the active planet (${pname(ctx, get<string>(r, 'activePlanet') ?? '?')})`
   },
+  NoUnitMovedYet: () => 'a base can only lift off after you have moved a unit with this order',
   AreaHeldByTeammate: (r, ctx) => `${pname(ctx, get<string>(r, 'planet') ?? '?')}/area ${get<number>(r, 'areaIndex') ?? '?'} belongs to your teammate`,
   FactionNotInScenario: (r) => `${get<string>(r, 'faction') ?? '?'} is not in this scenario`,
   StartingTransportMismatch: (r) =>
