@@ -53,11 +53,11 @@ export function contextBanner(view: PlayerView, catalog?: CatalogIndex): string 
       return `Build order on ${planetName(catalog, frame.planet)} — step ${frame.step} (built ${frame.unitsBuilt})${discount}${free} · pass advances`
     }
     case 'ResearchFrame': {
-      // M10.2: a Research order's own sub-step cursor. At SPECIAL_CAPABILITY the step is
-      // mandatory — `PassResearchStep` is refused there with `WrongResearchStep` — worth saying
+      // M10.2: a Research order's own sub-step cursor. Only TECHNOLOGY can be passed —
+      // `PassResearchStep` is refused elsewhere with `WrongResearchStep` — worth saying
       // up front rather than letting the player discover it via a rejection.
       const base = `Research order on ${planetName(catalog, frame.planet)} — step ${frame.step}`
-      return frame.step === 'SPECIAL_CAPABILITY' ? `${base} (mandatory — passing is refused here)` : base
+      return frame.step !== 'TECHNOLOGY' ? `${base} (mandatory — passing is refused here)` : base
     }
     case 'DefendFrame':
       // BW6, and BW11's Fortified Position from Regrouping Step 8 — `player` says whose it is.

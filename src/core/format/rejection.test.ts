@@ -147,8 +147,13 @@ describe('iteration 5 — Research rejection messages (M10.2/M10.4)', () => {
   })
 
   it('WrongResearchStep — ordinary step carries no extra note', () => {
-    const r: Rejection = { '@kind': 'WrongResearchStep', actual: 'COMBAT_CARDS', rule: 'RCH_BG_020' }
-    expect(formatRejection(r, ctx)[1]).toBe("that command doesn't belong to the current research step (currently COMBAT_CARDS)")
+    const r: Rejection = { '@kind': 'WrongResearchStep', actual: 'TECHNOLOGY', rule: 'RCH_BG_020' }
+    expect(formatRejection(r, ctx)[1]).toBe("that command doesn't belong to the current research step (currently TECHNOLOGY)")
+  })
+
+  it('WrongResearchStep — COMBAT_CARDS says the cards must be drawn', () => {
+    const r: Rejection = { '@kind': 'WrongResearchStep', actual: 'COMBAT_CARDS', rule: 'RCH_BG_040' }
+    expect(formatRejection(r, ctx)[1]).toContain('the combat cards must be drawn')
   })
 
   it('WrongResearchStep — SPECIAL_CAPABILITY adds the mandatory/not-declinable note', () => {
