@@ -272,9 +272,14 @@ export const REJECTION_MESSAGES: Record<string, (r: Rejection, ctx: FmtCtx) => s
   },
   WrongResearchStep: (r) => {
     const actual = get<string>(r, 'actual') ?? '?'
-    // PassResearchStep is refused at SPECIAL_CAPABILITY — it's that order's own mandatory
-    // either/or choice (SPO-BG-090), not declinable, unlike COMBAT_CARDS/TECHNOLOGY.
-    const mandatoryNote = actual === 'SPECIAL_CAPABILITY' ? ' — that choice is mandatory, not declinable' : ''
+    // PassResearchStep is refused at both: the Combat cards must be drawn (RCH-BG-040), and the
+    // special order's either/or choice must be made (SPO-BG-090). Only TECHNOLOGY can be declined.
+    const mandatoryNote =
+      actual === 'SPECIAL_CAPABILITY'
+        ? ' — that choice is mandatory, not declinable'
+        : actual === 'COMBAT_CARDS'
+          ? ' — the combat cards must be drawn'
+          : ''
     return `that command doesn't belong to the current research step (currently ${actual})${mandatoryNote}`
   },
   TechnologyNotInDeck: (r) => `${get<string>(r, 'techName') ?? 'that technology'} isn't in your technology deck`,

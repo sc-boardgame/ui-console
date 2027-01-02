@@ -185,6 +185,8 @@ export interface BuildFrame {
   builtThisOrder: UnitId[]
   /** Brood War (BW10.11, Make Do With Little): this order's one free worker/transport is spent. */
   freeBuildUsed: boolean
+  /** Workers and transports built this order. Absent from an engine older than `EXEC-BG-055`. */
+  workersAndTransportsBuilt?: number
 }
 
 /**
@@ -785,6 +787,9 @@ export interface PlayerView {
   unusedSpecialOrders?: MapEntry<OrderType, number>[]
   /** How many of their last moves the viewer may take back. Absent from an engine older than `Undo`. */
   undoableMoves?: number
+  /** The viewer's open Build or Mobilize order has done nothing yet, so ending it draws an Event card
+   *  (`EXEC-BG-055`). Absent from an engine older than the rule. */
+  endingOrderDrawsEventCard?: boolean
 }
 
 // `Flow.stack`'s ordering convention (rulesEngine/docs/api-reference.md §8.2, the `Flow` record):
