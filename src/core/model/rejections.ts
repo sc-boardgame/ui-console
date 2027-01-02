@@ -84,6 +84,7 @@ export const REJECTION_KINDS = [
   'UnitAlreadyMovedThisOrder',
   'RaceLacksAbility',
   'BaseNotOnActivePlanet',
+  'NoUnitMovedYet',
   'AreaNotFriendly',
   'AreaHeldByTeammate',
   // Combat
