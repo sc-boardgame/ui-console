@@ -149,6 +149,7 @@ export const REJECTION_KINDS = [
   'InvalidTechCardChoice',
   'NotASpecialOrder',
   'SpecialDiscountAlreadyUsed',
+  'SpecialDiscountNotForWorkers',
   'InsufficientResearchModules',
   'ModuleSpaceExhausted',
   // Printed physical-component caps (RuleId.UNIT_BG_050), distinct from ModuleSpaceExhausted's
