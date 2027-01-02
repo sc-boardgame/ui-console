@@ -38,6 +38,7 @@ export const REJECTION_KINDS = [
   'AreaOccupiedByEnemy',
   'NoFriendlyUnitInArea',
   'BaseAlreadyOnPlanet',
+  'TeamWouldHoldEveryArea',
   'BaseAlreadyBuiltThisOrder',
   'RouteNotConnected',
   'TransportAlreadyOnRoute',
@@ -103,6 +104,7 @@ export const REJECTION_KINDS = [
   'SkirmishAlreadyHasStandardCard',
   'SkirmishStandardCardMissing',
   'SkirmishStandardCardFromDeck',
+  'MindControlledUnitUsesOwnersDeck',
   'SkirmishAlreadyHasReinforcementCard',
   'CombatCardSlotEmpty',
   // rulesEngine 22e273e (RCH_BG_080 gap-fix): PlaceCombatCardFromDeck/UseAdaptiveStrategy found no

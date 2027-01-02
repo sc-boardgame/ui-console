@@ -260,6 +260,8 @@ export interface RegroupingFrame {
   pendingFreeUnitPlacement: PendingFreeUnitPlacement | null
   /** Psi-Disruptor: the planet choice, then the opponents' retreat queue. */
   pendingPsiDisruptor: PendingPsiDisruptor | null
+  /** Who may execute one more Event card, after taking Versatile Strategy with Informant. Absent from a server on an older engine. */
+  extraEventCardExecution?: PlayerId | null
   /** Every Leadership card revealed at this Regrouping phase's Step 5. */
   leadershipCardsRevealedThisPhase: LeadershipCardId[]
   /** Players owing a post-reveal Stage III choice (`UseReturnToAiur` / `UseUltimateSacrifice`). */
@@ -326,6 +328,8 @@ export interface Skirmish {
   revealedFinalHealth: MapEntry<BattleSide, number>[]
   /** Its counterpart, each side's final attack. Absent from a server on an older engine. */
   revealedFinalAttack?: MapEntry<BattleSide, number>[]
+  /** The sides whose reinforcement card stays in effect. Absent from a server on an older engine. */
+  eligibleReinforcements?: BattleSide[]
 }
 
 /**
@@ -354,6 +358,8 @@ export interface PendingSkirmishResolution {
   /** Brood War (`KEY-BW-270`): which side is being offered a Recharge. Its own slot, because a
    *  Recharge offer clears any ability pause rather than nesting inside one. */
   awaitingRechargeChoice: BattleSide | null
+  /** The card ability a pending withdrawal interrupts. Absent from a server on an older engine. */
+  withdrawalAbility?: AbilityPause | null
 }
 
 /** Which Step 7 keyword parked the skirmish (`engine.state.PendingBattleDecision.AbilityPause`). */
@@ -403,7 +409,7 @@ export type PendingBattleDecision =
  * extra-casualty obligation (`ExtraCasualty`), M9.7's `KEY-BG-140`/`170`.
  */
 export type TriggeredSplash =
-  | { '@kind': 'CardTriggered'; side: BattleSide; card: CardId }
+  | { '@kind': 'CardTriggered'; side: BattleSide; card: CardId; owner?: PlayerId }
   | { '@kind': 'ExtraCasualty'; side: BattleSide }
 
 /**

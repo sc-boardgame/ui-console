@@ -390,6 +390,12 @@ export const EVENT_FORMATTERS: Record<string, (ev: RedactedEvent, ctx: FmtCtx) =
     const list = cards.length > 0 ? `: ${cards.map((c) => labelEventCard(c, ctx.catalog)).join(', ')}` : ''
     return `${who(ctx, player)} discarded ${cards.length} unexecuted event card(s)${list}`
   },
+  ExtraEventCardExecutionChanged: (ev, ctx) => {
+    const player = who(ctx, get<string>(ev, 'player') ?? '?')
+    return get<boolean>(ev, 'available')
+      ? `${player} may execute one more event card (Versatile Strategy)`
+      : `${player} had the last chance to execute an event card this round`
+  },
   HandLimitExceeded: (ev, ctx) => `${whoIs(ctx, get<string>(ev, 'player') ?? '?')} over the combat-card hand limit`,
   CombatCardsDiscarded: (ev, ctx) => {
     const player = get<string>(ev, 'player') ?? '?'
