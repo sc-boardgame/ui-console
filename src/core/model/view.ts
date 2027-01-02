@@ -623,6 +623,9 @@ export interface Player {
   /** BW11 (`LEAD-BW-050`): revealed cards whose effect applies in a later phase (Subtle
    *  Influence, Deathblow, Terran Civilization), until the engine expires them. Public. */
   armedLeadershipCards: MapEntry<LeadershipCardId, ArmedLeadershipEffect>[]
+  /** What left the game for good: gold order tokens (`VAR-BW-170`) and destroyed bases. The bases
+   *  are counted in every game, but only Survival (`VAR-BW-200`) lowers the base limit by them. */
+  lostComponents?: { specialOrders: MapEntry<OrderType, number>[]; bases: number }
 }
 
 /** `engine.state.ArmedLeadershipEffect` (BW11). */
