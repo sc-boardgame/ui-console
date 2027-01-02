@@ -151,7 +151,14 @@ export type Upgrade =
  * `PurchaseBuildingOrModuleChoice.upgrade` reuses the existing {@link Upgrade} union verbatim.
  */
 export type EventCardResolution =
-  | { '@kind': 'GainUnitsChoice'; optionIndex: number; planet: PlanetId; areaIndex: number }
+  | {
+      '@kind': 'GainUnitsChoice'
+      optionIndex: number
+      planet: PlanetId
+      areaIndex: number
+      /** Your own units destroyed so that the gift fits. Servers from before the rule neither send nor take it. */
+      destroyed?: UnitId[]
+    }
   | { '@kind': 'GainTransportsChoice'; routes: RouteId[] }
   | { '@kind': 'DepleteAreasChoice'; areas: AreaResourceCardId[] }
   | { '@kind': 'UndepleteAreaChoice'; area: AreaResourceCardId | null }

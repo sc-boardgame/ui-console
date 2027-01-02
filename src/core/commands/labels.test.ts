@@ -278,6 +278,18 @@ describe('describeResolution', () => {
     expect(describeResolution({ '@kind': 'GainUnitsChoice', optionIndex: 1, planet: 'char', areaIndex: 2 }, ctx)).toBe(
       'gain option 2 in Char area 2',
     )
+    expect(
+      describeResolution(
+        {
+          '@kind': 'GainUnitsChoice',
+          optionIndex: 1,
+          planet: 'char',
+          areaIndex: 2,
+          destroyed: [{ owner: 'player1', type: 'terran_marine', index: 3 }],
+        },
+        ctx,
+      ),
+    ).toMatch(/^gain option 2 in Char area 2, destroying .*#3$/)
     expect(describeResolution({ '@kind': 'UndepleteAreaChoice', area: null }, ctx)).toBe('undeplete nothing')
     expect(
       describeResolution(
