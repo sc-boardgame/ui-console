@@ -52,6 +52,7 @@ export const EVENT_KINDS = [
   'EventCardDrawnForImmediateExecution',
   'EventCardExecuted',
   'EventCardsDiscardedUnexecuted',
+  'ExtraEventCardExecutionChanged',
   'HandLimitExceeded',
   'CombatCardsDiscarded',
   'HandLimitSatisfied',

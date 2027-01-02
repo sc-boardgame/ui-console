@@ -637,6 +637,22 @@ function nestedCandidates(
   return matching.length > 0 ? matching : all
 }
 
+/** Several "The End Draws Near" played together give one benefit, so only one of them is resolved. */
+function anotherGivesTheBenefit(
+  commands: readonly { '@type': string }[],
+  cards: readonly EventCardId[],
+  card: EventCardId,
+  type: string,
+  ctx: ResolutionCtx,
+): boolean {
+  const endDrawsNear = (id: EventCardId) =>
+    (ctx.catalog?.eventCardDef(id)?.effects ?? []).some((e) => e.kind === 'OffersConquestPointOrExecutesAnotherEventCard')
+  return (
+    endDrawsNear(card) &&
+    cards.some((other) => other !== card && endDrawsNear(other) && candidateResolutionsFor(commands, cards, other, type).length > 0)
+  )
+}
+
 /**
  * The next card the resolution editor must ask about, or `undefined` once every card is answered.
  * `done` lists the cards already answered (in order); `cmd` carries their answers. Cards whose
@@ -658,6 +674,7 @@ export function nextResolutionStep(
       executedBy === undefined
         ? candidateResolutionsFor(commands, cards, card, cmd['@type'])
         : nestedCandidates(commands, cmd, executedBy, card)
+    if (executedBy === undefined && candidates.length === 0 && anotherGivesTheBenefit(commands, cards, card, cmd['@type'], ctx)) continue
     const models = resolutionModelsFor(card, ctx.catalog?.eventCardDef(card), candidates, ctx)
     if (models.length === 1 && models[0]!.kind === 'none') continue
     return executedBy === undefined ? { card, candidates, models } : { card, executedBy, candidates, models }

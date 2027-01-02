@@ -883,6 +883,10 @@ describe('Brood War events', () => {
     expect(say({ '@kind': 'UndoPointSet', player: 'kerrigan' })).toBe('you can undo this move')
     expect(say({ '@kind': 'UndoPointsCleared' })).toBe('the moves so far can no longer be undone')
     expect(say({ '@kind': 'FactionChoiceMoved', player: 'raynor', last: true })).toBe('raynor will choose a faction after the others')
+    expect(say({ '@kind': 'ExtraEventCardExecutionChanged', player: 'raynor', available: true })).toBe('raynor may execute one more event card (Versatile Strategy)')
+    expect(say({ '@kind': 'ExtraEventCardExecutionChanged', player: 'kerrigan', available: false })).toBe(
+      'you had the last chance to execute an event card this round',
+    )
     expect(say({ '@kind': 'RegroupingDecisionsDropped', player: 'raynor' })).toBe(
       'raynor will decide nothing more in this Regrouping Phase',
     )
@@ -938,7 +942,7 @@ describe('Brood War events', () => {
     // module header's standing "never throws" promise. Checked over the WHOLE roster rather than a
     // `slice()` from the first Brood War kind: `EVENT_KINDS` is a set, its order is not a contract,
     // and the two branches this file was merged from ordered the Brood War block differently.
-    expect(EVENT_KINDS.length).toBe(231)
+    expect(EVENT_KINDS.length).toBe(232)
     for (const kind of EVENT_KINDS) {
       const line = formatEvent({ '@kind': kind }, k)
       expect(line, kind).toBeTypeOf('string')

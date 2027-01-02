@@ -34,6 +34,7 @@ function def(effects: EventCardEffectJson[], id: number, printedName: string): E
 }
 
 const END = def([{ kind: 'OffersConquestPointOrExecutesAnotherEventCard', conquestPoints: 1 }], 68, 'The End Draws Near')
+const END_TOO = def([{ kind: 'OffersConquestPointOrExecutesAnotherEventCard', conquestPoints: 1 }], 69, 'The End Draws Near')
 const STALL = def([{ kind: 'GrantsConquestPointAndReshufflesIntoDeck', conquestPoints: 1 }], 60, 'Stalling Tactic')
 const ASSAULT = def([{ kind: 'RelocatesUpToNUnitsToAnyPlanet', maxUnits: 2 }], 63, 'Surprise Assault')
 const MAELSTROM = def([{ kind: 'DestroysTransportsOnChosenRoute' }], 49, 'Stellar Maelstrom')
@@ -49,7 +50,7 @@ const catalog = new CatalogIndex({
   modules: [],
   resourceCards: [],
   permanentResources: [],
-  eventCards: [END, STALL, ASSAULT, MAELSTROM, INFORMANT, SABOTEUR],
+  eventCards: [END, END_TOO, STALL, ASSAULT, MAELSTROM, INFORMANT, SABOTEUR],
 } as unknown as CatalogJson)
 
 const view = {
@@ -126,6 +127,15 @@ describe('Event cards that execute another card', () => {
     if (model?.kind !== 'endDrawsNear') throw new Error('expected endDrawsNear')
     expect(model.executable.items.map((c) => c.id)).toEqual([60, 63])
     expect(model.needingResolution).toEqual([])
+  })
+
+  it('two of them played together are resolved once, whichever comes first', () => {
+    const together = legal.slice(0, 2).map((c) => ({ ...c, cards: [68, 69] }))
+    const swapped = together.map((c) => ({ ...c, cards: [69, 68] }))
+    for (const offers of [together, swapped]) {
+      expect(nextResolutionStep(offers[0]!, [], offers, ctx)?.card).toBe(68)
+      expect(nextResolutionStep(offers[0]!, [68], offers, ctx)).toBeUndefined()
+    }
   })
 
   it('the walk resolves the executed card next, from the offers that go with that choice', () => {
